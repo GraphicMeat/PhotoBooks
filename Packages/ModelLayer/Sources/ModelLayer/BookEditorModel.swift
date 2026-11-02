@@ -291,13 +291,13 @@ public final class BookEditorModel {
 
     /// After a reflow mints new slot IDs, re-point selection to the slot now
     /// holding `photoID` (and its page). Clears slot selection if the photo is
-    /// no longer placed.
+    /// no longer placed. The selected page wins so the view doesn't move, and
+    /// the cover comes last because it duplicates the lead photo.
     private func reselectPhoto(_ photoID: PhotoID?) {
         guard let photoID else { return }
-        // Interior pages first: the cover photo also has an interior copy, and
-        // a reflowed interior slot must not jump to the cover.
         let pages = document.book.pages
-        for page in pages.filter({ $0.role != .cover }) + pages.filter({ $0.role == .cover }) {
+        for page in pages.filter({ $0.id == selectedPageID })
+            + pages.filter({ $0.role != .cover }) + pages.filter({ $0.role == .cover }) {
             if let slot = page.photoSlots.first(where: { $0.photoID == photoID }) {
                 selectedSlotID = slot.id
                 selectedPageID = page.id
@@ -629,7 +629,42 @@ public final class BookEditorModel {
 
     public func makeSelectedPhotoBigger() { adjustSelectedPhotoWeight(by: Self.weightStep) }
     public func makeSelectedPhotoSmaller() { adjustSelectedPhotoWeight(by: -Self.weightStep) }
-    public func makeSelectedPhotoKey() { adjustSelectedPhotoWeight(by: Self.keyStep) }
+
+    /// Photos on the page holding the selected slot.
+    private var selectedSlotPagePhotoCount: Int {
+        guard let pageID = selectedSlotID.flatMap(photoSlotPageID),
+              let page = document.book.pages.first(where: { $0.id == pageID }) else { return 0 }
+        return page.photoSlots.filter { $0.photoID != nil }.count
+    }
+
+    /// Make key has to change what's on screen, so it's only offered while the
+    /// photo has companions on a page reflow may rewrite.
+    public var selectedPhotoCanBecomeKey: Bool {
+        selectedPhotoCanGrow && canDecreaseSelectedPageDensity && selectedSlotPagePhotoCount > 1
+    }
+
+    /// Raises the photo's weight by at least `keyStep`, far enough to cost its
+    /// page a photo, and reflows from that page so the photo and the view both
+    /// stay put.
+    public func makeSelectedPhotoKey(seed: UInt64 = UInt64.random(in: .min ... .max)) {
+        guard !selectedSlotIsOnBackCover,
+              let photoID = selectedSlotPhotoID,
+              let pageID = selectedSlotID.flatMap(photoSlotPageID),
+              let ref = document.book.photoLibrary.first(where: { $0.id == photoID }) else { return }
+        let current = ref.userWeight ?? ImportanceWeight.weight(forImportance: ref.importance)
+        let target = ImportanceWeight.weight(shrinkingPageOf: selectedSlotPagePhotoCount,
+                                             atLeast: current + Self.keyStep)
+        guard target != ref.userWeight else { return }
+        let preset = preset
+        apply {
+            if let i = $0.photoLibrary.firstIndex(where: { $0.id == photoID }) {
+                $0.photoLibrary[i].userWeight = target
+            }
+            $0 = self.engine.repaginate($0, fromPageID: pageID, holding: photoID,
+                                        preset: preset, seed: seed)
+        }
+        reselectPhoto(photoID)
+    }
 
     private func adjustSelectedPhotoWeight(by delta: Int,
                                            seed: UInt64 = UInt64.random(in: .min ... .max)) {

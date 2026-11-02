@@ -30,4 +30,18 @@ public enum ImportanceWeight {
         let scaled = clamped / heroThreshold          // [0, 1)
         return 1 + Int((scaled * Double(midWeightCap - 1)).rounded())
     }
+
+    /// Most photos a page may hold once the user raises a photo to `weight`:
+    /// the photo spends `weight` of the page's capacity and leaves the rest to
+    /// its companions, so `maxWeight` stands alone.
+    public static func pageCapacity(forUserWeight weight: Int) -> Int {
+        max(1, maxWeight + 1 - weight)
+    }
+
+    /// The lowest user weight, no lower than `minimum`, whose page capacity is
+    /// below `pagePhotoCount` — so raising a photo to it always costs its page
+    /// at least one photo.
+    public static func weight(shrinkingPageOf pagePhotoCount: Int, atLeast minimum: Int) -> Int {
+        min(maxWeight, max(minimum, maxWeight + 2 - pagePhotoCount))
+    }
 }

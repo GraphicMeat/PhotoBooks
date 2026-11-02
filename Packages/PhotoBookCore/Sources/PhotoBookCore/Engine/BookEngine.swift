@@ -430,15 +430,56 @@ public struct BookEngine: Sendable {
     /// unchanged for any no-op condition.
     public func repaginate(_ book: Book, fromPageID pageID: UUID, delta: Int,
                            preset: PrintPreset, seed: UInt64) -> Book {
-        // Step 1 — find the target page; it must be standard, reshuffleable,
-        // and NOT a spread member (a spread is never re-paginated through).
+        guard let run = downstreamRun(from: pageID, in: book) else { return book }
+        let runPhotos = run.photos
+
+        // Compute newFirst; guard no-op conditions.
+        let currentFirst = book.pages[run.range.lowerBound].photoSlots.count
+        if delta > 0 && runPhotos.count <= currentFirst { return book }
+        if delta < 0 && currentFirst == 1 { return book }
+
+        let newFirst = min(Paginator.maxPhotosPerPage, runPhotos.count,
+                           max(1, currentFirst + delta))
+        if newFirst == currentFirst { return book }
+
+        return reflow(book, range: run.range, photos: runPhotos, firstCount: newFirst,
+                      preset: preset, seed: seed)
+    }
+
+    /// Makes room for a raised `userWeight` without moving the photo: `pageID`
+    /// keeps `photoID` and shrinks to the photo's page capacity, and the
+    /// photos it gives up flow into the downstream run. Pages above `pageID`
+    /// are never touched, so `pageID` stays where the user is looking. Returns
+    /// `book` unchanged when the page already fits or can't reflow.
+    public func repaginate(_ book: Book, fromPageID pageID: UUID, holding photoID: PhotoID,
+                           preset: PrintPreset, seed: UInt64) -> Book {
+        guard let run = downstreamRun(from: pageID, in: book) else { return book }
+        let onPage = book.pages[run.range.lowerBound].photoSlots.filter { $0.photoID != nil }.count
+        guard let held = run.photos.firstIndex(where: { $0.id == photoID }), held < onPage else {
+            return book
+        }
+        let newFirst = min(onPage, PagePacker.pageCapacity(of: run.photos[held]))
+        guard newFirst < onPage else { return book }
+
+        var photos = run.photos
+        if held >= newFirst {
+            photos.insert(photos.remove(at: held), at: newFirst - 1)
+        }
+        return reflow(book, range: run.range, photos: photos, firstCount: newFirst,
+                      preset: preset, seed: seed)
+    }
+
+    /// The contiguous reshuffleable run starting at `pageID` and its photos in
+    /// order. nil unless `pageID` is standard, reshuffleable and NOT a spread
+    /// member; the run stops at any spread member so a spread bounds the run
+    /// and is never re-paginated through.
+    private func downstreamRun(from pageID: UUID, in book: Book)
+        -> (range: Range<Int>, photos: [AnalyzedPhoto])? {
         guard let idx = book.pages.firstIndex(where: { $0.id == pageID }),
               book.pages[idx].role == .standard,
               book.pages[idx].spreadID == nil,
-              isReshuffleable(book.pages[idx]) else { return book }
+              isReshuffleable(book.pages[idx]) else { return nil }
 
-        // Step 2 — extend downstream run [idx, end). The run stops at any spread
-        // member so a spread bounds the run and is never re-paginated through.
         var end = idx
         while end < book.pages.count,
               book.pages[end].role == .standard,
@@ -447,39 +488,37 @@ public struct BookEngine: Sendable {
             end += 1
         }
 
-        // Step 3 — collect run photos in order.
         let analyzedByID = analyzedLibrary(of: book)
-        let runPhotos: [AnalyzedPhoto] = book.pages[idx..<end].flatMap { page in
+        let photos: [AnalyzedPhoto] = book.pages[idx..<end].flatMap { page in
             page.photoSlots.compactMap { slot in
                 slot.photoID.flatMap { analyzedByID[$0] }
             }
         }
+        return (idx..<end, photos)
+    }
 
-        // Step 4 — compute newFirst; guard no-op conditions.
-        let currentFirst = book.pages[idx].photoSlots.count
-        if delta > 0 && runPhotos.count <= currentFirst { return book }
-        if delta < 0 && currentFirst == 1 { return book }
+    /// Replaces the pages in `range` with `photos` re-paginated, the first
+    /// `firstCount` pinned to the first page and the rest packed after it.
+    private func reflow(_ book: Book, range: Range<Int>, photos: [AnalyzedPhoto], firstCount: Int,
+                        preset: PrintPreset, seed: UInt64) -> Book {
+        let idx = range.lowerBound
 
-        let newFirst = min(Paginator.maxPhotosPerPage, runPhotos.count,
-                           max(1, currentFirst + delta))
-        if newFirst == currentFirst { return book }
-
-        // Step 5 — re-paginate the run with the first group pinned.
-        let remainder = Array(runPhotos[newFirst...])
+        // Re-paginate the run with the first group pinned.
+        let remainder = Array(photos[firstCount...])
         let remainderGroups = packedGroups(remainder, preset: preset, style: book.style)
-        var newGroups: [[Int]] = [Array(0..<newFirst)]
+        var newGroups: [[Int]] = [Array(0..<firstCount)]
         for g in remainderGroups {
-            newGroups.append(g.map { $0 + newFirst })
+            newGroups.append(g.map { $0 + firstCount })
         }
 
-        // Step 6 — build new pages, reusing old page IDs positionally.
+        // Build new pages, reusing old page IDs positionally.
         var master = SplitMix64(seed: seed)
         var ids = DeterministicIDGenerator(seed: master.next())
-        let oldRunPages = Array(book.pages[idx..<end])
+        let oldRunPages = Array(book.pages[range])
 
         var newRunPages: [Page] = []
         for (k, group) in newGroups.enumerated() {
-            let groupPhotos = group.map { runPhotos[$0] }
+            let groupPhotos = group.map { photos[$0] }
             let needsTextZone = k < oldRunPages.count ? !oldRunPages[k].textSlots.isEmpty : false
             let prevPage: Page? = k == 0
                 ? (idx > 0 ? book.pages[idx - 1] : nil)
@@ -497,9 +536,9 @@ public struct BookEngine: Sendable {
             newRunPages.append(newPage)
         }
 
-        // Step 7 — splice.
+        // Splice.
         var result = book
-        result.pages = Array(book.pages[0..<idx]) + newRunPages + Array(book.pages[end...])
+        result.pages = Array(book.pages[..<idx]) + newRunPages + Array(book.pages[range.upperBound...])
         return result
     }
 

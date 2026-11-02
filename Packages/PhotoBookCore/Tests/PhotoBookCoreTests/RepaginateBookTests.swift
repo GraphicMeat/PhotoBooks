@@ -99,4 +99,91 @@ import Testing
         let after = engine.repaginateBook(withSpread, preset: preset, seed: 7)
         #expect(after.pages.first { $0.id == snapshot.id } == snapshot)
     }
+
+    // MARK: Holding a raised photo on its page
+
+    private func raise(_ photo: PhotoID, to weight: Int, in book: Book) -> Book {
+        var book = book
+        book.photoLibrary[book.photoLibrary.firstIndex { $0.id == photo }!].userWeight = weight
+        return book
+    }
+
+    private func companionedPage(_ book: Book) -> Page {
+        book.pages.first { $0.role == .standard && $0.photoSlots.count >= 3 }!
+    }
+
+    @Test func holdingShrinksThePageToThePhotosCapacityAndKeepsItThere() {
+        let (engine, book0) = makeBook(18)
+        let page = companionedPage(book0)
+        let photo = page.photoSlots[1].photoID!
+        let weight = ImportanceWeight.weight(shrinkingPageOf: page.photoSlots.count, atLeast: 3)
+        let book = raise(photo, to: weight, in: book0)
+
+        let after = engine.repaginate(book, fromPageID: page.id, holding: photo, preset: preset, seed: 7)
+
+        let held = after.pages.first { $0.id == page.id }!
+        #expect(held.photoSlots.count == ImportanceWeight.pageCapacity(forUserWeight: weight))
+        #expect(held.photoSlots.count < page.photoSlots.count)
+        #expect(held.photoSlots.contains { $0.photoID == photo })
+        #expect(Set(allPlacedPhotoIDs(after)) == Set(allPlacedPhotoIDs(book)))
+    }
+
+    @Test func holdingAPhotoPastTheCapacityPullsItBackOntoThePage() {
+        let (engine, book0) = makeBook(18)
+        let page = companionedPage(book0)
+        let last = page.photoSlots.last!.photoID!
+        let book = raise(last, to: ImportanceWeight.maxWeight, in: book0)
+
+        let after = engine.repaginate(book, fromPageID: page.id, holding: last, preset: preset, seed: 7)
+
+        #expect(after.pages.first { $0.id == page.id }!.photoSlots.map(\.photoID) == [last])
+    }
+
+    @Test func holdingLeavesEarlierPagesUntouched() {
+        let (engine, book0) = makeBook(30)
+        let index = book0.pages.lastIndex { $0.role == .standard && $0.photoSlots.count >= 3 }!
+        let photo = book0.pages[index].photoSlots[1].photoID!
+        let book = raise(photo, to: ImportanceWeight.maxWeight, in: book0)
+
+        let after = engine.repaginate(book, fromPageID: book.pages[index].id, holding: photo,
+                                      preset: preset, seed: 7)
+
+        #expect(Array(after.pages[..<index]) == Array(book.pages[..<index]))
+    }
+
+    @Test func holdingIsANoOpOnALockedPage() {
+        let (engine, book0) = makeBook(18)
+        var book = book0
+        let index = book.pages.firstIndex { $0.role == .standard && $0.photoSlots.count >= 3 }!
+        book.pages[index].isLocked = true
+        let photo = book.pages[index].photoSlots[1].photoID!
+        book = raise(photo, to: ImportanceWeight.maxWeight, in: book)
+
+        #expect(engine.repaginate(book, fromPageID: book.pages[index].id, holding: photo,
+                                  preset: preset, seed: 7) == book)
+    }
+
+    @Test func aRaisedPhotoCapsItsPageInAWholeBookReflow() {
+        let (engine, book0) = makeBook(18)
+        let page = companionedPage(book0)
+        let photo = page.photoSlots[1].photoID!
+        let book = raise(photo, to: ImportanceWeight.maxWeight - 1, in: book0)
+
+        let after = engine.repaginateBook(book, preset: preset, seed: 7)
+
+        let landed = after.pages.first { $0.role == .standard && $0.photoSlots.contains { $0.photoID == photo } }!
+        #expect(landed.photoSlots.count <= 2)
+        #expect(Set(allPlacedPhotoIDs(after)) == Set(allPlacedPhotoIDs(book)))
+    }
+
+    /// Pinning weight 1 (Smaller at its floor) must not change any grouping.
+    @Test func userWeightOfOneDoesNotChangePacking() {
+        let (engine, book) = makeBook(18)
+        var pinned = book
+        for i in pinned.photoLibrary.indices { pinned.photoLibrary[i].userWeight = 1 }
+
+        let groups = { (b: Book) in b.pages.map { $0.photoSlots.map(\.photoID) } }
+        #expect(groups(engine.repaginateBook(pinned, preset: preset, seed: 7))
+             == groups(engine.repaginateBook(book, preset: preset, seed: 7)))
+    }
 }

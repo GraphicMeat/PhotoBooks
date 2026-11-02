@@ -34,7 +34,7 @@ struct PhotoActionsPopover: View {
             button(String(localized: "Make key", bundle: .module), systemImage: "star",
                    help: String(localized: "Emphasize this photo — shrink surrounding photos so it stands out", bundle: .module),
                    id: "photo-action-key",
-                   disabled: !editor.selectedPhotoCanGrow || slotIsLocked) {
+                   disabled: !editor.selectedPhotoCanBecomeKey) {
                 editor.makeSelectedPhotoKey()
             }
             button(String(localized: "Reset to auto layout", bundle: .module), systemImage: "arrow.uturn.backward",

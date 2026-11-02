@@ -471,6 +471,8 @@ public struct BookBrowserView: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(verbatim: "\(page.photoSlots.count)"))
+        .accessibilityAddTraits(editor.selectedPageID == page.id ? .isSelected : [])
         .accessibilityIdentifier("page-thumbnail-\(index)")
     }
 

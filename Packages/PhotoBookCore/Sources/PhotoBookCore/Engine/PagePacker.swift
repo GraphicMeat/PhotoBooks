@@ -4,8 +4,9 @@
 /// under `targetCoverage`; fillers come from the page's own event first, but when
 /// that event is exhausted and the page is still under `targetCoverage`, fillers
 /// cross into the next event to fill the void. Heroes (a single importance-
-/// weighted photo that fills a page) and panoramas stay solo. Pure and
-/// deterministic given a deterministic `coverage` closure.
+/// weighted photo that fills a page) and panoramas stay solo. A photo the user
+/// raised (`userWeight`) also caps the page it lands on. Pure and deterministic
+/// given a deterministic `coverage` closure.
 enum PagePacker {
 
     static let targetCoverage = 0.80
@@ -27,7 +28,7 @@ enum PagePacker {
             var page = [first]
             if !isSolo(first, photos) {
                 let cluster = photos[first].clusterIndex
-                while page.count < maxFillPhotos {
+                while page.count < min(maxFillPhotos, page.map { pageCapacity(of: photos[$0]) }.min() ?? maxFillPhotos) {
                     let cov = coverage(page.map { photos[$0] })
                     // Don't close the page if doing so would strand a sub-min
                     // tail of this event on a lonely page — absorb it instead.
@@ -49,6 +50,13 @@ enum PagePacker {
         return pages
     }
 
+    /// Most photos a page may hold with this photo on it. Only a user's raised
+    /// weight caps a page: importance-derived weights leave packing untouched.
+    static func pageCapacity(of photo: AnalyzedPhoto) -> Int {
+        guard let weight = photo.ref.userWeight, weight > 1 else { return maxFillPhotos }
+        return ImportanceWeight.pageCapacity(forUserWeight: weight)
+    }
+
     private static func isSolo(_ i: Int, _ photos: [AnalyzedPhoto]) -> Bool {
         photos[i].weight >= Paginator.maxWeightPerPage
             || photos[i].ref.aspectRatio >= BookEngine.panoramaAspectThreshold
@@ -58,9 +66,9 @@ enum PagePacker {
                                      photos: [AnalyzedPhoto], cluster: Int,
                                      allowCross: Bool,
                                      coverage: ([AnalyzedPhoto]) -> Double) -> Int? {
-        let inCluster = remaining.filter {
-            photos[$0].clusterIndex == cluster && !isSolo($0, photos)
-        }
+        // A photo whose own capacity is already used up can't join this page.
+        let fits = { (i: Int) in !isSolo(i, photos) && pageCapacity(of: photos[i]) > page.count }
+        let inCluster = remaining.filter { photos[$0].clusterIndex == cluster && fits($0) }
         if !inCluster.isEmpty {
             var candidates: Set<Int> = []
             for o in [Orientation.portrait, .landscape, .square] {
@@ -76,7 +84,7 @@ enum PagePacker {
             return best
         }
         if allowCross {
-            return remaining.first { !isSolo($0, photos) }
+            return remaining.first(where: fits)
         }
         return nil
     }
