@@ -31,23 +31,26 @@ struct WelcomeView: View {
             // layout keeps "Create" on screen; the stacked column pushed it
             // below the fold. Scrolls only if the window is too short.
             GeometryReader { proxy in
-                ScrollView {
-                    if horizontalSizeClass == .regular {
+                if horizontalSizeClass == .regular {
+                    ScrollView {
                         sideBySide
                             .frame(maxWidth: .infinity, minHeight: proxy.size.height)
-                    } else {
-                        VStack(spacing: 28) {
-                            bookPreview
-                                .frame(maxWidth: 360)
-                                .frame(height: 260)
-                            heroCopy
-                                .frame(maxWidth: 430, alignment: .leading)
-                        }
-                        .padding(28)
-                        .frame(maxWidth: .infinity)
                     }
+                    .scrollBounceBehavior(.basedOnSize)
+                } else {
+                    // Compact: the artwork shrinks, then moves below the copy,
+                    // so a short display (iPhone Duo folded, iPhone SE) still
+                    // shows both ways to start a book without scrolling.
+                    ViewThatFits(in: .vertical) {
+                        compactStack(previewHeight: 260)
+                        compactStack(previewHeight: 150)
+                        ScrollView {
+                            compactStack(previewHeight: 200, previewFirst: false)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                    }
+                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
                 }
-                .scrollBounceBehavior(.basedOnSize)
             }
             #endif
         }
@@ -66,6 +69,25 @@ struct WelcomeView: View {
         }
         #endif
     }
+
+    #if os(iOS)
+    private func compactStack(previewHeight: CGFloat, previewFirst: Bool = true) -> some View {
+        VStack(spacing: 28) {
+            if previewFirst { compactPreview(height: previewHeight) }
+            heroCopy
+                .frame(maxWidth: 430, alignment: .leading)
+            if !previewFirst { compactPreview(height: previewHeight) }
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func compactPreview(height: CGFloat) -> some View {
+        bookPreview
+            .frame(maxWidth: 360)
+            .frame(height: height)
+    }
+    #endif
 
     private var sideBySide: some View {
         HStack(spacing: 64) {
