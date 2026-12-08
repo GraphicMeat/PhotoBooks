@@ -160,11 +160,6 @@ public struct BookBrowserView: View {
     @State private var zoomedPage: ZoomTarget?
     @State private var showReorderSheet = false
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .all
-    /// Not observed: only the tray policy reads it.
-    @State private var editorWidth = EditorWidth()
-    /// The sidebar was hidden to make room for the tray (not by the user), so
-    /// it comes back when the tray closes.
-    @State private var sidebarHiddenForTray = false
     #endif
 
     private var book: Book { document.book }
@@ -269,7 +264,6 @@ public struct BookBrowserView: View {
             if !exportModel.isFlowPresented {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        sidebarHiddenForTray = false
                         withAnimation {
                             sidebarVisibility = sidebarVisibility == .detailOnly ? .all : .detailOnly
                         }
@@ -283,31 +277,8 @@ public struct BookBrowserView: View {
         .sheet(isPresented: $showReorderSheet) {
             reorderSheet
         }
-        // The width arrives after the first layout, which also covers a tray
-        // opened on the folded display that the unfold brings here open.
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-            editorWidth.value = width
-            applyTraySidebarPolicy()
-        }
-        .onChange(of: showTray) { applyTraySidebarPolicy() }
         #endif
     }
-
-    #if os(iOS)
-    /// Steps the sidebar aside while the tray needs the room, and brings it
-    /// back afterwards unless the user changed it meanwhile. Touches state
-    /// only when the visibility has to change.
-    private func applyTraySidebarPolicy() {
-        if TraySidebarPolicy.hidesSidebar(trayOpen: showTray, width: editorWidth.value) {
-            guard sidebarVisibility != .detailOnly else { return }
-            withAnimation { sidebarVisibility = .detailOnly }
-            sidebarHiddenForTray = true
-        } else if sidebarHiddenForTray {
-            sidebarHiddenForTray = false
-            withAnimation { sidebarVisibility = .all }
-        }
-    }
-    #endif
 
     private var pageSidebar: some View {
         List(selection: pageSelection) {
