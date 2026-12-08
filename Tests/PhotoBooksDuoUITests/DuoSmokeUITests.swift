@@ -34,8 +34,12 @@ final class DuoSmokeUITests: XCTestCase {
     }
 
     /// A test that fails while folded would leave the next one on the outer
-    /// display; every test starts and ends unfolded.
+    /// display; every test starts and ends unfolded. The app quits first, as
+    /// it did without this step: left running through the unfold it saved
+    /// state the next launch restored (a second navigation bar, a split view
+    /// assertion).
     override func tearDown() {
+        app?.terminate()
         if app != nil, UIDevice.current.userInterfaceIdiom == .phone { checkpoint("zz-teardown-\(name.filter(\.isLetter))", poses: "flat") }
         super.tearDown()
     }
