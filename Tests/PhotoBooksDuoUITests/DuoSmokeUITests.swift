@@ -21,11 +21,46 @@ final class DuoSmokeUITests: XCTestCase {
         ProcessInfo.processInfo.environment["DUO_FIXTURES"] ?? ""
     }
 
+    /// App language for the run (`TEST_RUNNER_DUO_LANG=de`); empty = system.
+    private var language: String {
+        ProcessInfo.processInfo.environment["DUO_LANG"] ?? ""
+    }
+
     override func setUp() {
         continueAfterFailure = false
         // A runner container can outlive a run; stale done-* files would let
         // every checkpoint pass without the host.
         try? FileManager.default.removeItem(at: sync)
+    }
+
+    /// A test that fails while folded would leave the next one on the outer
+    /// display; every test starts and ends unfolded.
+    override func tearDown() {
+        if app != nil, UIDevice.current.userInterfaceIdiom == .phone { checkpoint("zz-teardown-\(name.filter(\.isLetter))", poses: "flat") }
+        super.tearDown()
+    }
+
+    /// Launches with `arguments`, in `language` when one is set.
+    private func launch(_ arguments: [String]) {
+        app = XCUIApplication()
+        app.launchArguments = arguments
+        if !language.isEmpty {
+            app.launchArguments += ["-AppleLanguages", "(\(language))",
+                                    "-AppleLocale", "\(language)_\(language.uppercased())"]
+        }
+        app.launch()
+    }
+
+    /// The window `element` lives in: the lit display's scene.
+    private var windowFrame: CGRect { app.windows.firstMatch.frame }
+
+    /// `element` sits fully on screen, without scrolling.
+    private func assertOnScreen(_ id: String, above limit: CGFloat? = nil, _ message: String,
+                                file: StaticString = #filePath, line: UInt = #line) {
+        let frame = waitFor(id, file: file, line: line).frame
+        let bottom = limit ?? windowFrame.maxY
+        XCTAssertTrue(frame.minY >= windowFrame.minY && frame.maxY <= bottom,
+                      "\(message): \(id) at \(frame), visible to y=\(bottom)", file: file, line: line)
     }
 
     // MARK: Helpers
@@ -70,7 +105,7 @@ final class DuoSmokeUITests: XCTestCase {
     /// instead, which the caller's own wait then finds).
     private func createDocumentFromBrowser(capture: Bool = false) {
         let create = app.buttons.matching(
-            NSPredicate(format: "label ==[c] 'Create Document' OR identifier ==[c] 'Create Document'"))
+            NSPredicate(format: "label IN[c] {'Create Document', 'Dokument erstellen'} OR identifier ==[c] 'Create Document'"))
             .firstMatch
         guard create.waitForExistence(timeout: 20) else {
             add(XCTAttachment(string: app.debugDescription))
@@ -128,9 +163,7 @@ final class DuoSmokeUITests: XCTestCase {
     @MainActor
     func testNewBookFromFixtureFolderShowsPages() throws {
         try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
-        app = XCUIApplication()
-        app.launchArguments = ["-newBookFromFixtureFolder", fixtures]
-        app.launch()
+        launch(["-newBookFromFixtureFolder", fixtures])
         createDocumentFromBrowser()
         let pages = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH 'page-thumbnail-' OR identifier BEGINSWITH 'select-page-'"))
@@ -144,10 +177,8 @@ final class DuoSmokeUITests: XCTestCase {
     @MainActor
     func testDuoTourAndFoldContinuity() throws {
         try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
-        app = XCUIApplication()
         // Setup reads the fixture folder in place of the system pickers.
-        app.launchArguments = ["-ScreenshotSetupFixtureFolder", fixtures]
-        app.launch()
+        launch(["-ScreenshotSetupFixtureFolder", fixtures])
         createDocumentFromBrowser(capture: true)
 
         // The fixture lands straight on curation; walk back for source + welcome.
@@ -259,9 +290,7 @@ final class DuoSmokeUITests: XCTestCase {
         try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
-        app = XCUIApplication()
-        app.launchArguments = ["-newBookFromFixtureFolder", fixtures]
-        app.launch()
+        launch(["-newBookFromFixtureFolder", fixtures])
         createDocumentFromBrowser()
         _ = waitFor("page-thumbnail-0", timeout: 40)
         XCTAssertTrue(element("page-thumbnail-0").isSelected, "the editor should open on the cover")
@@ -291,5 +320,102 @@ final class DuoSmokeUITests: XCTestCase {
         let rename = app.buttons.matching(NSPredicate(format: "label ==[c] 'Rename'")).firstMatch
         XCTAssertTrue(rename.waitForExistence(timeout: 5), "document title menu should offer Rename")
         checkpoint(isPad ? "33-ipad-title-menu" : "33-duo-title-menu", poses: isPad ? "shot" : "flat")
+    }
+
+    /// The folded (outer) display is short: the choice each screen asks for
+    /// and its action must be on screen without scrolling, not pushed below
+    /// the fold by artwork or a two-line header.
+    @MainActor
+    func testFoldedDisplayKeepsDecisionsOnScreen() throws {
+        try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        checkpoint("40-fold-before-launch", poses: "closed")
+        launch(["-ScreenshotSetupFixtureFolder", fixtures])
+        createDocumentFromBrowser()
+
+        // Curation: the length choice sits above the bottom action bar.
+        let selectBest = waitFor("curation-select-best", timeout: 40)
+        checkpoint("41-folded-curation", poses: "closed")
+        assertOnScreen("curation-measure", above: selectBest.frame.minY,
+                       "curation length choice is below the fold")
+        assertOnScreen("curation-length", above: selectBest.frame.minY,
+                       "curation length options are below the fold")
+        assertOnScreen("curation-select-best", "curation action is off screen")
+
+        // Welcome: both ways to start a book are on the first screen.
+        tap("setup-back")
+        _ = waitFor("source-photos")
+        checkpoint("42-folded-source", poses: "closed")
+        tap("setup-back")
+        _ = waitFor("welcome-create")
+        checkpoint("43-folded-welcome", poses: "closed")
+        assertOnScreen("welcome-create", "Create a new book is below the fold")
+        assertOnScreen("welcome-create-from-folder", "New book from a folder is below the fold")
+
+        // Setup steps: the header leaves room for the first choice card.
+        tap("welcome-create")
+        tap("curation-use-all")
+        let shapeContinue = waitFor("setup-shape-continue")
+        checkpoint("44-folded-shape", poses: "closed")
+        assertOnScreen("setup-shape-landscape", above: shapeContinue.frame.minY,
+                       "first book shape is cut off by the bottom bar")
+        // One title line (largeTitle ~41 pt, title ~34 pt), not two.
+        let title = waitFor("setup-title")
+        XCTAssertLessThan(title.frame.height, 50,
+                          "setup title wraps to two lines on the folded display: \(title.frame)")
+    }
+
+    /// Unfolded, the photo tray opens beside the spread, which stays whole
+    /// and editable: no column overlays or clips it. Covers the tray opened
+    /// on the inner display and the tray carried over from the outer one.
+    @MainActor
+    func testTrayBesideSpreadOnInnerDisplay() throws {
+        try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        launch(["-newBookFromFixtureFolder", fixtures])
+        createDocumentFromBrowser()
+        _ = waitFor("page-thumbnail-2", timeout: 40)
+        tap("page-thumbnail-2")
+
+        tap("tray-toggle")
+        _ = waitFor("photo-tray")
+        checkpoint("50-tray-inner", poses: "flat")
+        assertSpreadBesideTray("tray opened on the inner display")
+
+        tap("tray-toggle")
+        XCTAssertTrue(element("photo-tray").waitForNonExistence(timeout: 5), "tray should close")
+        XCTAssertTrue(waitFor("page-thumbnail-2", timeout: 5).isHittable,
+                      "the page sidebar should come back once the tray closes")
+
+        checkpoint("51-tray-outer-open", poses: "closed")
+        tap("tray-toggle")
+        _ = waitFor("photo-tray")
+        checkpoint("52-tray-unfolded", poses: "flat")
+        assertSpreadBesideTray("tray carried over from the outer display")
+    }
+
+    /// The spread is fully visible next to the open tray and takes taps.
+    private func assertSpreadBesideTray(_ context: String,
+                                        file: StaticString = #filePath, line: UInt = #line) {
+        let spread = waitFor("spread-canvas", file: file, line: line)
+        let tray = waitFor("photo-tray", file: file, line: line)
+        XCTAssertFalse(spread.frame.intersects(tray.frame),
+                       "spread \(spread.frame) overlaps the tray \(tray.frame) (\(context))", file: file, line: line)
+        let sidebarRow = element("page-thumbnail-0")
+        if sidebarRow.exists, sidebarRow.isHittable {
+            XCTAssertGreaterThanOrEqual(spread.frame.minX, sidebarRow.frame.maxX,
+                                        "spread runs under the page sidebar (\(context))", file: file, line: line)
+        }
+        XCTAssertTrue(spread.frame.minX >= windowFrame.minX && spread.frame.maxX <= windowFrame.maxX,
+                      "spread \(spread.frame) is clipped by the window \(windowFrame) (\(context))",
+                      file: file, line: line)
+        let slot = spread.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'slot-photo-'")).firstMatch
+        XCTAssertTrue(slot.waitForExistence(timeout: 5), "no photo slot on the spread", file: file, line: line)
+        slot.tap()
+        XCTAssertTrue(element("photo-actions-popover").waitForExistence(timeout: 5),
+                      "tapping the spread with the tray open should select the photo (\(context))",
+                      file: file, line: line)
+        XCTAssertTrue(element("photo-tray").exists, "selecting a photo closed the tray (\(context))",
+                      file: file, line: line)
+        slot.tap()  // deselect
     }
 }
