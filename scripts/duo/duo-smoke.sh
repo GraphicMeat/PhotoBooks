@@ -14,8 +14,9 @@
 #
 # Env: DUO_UDID (default: the first "iPhone Duo" simulator),
 #      DUO_OUTER_DISPLAY / DUO_INNER_DISPLAY (simctl display ids),
-#      DUO_ONLY_TESTING (default: the whole PhotoBooksDuoUITests target),
-#      IPAD_UDID (default: the newest "iPad Pro 13-inch (M5)"; "none" skips).
+#      DUO_ONLY_TESTING (space-separated; default: the whole PhotoBooksDuoUITests target),
+#      IPAD_UDID (default: the newest "iPad Pro 13-inch (M5)"; "none" skips),
+#      DUO_LANG (app language for the run, e.g. de; default: system).
 # Writes: <out>/<checkpoint>-<n>-<pose>.png, build.log, test.log,
 #         test-summary.txt, DuoSmoke.xcresult, and ipad-* equivalents.
 set -uo pipefail
@@ -35,7 +36,12 @@ INNER=${DUO_INNER_DISPLAY:-3}
 ONLY=${DUO_ONLY_TESTING:-PhotoBooksDuoUITests}
 UDID=${DUO_UDID:-$(xcrun simctl list devices available | sed -n 's/^ *iPhone Duo (\([0-9A-F-]*\)).*/\1/p' | head -1)}
 IPAD=${IPAD_UDID:-$(xcrun simctl list devices available | sed -n 's/^ *iPad Pro 13-inch (M5) (\([0-9A-F-]*\)).*/\1/p' | tail -1)}
-[ -n "$UDID" ] || { echo "duo-smoke: no iPhone Duo simulator found" >&2; exit 1; }
+if [ -z "$UDID" ]; then  # the Duo needs its own runtime (iOS-27-2-iPhone19-4)
+    DUO_RUNTIME=$(xcrun simctl list runtimes | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*-iPhone19-[0-9]*\).*/\1/p' | tail -1)
+    [ -n "$DUO_RUNTIME" ] || { echo "duo-smoke: no iPhone Duo runtime; install it: xcodebuild -downloadPlatform iOS -buildVersion <Duo build>" >&2; exit 1; }
+    UDID=$(xcrun simctl create "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$DUO_RUNTIME") \
+        || { echo "duo-smoke: could not create an iPhone Duo simulator" >&2; exit 1; }
+fi
 log() { echo "duo-smoke: $*" >&2; }
 
 cleanup_device() {  # uninstall needs the device booted, so before shutdown
@@ -91,9 +97,9 @@ run_tests() {
     local device=$1 only=$2 prefix=$3
     log "running $only on $device"
     rm -rf "$OUT/${prefix}DuoSmoke.xcresult"
-    TEST_RUNNER_DUO_HOST_SYNC=1 TEST_RUNNER_DUO_FIXTURES="$WORK/fixtures" \
+    TEST_RUNNER_DUO_HOST_SYNC=1 TEST_RUNNER_DUO_FIXTURES="$WORK/fixtures" TEST_RUNNER_DUO_LANG="${DUO_LANG:-}" \
     xcodebuild test-without-building -project PhotoBooks.xcodeproj -scheme "PhotoBooks iOS UITests" \
-        -destination "id=$device" -derivedDataPath "$WORK/dd" -only-testing:"$only" \
+        -destination "id=$device" -derivedDataPath "$WORK/dd" $(printf -- '-only-testing:%s ' $only) \
         -resultBundlePath "$OUT/${prefix}DuoSmoke.xcresult" > "$OUT/${prefix}test.log" 2>&1 &
     local test_pid=$! data sync_dir ready name n p
     while kill -0 "$test_pid" 2>/dev/null; do
