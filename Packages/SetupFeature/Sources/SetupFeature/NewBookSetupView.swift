@@ -677,7 +677,14 @@ public struct NewBookSetupView: View {
 
     private func setupHeader(step number: Int, title: String, subtitle: String,
                              onBack: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let progress = HStack(spacing: 6) {
+            ForEach(1...5, id: \.self) { index in
+                Capsule()
+                    .fill(index <= number ? Color.accentColor : Color.secondary.opacity(0.18))
+                    .frame(width: index == number ? 28 : 10, height: 6)
+            }
+        }
+        return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 backButton(onBack)
                 Spacer()
@@ -686,21 +693,42 @@ public struct NewBookSetupView: View {
                     .tracking(1.2)
                     .foregroundStyle(.secondary)
             }
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.largeTitle.bold())
-                    Text(subtitle).font(.callout).foregroundStyle(.secondary)
+            // Wide: the progress dots sit beside a one-line title. Narrow
+            // (iPhone, iPhone Duo folded): they move under it and the title
+            // steps down a size rather than wrap to two large lines, leaving
+            // the screen's choices room; only a title too long even then wraps.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .bottom) {
+                    headerText(title: title, subtitle: subtitle, font: .largeTitle.bold())
+                    Spacer(minLength: 16)
+                    progress
                 }
-                Spacer()
-                HStack(spacing: 6) {
-                    ForEach(1...5, id: \.self) { index in
-                        Capsule()
-                            .fill(index <= number ? Color.accentColor : Color.secondary.opacity(0.18))
-                            .frame(width: index == number ? 28 : 10, height: 6)
-                    }
+                VStack(alignment: .leading, spacing: 10) {
+                    headerText(title: title, subtitle: subtitle, font: .largeTitle.bold())
+                    progress
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    headerText(title: title, subtitle: subtitle, font: .title.bold())
+                    progress
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    headerText(title: title, subtitle: subtitle, font: .title.bold(), wraps: true)
+                    progress
                 }
             }
             Divider()
+        }
+    }
+
+    private func headerText(title: String, subtitle: String, font: Font,
+                            wraps: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(font)
+                .fixedSize(horizontal: !wraps, vertical: true)
+                .accessibilityIdentifier("setup-title")
+            Text(subtitle).font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

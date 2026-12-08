@@ -70,29 +70,15 @@ struct CurationStepView: View {
 
     private var targetPicker: some View {
         VStack(spacing: 14) {
-            ScrollView {
-                VStack(spacing: 18) {
-                    Text("How much of the story should we keep?", bundle: .module)
-                        .font(.title2.bold())
-                        .multilineTextAlignment(.center)
-                    Text("We found \(photos.count) photos. Pick a starting point; you can review every choice before creating the book.", bundle: .module)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-
-                    bookLengthPreview
-                        .frame(height: 142)
-                        #if os(iOS)
-                        .scaleEffect(0.85)
-                        .frame(height: 120)
-                        #endif
-
-                    targetControls
-                        .frame(maxWidth: 520)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 8)
+            // The length choice is the decision here; on a short display
+            // (iPhone Duo folded) the artwork gives way first so the choice
+            // stays above the action bar, and only then does it scroll.
+            ViewThatFits(in: .vertical) {
+                targetContent(showsPreview: true)
+                targetContent(showsPreview: false)
+                ScrollView { targetContent(showsPreview: false) }
             }
+            .frame(maxHeight: .infinity, alignment: .top)
 
             Divider()
             ViewThatFits(in: .horizontal) {
@@ -108,6 +94,32 @@ struct CurationStepView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func targetContent(showsPreview: Bool) -> some View {
+        VStack(spacing: 18) {
+            Text("How much of the story should we keep?", bundle: .module)
+                .font(.title2.bold())
+                .multilineTextAlignment(.center)
+            Text("We found \(photos.count) photos. Pick a starting point; you can review every choice before creating the book.", bundle: .module)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            if showsPreview {
+                bookLengthPreview
+                    .frame(height: 142)
+                    #if os(iOS)
+                    .scaleEffect(0.85)
+                    .frame(height: 120)
+                    #endif
+            }
+
+            targetControls
+                .frame(maxWidth: 520)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 8)
     }
 
     private var keepAllButton: some View {
@@ -132,23 +144,18 @@ struct CurationStepView: View {
                 }
                 .pickerStyle(.segmented)
                 .help(Text("Choose by approximate book length or by how selective the photo edit should be", bundle: .module))
+                .accessibilityIdentifier("curation-measure")
                 .onChange(of: model.unit) { _, unit in
                     model.targetValue = unit == .pages ? 36 : 50
                 }
 
-                Picker(String(localized: "Story length", bundle: .module), selection: targetSelection) {
-                    ForEach(targetChoices, id: \.value) { choice in
-                        Text(choice.label).tag(choice.value)
-                    }
-                    #if os(macOS)
-                    Label(String(localized: "Custom", bundle: .module), systemImage: "slider.horizontal.3").tag(-1)
-                    #else
-                    Text("Custom", bundle: .module).tag(-1)
-                    #endif
+                // Segmented while every label fits; long translations (German
+                // on a folded iPhone Duo) truncated mid-word, so a menu then.
+                ViewThatFits(in: .horizontal) {
+                    lengthPicker.pickerStyle(.segmented)
+                    lengthPicker.pickerStyle(.menu)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .help(Text("Choose a suggested length or set an exact custom target", bundle: .module))
+                .frame(maxWidth: .infinity)
 
                 if isCustomTarget, let range = model.customTargetRange {
                     VStack(spacing: 8) {
@@ -190,6 +197,22 @@ struct CurationStepView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
         }
+    }
+
+    private var lengthPicker: some View {
+        Picker(String(localized: "Story length", bundle: .module), selection: targetSelection) {
+            ForEach(targetChoices, id: \.value) { choice in
+                Text(choice.label).tag(choice.value)
+            }
+            #if os(macOS)
+            Label(String(localized: "Custom", bundle: .module), systemImage: "slider.horizontal.3").tag(-1)
+            #else
+            Text("Custom", bundle: .module).tag(-1)
+            #endif
+        }
+        .labelsHidden()
+        .help(Text("Choose a suggested length or set an exact custom target", bundle: .module))
+        .accessibilityIdentifier("curation-length")
     }
 
     private var targetChoices: [(label: String, value: Int)] {
