@@ -473,6 +473,9 @@ public struct BookBrowserView: View {
                                     .accessibilityIdentifier("spread-separator")
                             }
                         }
+                        // Container id: `.contain` first, or the slot ids inside vanish.
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("spread-canvas")
                     }
                 }
                 if editor.selectedPageID != nil && !editor.spreadTemplateOptions.isEmpty {
