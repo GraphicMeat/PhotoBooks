@@ -317,7 +317,7 @@ final class DuoSmokeUITests: XCTestCase {
 
         // Rename still lives in the document title menu.
         app.navigationBars.buttons["Fixture Book"].firstMatch.tap()
-        let rename = app.buttons.matching(NSPredicate(format: "label ==[c] 'Rename'")).firstMatch
+        let rename = app.buttons.matching(NSPredicate(format: "label ==[c] 'Rename' OR label ==[c] 'Umbenennen'")).firstMatch
         XCTAssertTrue(rename.waitForExistence(timeout: 5), "document title menu should offer Rename")
         checkpoint(isPad ? "33-ipad-title-menu" : "33-duo-title-menu", poses: isPad ? "shot" : "flat")
     }
