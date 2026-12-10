@@ -16,7 +16,9 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15
+    # macos-26: its Xcode 26.6 compiles the Icon Composer icon (App/Icon.icon)
+    # the Direct flavor now ships; Xcode 26.3 on macos-15 crashed in actool.
+    runs-on: macos-26
     env:
       SCHEME: "PhotoBooks (Direct)"
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -27,7 +29,7 @@ jobs:
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest-stable
+          xcode-version: "26.6"
 
       - name: Install tooling
         run: brew install xcodegen create-dmg
