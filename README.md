@@ -142,8 +142,11 @@ This five-star routing risks rejection under Apple's filtered-review rules.
 Every exported PDF opens without a password but refuses edits. Free exports also
 carry a sponsor page after the cover and before the last page (print adds a blank
 beside each, so facing pages and spreads stay aligned, and the Blurb spine counts
-them). One donation removes them for good: a verified tip in the App Store build,
-or `photobooks://donated` from the Stripe success page in the Developer ID build.
+them). One donation removes them for good: a verified tip in the App Store build
+(a full refund brings them back), or in the Developer ID build a supporter code
+that graphicmeat.com signs once Stripe confirms the payment. The thank-you page
+opens `photobooks://donated?code=…` and shows the code, which the donation step
+also accepts after a reinstall.
 
 Website feedback is disabled until `PHOTOBOOKS_REVIEW_ENDPOINT` is configured with
 an HTTPS URL. The client proposes a JSON POST contract with `id` (UUID), `rating`

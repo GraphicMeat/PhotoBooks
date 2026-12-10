@@ -42,6 +42,19 @@ struct SupportOfferView: View {
             Text("Your exports no longer include sponsor pages.", bundle: .module)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            if let code = SupporterStatus.savedCode() {
+                // Shown so the donor can carry it to a reinstall or another Mac.
+                VStack(spacing: 4) {
+                    Text("Your supporter code", bundle: .module)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(verbatim: code)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("export-supporter-thanks")
@@ -85,7 +98,56 @@ struct SupportOfferView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            RedeemCodeView()
         }
+    }
+}
+
+// MARK: - Supporter code
+
+/// Restores a Developer ID donation after a reinstall or on another Mac: the
+/// thank-you page shows the code graphicmeat.com signed for the payment.
+private struct RedeemCodeView: View {
+    @State private var isExpanded = false
+    @State private var code = ""
+    @State private var rejected = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isExpanded) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Enter the code from the thank-you page you saw after donating.", bundle: .module)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    TextField(String(localized: "Supporter code", bundle: .module), text: $code)
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+                        .onSubmit(redeem)
+                        .onChange(of: code) { rejected = false }
+                        .accessibilityIdentifier("export-supporter-code")
+                    Button(String(localized: "Redeem", bundle: .module), action: redeem)
+                        .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .help(Text("Remove the sponsor pages with your supporter code", bundle: .module))
+                        .accessibilityIdentifier("export-supporter-code-redeem")
+                }
+                if rejected {
+                    Text("That code isn’t valid. Copy it again from the thank-you page.", bundle: .module)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.top, 8)
+        } label: {
+            Text("Already donated?", bundle: .module)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func redeem() {
+        // Success flips the supporter flag, and SupportOfferView swaps in the thanks.
+        rejected = !SupporterStatus.redeem(code)
     }
 }
 
