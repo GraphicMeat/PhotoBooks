@@ -29,8 +29,9 @@ public enum TipTier: String, CaseIterable, Sendable {
     }
 }
 
-/// StoreKit 2 tip jar for the App Store build. A reinstall restores the flag in
-/// `load()`: SKIncludeConsumableInAppPurchaseHistory keeps finished tips in
+/// StoreKit 2 tip jar for the App Store build. `load()` squares the flag with
+/// the tip history, so a reinstall gets it back and a full refund takes it
+/// away: SKIncludeConsumableInAppPurchaseHistory keeps finished tips in
 /// `Transaction.all`.
 @MainActor
 @Observable
@@ -63,7 +64,11 @@ public final class TipJar {
             for await result in Transaction.updates {
                 if case .verified(let transaction) = result,
                    TipTier.tier(for: transaction.productID) != nil {
-                    Self.rememberDonation(transaction)
+                    if transaction.revocationDate == nil {
+                        Self.rememberDonation(transaction)
+                    } else {
+                        await Self.reconcileWithHistory()   // a refund
+                    }
                     await transaction.finish()
                 }
             }
@@ -74,9 +79,7 @@ public final class TipJar {
         guard state == .idle else { return }
         state = .loading
         Self.startUpdatesListener()
-        for await result in Transaction.all {
-            if case .verified(let transaction) = result { Self.rememberDonation(transaction) }
-        }
+        await Self.reconcileWithHistory()
         do {
             let fetched = try await Product.products(for: TipTier.allProductIDs)
             let order = TipTier.allProductIDs
@@ -88,6 +91,19 @@ public final class TipJar {
             products = []
             state = .unavailable
         }
+    }
+
+    /// Restores a reinstall's supporter flag and ends it once every tip has
+    /// been refunded (see `SupporterStatus.reconcile`).
+    private static func reconcileWithHistory() async {
+        var refunds: [Bool] = []
+        for await result in Transaction.all {
+            if case .verified(let transaction) = result,
+               TipTier.tier(for: transaction.productID) != nil {
+                refunds.append(transaction.revocationDate != nil)
+            }
+        }
+        SupporterStatus.reconcile(tipRefunds: refunds)
     }
 
     private static func rememberDonation(_ transaction: Transaction) {

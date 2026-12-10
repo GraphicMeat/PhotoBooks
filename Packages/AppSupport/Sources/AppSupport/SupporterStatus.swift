@@ -9,6 +9,15 @@ public enum SupporterStatus {
         defaults.bool(forKey: defaultsKey)
     }
 
+    /// Squares the flag with the App Store tip history, one entry per tip
+    /// transaction: whether it was refunded. Any tip still paid makes a
+    /// supporter; refunding every one ends it. An empty history proves
+    /// nothing (offline, or a Developer ID donation) and changes nothing.
+    public static func reconcile(tipRefunds: [Bool], defaults: UserDefaults = .standard) {
+        guard !tipRefunds.isEmpty else { return }
+        defaults.set(tipRefunds.contains(false), forKey: defaultsKey)
+    }
+
     /// `photobooks://donated`: where the Developer ID build lands after Stripe
     /// confirms a donation. Returns whether the link was this one.
     @discardableResult
