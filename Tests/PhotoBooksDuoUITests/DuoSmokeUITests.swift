@@ -363,4 +363,59 @@ final class DuoSmokeUITests: XCTestCase {
         XCTAssertLessThan(title.frame.height, 50,
                           "setup title wraps to two lines on the folded display: \(title.frame)")
     }
+
+    /// Unfolded, the photo tray opens beside the spread, which stays whole
+    /// and editable: no column overlays or clips it. Covers the tray opened
+    /// on the inner display and the tray carried over from the outer one.
+    @MainActor
+    func testTrayBesideSpreadOnInnerDisplay() throws {
+        try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        launch(["-newBookFromFixtureFolder", fixtures])
+        createDocumentFromBrowser()
+        _ = waitFor("page-thumbnail-2", timeout: 40)
+        tap("page-thumbnail-2")
+
+        tap("tray-toggle")
+        _ = waitFor("photo-tray")
+        checkpoint("50-tray-inner", poses: "flat")
+        assertSpreadBesideTray("tray opened on the inner display")
+
+        tap("tray-toggle")
+        XCTAssertTrue(element("photo-tray").waitForNonExistence(timeout: 5), "tray should close")
+        XCTAssertTrue(waitFor("page-thumbnail-2", timeout: 5).isHittable,
+                      "the page sidebar should come back once the tray closes")
+
+        checkpoint("51-tray-outer-open", poses: "closed")
+        tap("tray-toggle")
+        _ = waitFor("photo-tray")
+        checkpoint("52-tray-unfolded", poses: "flat")
+        assertSpreadBesideTray("tray carried over from the outer display")
+    }
+
+    /// The spread is fully visible next to the open tray and takes taps.
+    private func assertSpreadBesideTray(_ context: String,
+                                        file: StaticString = #filePath, line: UInt = #line) {
+        let spread = waitFor("spread-canvas", file: file, line: line)
+        let tray = waitFor("photo-tray", file: file, line: line)
+        XCTAssertFalse(spread.frame.intersects(tray.frame),
+                       "spread \(spread.frame) overlaps the tray \(tray.frame) (\(context))", file: file, line: line)
+        let sidebarRow = element("page-thumbnail-0")
+        if sidebarRow.exists, sidebarRow.isHittable {
+            XCTAssertGreaterThanOrEqual(spread.frame.minX, sidebarRow.frame.maxX,
+                                        "spread runs under the page sidebar (\(context))", file: file, line: line)
+        }
+        XCTAssertTrue(spread.frame.minX >= windowFrame.minX && spread.frame.maxX <= windowFrame.maxX,
+                      "spread \(spread.frame) is clipped by the window \(windowFrame) (\(context))",
+                      file: file, line: line)
+        let slot = spread.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'slot-photo-'")).firstMatch
+        XCTAssertTrue(slot.waitForExistence(timeout: 5), "no photo slot on the spread", file: file, line: line)
+        slot.tap()
+        XCTAssertTrue(element("photo-actions-popover").waitForExistence(timeout: 5),
+                      "tapping the spread with the tray open should select the photo (\(context))",
+                      file: file, line: line)
+        XCTAssertTrue(element("photo-tray").exists, "selecting a photo closed the tray (\(context))",
+                      file: file, line: line)
+        slot.tap()  // deselect
+    }
 }
