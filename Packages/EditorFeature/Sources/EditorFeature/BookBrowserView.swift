@@ -129,7 +129,7 @@ private struct ZoomableEditorCanvas<Content: View>: View {
 ///
 /// macOS and regular-width iPad: `NavigationSplitView` — reorderable page
 /// thumbnails (cover pinned), editable spread detail, template strip below,
-/// photo tray as a trailing inspector.
+/// photo tray as a trailing inspector (macOS) or trailing panel (iOS).
 /// Compact iPhone: vertical page scroll with editable pages, bottom-sheet
 /// tray, reorder + zoom behind explicit buttons (D14).
 public struct BookBrowserView: View {
@@ -160,6 +160,7 @@ public struct BookBrowserView: View {
     @State private var zoomedPage: ZoomTarget?
     @State private var showReorderSheet = false
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .all
+    @State private var splitSettled = false
     #endif
 
     private var book: Book { document.book }
@@ -245,16 +246,18 @@ public struct BookBrowserView: View {
     private var splitBrowser: some View {
         splitView
         .navigationTitle(book.title)
+        #if os(macOS)
         .inspector(isPresented: $showTray) {
-            TrayView(unplacedPhotos: editor.unplacedPhotos,
-                     imageStore: imageStore,
-                     hasSelectedSlot: editor.selectedSlotID != nil,
-                     isFolderSourced: editor.isFolderSourced,
-                     onTapPhoto: { editor.assignFromTray($0) },
-                     onAddIdentifiers: { ids in Task { await editor.addLibraryPhotos(fromIdentifiers: ids) } },
-                     onAddFileURLs: { editor.addLibraryPhotos(fromFileURLs: $0) })
+            trayView
                 .inspectorColumnWidth(min: 200, ideal: 248)
         }
+        #else
+        // Never presented (the tray is a panel in the detail on iOS), but
+        // without an inspector the split view rebuilt after unfolding the
+        // iPhone Duo came back without its sidebar (UI test: 5 of 5 runs
+        // failed without it, 2 of 2 passed with it).
+        .inspector(isPresented: .constant(false)) { EmptyView() }
+        #endif
         // The export flow covers the editor, but on iOS 26+ the toolbar (a
         // vertical column on the iPhone Duo) stayed on top of it and live
         // despite the hidden navigation bar, so its items go away instead.
@@ -278,6 +281,16 @@ public struct BookBrowserView: View {
             reorderSheet
         }
         #endif
+    }
+
+    private var trayView: some View {
+        TrayView(unplacedPhotos: editor.unplacedPhotos,
+                 imageStore: imageStore,
+                 hasSelectedSlot: editor.selectedSlotID != nil,
+                 isFolderSourced: editor.isFolderSourced,
+                 onTapPhoto: { editor.assignFromTray($0) },
+                 onAddIdentifiers: { ids in Task { await editor.addLibraryPhotos(fromIdentifiers: ids) } },
+                 onAddFileURLs: { editor.addLibraryPhotos(fromFileURLs: $0) })
     }
 
     private var pageSidebar: some View {
@@ -311,13 +324,37 @@ public struct BookBrowserView: View {
     /// the document's bar.
     @ViewBuilder private var splitView: some View {
         #if os(iOS)
-        NavigationSplitView(columnVisibility: $sidebarVisibility) {
+        NavigationSplitView(columnVisibility: regularSidebarVisibility) {
             pageSidebar
                 .toolbar(.hidden, for: .navigationBar)
         } detail: {
-            spreadDetail
-                .toolbar(.hidden, for: .navigationBar)
+            // The tray is a panel inside the detail, not an inspector: on the
+            // iPhone Duo's inner display (951 pt) the inspector found no room
+            // for a third column and covered the spread as a dimmed overlay,
+            // and hiding the sidebar to make room tripped a split view
+            // layout assertion. A panel changes no split view columns.
+            HStack(spacing: 0) {
+                spreadDetail
+                    .frame(maxWidth: .infinity)
+                if showTray && splitSettled {
+                    Divider()
+                    trayView
+                        .frame(width: 248)
+                        .transition(.move(edge: .trailing))
+                }
+            }
+            .animation(.default, value: showTray)
+            .toolbar(.hidden, for: .navigationBar)
         }
+        // The split view picks its layout when it is built: built with the
+        // tray already open (the tray carried over by unfolding the iPhone
+        // Duo) it put the sidebar over the spread. The panel joins once the
+        // columns are in place.
+        .task {
+            try? await Task.sleep(for: .milliseconds(400))
+            splitSettled = true
+        }
+        .onDisappear { splitSettled = false }
         #else
         NavigationSplitView {
             pageSidebar
@@ -909,6 +946,15 @@ public struct BookBrowserView: View {
     // The tray state is shared with the inspector, so the dismissal that
     // follows a size-class change must not clear it; the zoom is compact-only
     // and is cleared when the width turns regular (see `body`).
+    // Folding collapses the split view before the compact layout replaces
+    // it, and the collapse reported `.detailOnly` back into this state, so
+    // the split view rebuilt on unfolding came back without its sidebar.
+    // Only regular-width changes (the user's sidebar toggle) are kept.
+    private var regularSidebarVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(get: { sidebarVisibility },
+                set: { if horizontalSizeClass == .regular { sidebarVisibility = $0 } })
+    }
+
     private var compactTrayPresented: Binding<Bool> {
         let isCompact = horizontalSizeClass == .compact
         return Binding(get: { showTray && isCompact },
