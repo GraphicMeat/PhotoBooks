@@ -4,6 +4,7 @@ import SwiftUI
 /// export thank-you screen).
 public enum GraphicMeatBrand {
     public static let websiteURL = URL(string: "https://graphicmeat.com")!
+    public static let discordURL = URL(string: "https://discord.com/invite/3GB62ethD8")!
     public static let discussionsURL = URL(string: "https://github.com/GraphicMeat/PhotoBooks/discussions")!
     public static let reportBugURL = URL(string: "https://github.com/GraphicMeat/PhotoBooks/issues/new/choose")!
     public static let reportBugEmailURL = URL(string: "mailto:prime@graphicmeat.com?subject=PhotoBooks%20bug%20report")!

@@ -97,7 +97,10 @@ struct WelcomeView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 320)
         }
-        .padding(56)
+        .padding(.horizontal, 56)
+        // Tighter than the sides so the community links stay above the fold
+        // on the iPhone Duo's inner display.
+        .padding(.vertical, 28)
         .frame(maxWidth: 980)
     }
 
@@ -158,29 +161,67 @@ struct WelcomeView: View {
                 #endif
             }
 
-            Link(destination: GraphicMeatBrand.websiteURL) {
-                HStack(spacing: 10) {
-                    GraphicMeatBrand.logo
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 64, height: 64)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 14) {
+                Link(destination: GraphicMeatBrand.websiteURL) {
+                    HStack(spacing: 10) {
+                        GraphicMeatBrand.logo
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 64, height: 64)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Made by Graphic Meat", bundle: .module)
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Text(verbatim: "graphicmeat.com")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Made by Graphic Meat", bundle: .module)
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text(verbatim: "graphicmeat.com")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .help(Text("Visit graphicmeat.com", bundle: .module))
+                .accessibilityLabel(Text("Visit Graphic Meat website", bundle: .module))
+                .accessibilityIdentifier("welcome-credit")
+
+                communityLinks
             }
-            .buttonStyle(.plain)
-            .help(Text("Visit graphicmeat.com", bundle: .module))
-            .accessibilityLabel(Text("Visit Graphic Meat website", bundle: .module))
         }
+    }
+
+    private var communityLinks: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Found a bug, have an idea, or just want to say hi?", bundle: .module)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            // A narrow phone (iPhone Duo folded) stacks the links instead of
+            // truncating them.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 18) { communityLinkItems }
+                VStack(alignment: .leading, spacing: 10) { communityLinkItems }
+            }
+            .font(.callout.weight(.medium))
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var communityLinkItems: some View {
+        Link(destination: GraphicMeatBrand.discordURL) {
+            Label { Text(verbatim: "Discord") } icon: { Image(systemName: "bubble.left.and.bubble.right") }
+        }
+        .accessibilityIdentifier("welcome-discord")
+        Link(destination: GraphicMeatBrand.feedbackEmailURL) {
+            Label(String(localized: "Email", bundle: .module), systemImage: "envelope")
+        }
+        .accessibilityIdentifier("welcome-email")
+        Link(destination: GraphicMeatBrand.reportBugURL) {
+            Label(String(localized: "GitHub issues", bundle: .module), systemImage: "ladybug")
+        }
+        .accessibilityIdentifier("welcome-issues")
     }
 
     private var bookPreview: some View {
