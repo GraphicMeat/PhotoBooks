@@ -367,7 +367,8 @@ public struct FakeStorefront: Storefront {
         switch kind {
         case .appStore:
             .credited(try await server.submitAppleTransaction("\(pack.rawValue):\(UUID().uuidString)",
-                                                              secret: wallet.secret))
+                                                              secret: wallet.secret),
+                      transactionID: nil)
         case .direct:
             .openURL(try await server.checkout(pack: pack, currency: "EUR", secret: wallet.secret))
         }

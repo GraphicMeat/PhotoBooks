@@ -200,12 +200,13 @@ public final class AppStoreStorefront: Storefront {
             return .pending
         case .purchased(let transaction):
             // Being sent by the listener: it reports the outcome.
-            guard claim(transaction.id) else { return .paid(transactionID: transaction.id) }
+            guard claim(transaction.id) else { return .paidBeingSent(transactionID: transaction.id) }
             defer { release(transaction.id) }
             do {
                 let account = try await api.submitAppleTransaction(encode(transaction, pack), secret: wallet.secret)
                 await transaction.finish()
-                return .credited(account)
+                state.withLock { _ = $0.refused.remove(transaction.id) }
+                return .credited(account, transactionID: transaction.id)
             } catch let error as CreditsError where Self.isDefiniteRefusal(error) {
                 state.withLock { _ = $0.refused.insert(transaction.id) }
                 return .refused(error, transactionID: transaction.id)

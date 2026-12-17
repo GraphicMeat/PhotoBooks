@@ -462,6 +462,75 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
         #expect(!account.paymentPending)
     }
 
+    // MARK: - Purchase and listener report one transaction
+
+    @Test func aListenerFailureThenACreditedPurchaseLeavesNothingPending() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await h.server.fail(.submitAppleTransaction, .before(.unreachable))
+        let store = h.store
+        // The update arrives first and its send fails before purchase() returns.
+        h.store.onPurchased.withLock {
+            $0 = { transaction in
+                store.pushUpdate(transaction)
+                for _ in 0..<200 {
+                    let failed = await MainActor.run { account.paymentPending }
+                    if failed { break }
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+        }
+
+        _ = try await account.buy(.books1)
+
+        #expect(h.store.finished == [1])
+        #expect(account.account?.booksLeft == 1)
+        #expect(!account.paymentPending)
+        await account.refresh()
+        #expect(!account.paymentPending)
+    }
+
+    @Test func aListenerRefusalThenACreditedPurchaseShowsNoProblem() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await h.server.fail(.submitAppleTransaction, .before(.server("not_verified")))
+        let store = h.store
+        h.store.onPurchased.withLock {
+            $0 = { transaction in
+                store.pushUpdate(transaction)
+                for _ in 0..<200 {
+                    let refused = await MainActor.run { account.paymentProblem != nil }
+                    if refused { break }
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+        }
+
+        _ = try await account.buy(.books1)
+
+        #expect(h.store.finished == [1])
+        #expect(account.paymentProblem == nil)
+        #expect(!account.paymentPending)
+        let sent = await h.server.count(.submitAppleTransaction)
+        try await account.restore()
+        #expect(await h.server.count(.submitAppleTransaction) == sent)
+        #expect(account.paymentProblem == nil)
+    }
+
+    @Test func aRefusalRecordedBeforeBuyReturnsIsKept() async throws {
+        let h = Harness()
+        let box = AccountBox()
+        let account = h.account(storefront: RefusedWhileBuying(server: h.server, box: box))
+        box.account = account
+
+        _ = try await account.buy(.books1)
+
+        #expect(account.paymentProblem == .server("not_verified"))
+        #expect(!account.paymentPending)
+    }
+
     @Test func anUnsentPaymentAtAnOfflineLaunchShowsAsPending() async throws {
         let h = Harness()
         h.store.makeTransaction(BookPack.books1.appStoreProductID)
@@ -927,5 +996,24 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
             "com.graphicMeat.PhotoBooks.books.10", "com.graphicMeat.PhotoBooks.lifetime"
         ])
         #expect(BookPack(appStoreProductID: "com.graphicMeat.PhotoBooks.tip.coffee") == nil)
+    }
+}
+
+@MainActor
+private final class AccountBox {
+    weak var account: CreditsAccount?
+}
+
+/// The listener's refusal of transaction 7 reaches the account while
+/// `buy()` is still returning "the listener is sending it".
+private struct RefusedWhileBuying: Credits.Storefront {
+    let server: FakeCreditsServer
+    let box: AccountBox
+    var kind: StoreKind { .appStore }
+    func offers() async throws -> [PackOffer] { [] }
+    func obtainWallet() async throws -> WalletGrant { try await server.appleWallet(appTransaction: "refused") }
+    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
+        await MainActor.run { box.account?.paymentRefused(7, .server("not_verified")) }
+        return .paidBeingSent(transactionID: 7)
     }
 }

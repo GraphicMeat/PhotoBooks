@@ -19,11 +19,16 @@ public struct PackOffer: Equatable, Sendable {
 /// How a purchase ended.
 public enum BuyResult: Equatable, Sendable {
     /// Paid, and the server already counts it.
-    case credited(Account)
+    /// With the transaction counted, when the store has one.
+    case credited(Account, transactionID: UInt64?)
     /// The store took the payment, but the server has not confirmed it yet.
     /// With a transaction ID it is awaited until that transaction is
     /// counted; without one, until the balance shows more credits.
     case paid(transactionID: UInt64?)
+    /// Paid, and another path (the transaction listener) is sending this
+    /// transaction and reports how it ends. Never overrides a refusal or a
+    /// count already recorded.
+    case paidBeingSent(transactionID: UInt64)
     /// The store took the payment and the server definitely refused it
     /// (`not_verified`, `environment_mismatch`, `bad_request`). Nothing is
     /// granted and the transaction stays unfinished.
@@ -354,16 +359,21 @@ public final class CreditsAccount {
         let sent = startRequest(wallet)
         let result = try await storefront.buy(pack, wallet: wallet)
         switch result {
-        case .credited(let account):
+        case .credited(let account, let id):
+            if let id { paymentCounted(id) }
             // A reply dropped only for its order is read again, so the call
             // ends with the paid balance. If that read fails the purchase
-            // still succeeded: show it as on its way.
-            if apply(account, from: sent) == .outOfOrder, !(await readAccountAgain()) {
+            // still succeeded: without a transaction to track, show it as on
+            // its way until the balance shows it.
+            if apply(account, from: sent) == .outOfOrder, !(await readAccountAgain()), id == nil {
                 markPaid(since: atStart)
             }
             return nil
         case .paid(let id?):
             paymentAwaited(id)
+            return nil
+        case .paidBeingSent(let id):
+            paymentBeingSent(id)
             return nil
         case .paid(nil):
             markPaid(since: atStart)
@@ -438,6 +448,14 @@ public final class CreditsAccount {
     func paymentAwaited(_ id: UInt64) {
         guard !countedPayments.contains(id) else { return }
         refusedPayments.removeAll { $0.id == id }
+        awaitedPayments.insert(id)
+        updatePaymentState()
+    }
+
+    /// Paid, and the listener is sending it: awaited unless its outcome is
+    /// already known.
+    func paymentBeingSent(_ id: UInt64) {
+        guard !countedPayments.contains(id), !refusedPayments.contains(where: { $0.id == id }) else { return }
         awaitedPayments.insert(id)
         updatePaymentState()
     }
