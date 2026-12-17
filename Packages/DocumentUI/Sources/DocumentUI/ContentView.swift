@@ -1,4 +1,5 @@
 import AppSupport
+import Credits
 import EditorFeature
 import ExportFeature
 import ModelLayer
@@ -8,7 +9,7 @@ import SetupFeature
 import SwiftUI
 
 /// Per-document-window session state: providers + image store + editor
-/// model. Lives in a `@StateObject` so the thumbnail cache and selection
+/// model, and the app's one credits account. Lives in a `@StateObject` so the thumbnail cache and selection
 /// survive view re-renders.
 @MainActor
 final class BookSession: ObservableObject {
@@ -16,8 +17,10 @@ final class BookSession: ObservableObject {
     let imageStore: AppImageStore
     let editor: BookEditorModel
     let exportModel: ExportModel
+    let credits: CreditsAccount
 
-    init(document: BookDocument) {
+    init(document: BookDocument, credits: CreditsAccount) {
+        self.credits = credits
         let providers = AppProviders()
         self.providers = providers
         // The refProvider closure reads the document's thread-safe ref
@@ -42,9 +45,10 @@ public struct ContentView: View {
     @State private var isCreating = false
     @State private var startInFolderPicker = false
 
-    public init(document: BookDocument) {
+    /// - Parameter credits: The app's one account, shared by every window.
+    public init(document: BookDocument, credits: CreditsAccount) {
         self.document = document
-        _session = StateObject(wrappedValue: BookSession(document: document))
+        _session = StateObject(wrappedValue: BookSession(document: document, credits: credits))
         #if DEBUG
         let startsInSetup = UserDefaults.standard.string(
             forKey: "ScreenshotSetupFixtureFolder") != nil

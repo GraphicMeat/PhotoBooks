@@ -5,6 +5,66 @@
   ],
   "products" : [
     {
+      "displayPrice" : "4.99",
+      "familyShareable" : false,
+      "internalID" : "BOOKS1",
+      "localizations" : [
+        {
+          "description" : "Export one book without sponsor pages.",
+          "displayName" : "1 book",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.graphicMeat.PhotoBooks.books.1",
+      "referenceName" : "Books — 1",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : false,
+      "internalID" : "BOOKS3",
+      "localizations" : [
+        {
+          "description" : "Export three books without sponsor pages.",
+          "displayName" : "3 books",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.graphicMeat.PhotoBooks.books.3",
+      "referenceName" : "Books — 3",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "24.99",
+      "familyShareable" : false,
+      "internalID" : "BOOKS10",
+      "localizations" : [
+        {
+          "description" : "Export ten books without sponsor pages.",
+          "displayName" : "10 books",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.graphicMeat.PhotoBooks.books.10",
+      "referenceName" : "Books — 10",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "99.99",
+      "familyShareable" : false,
+      "internalID" : "LIFETIME",
+      "localizations" : [
+        {
+          "description" : "Every book, forever, without sponsor pages.",
+          "displayName" : "Lifetime",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.graphicMeat.PhotoBooks.lifetime",
+      "referenceName" : "Lifetime",
+      "type" : "NonConsumable"
+    },
+    {
       "displayPrice" : "1.99",
       "familyShareable" : false,
       "internalID" : "TIPCOFFEE",

@@ -38,7 +38,9 @@ import Testing
             .appendingPathComponent("App/PhotoBooks.storekit")
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         let products = try #require(json?["products"] as? [[String: Any]])
-        #expect(products.compactMap { $0["productID"] as? String } == TipTier.allProductIDs)
+        // The book packs sit next to the tips until the tips are removed.
+        #expect(products.compactMap { $0["productID"] as? String }.filter { $0.contains(".tip.") }
+            == TipTier.allProductIDs)
     }
 }
 

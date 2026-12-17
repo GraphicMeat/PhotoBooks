@@ -106,6 +106,18 @@ public final class TipJar {
         SupporterStatus.reconcile(tipRefunds: refunds)
     }
 
+    /// The credits listener finishes tip transactions too (it starts at
+    /// launch, before this jar's own listener). Keeps the supporter flag as
+    /// this jar's listener would have.
+    public static func recordFinishedElsewhere(productID: String, revoked: Bool) async {
+        guard TipTier.tier(for: productID) != nil else { return }
+        if revoked {
+            await reconcileWithHistory()
+        } else {
+            UserDefaults.standard.set(true, forKey: SupporterStatus.defaultsKey)
+        }
+    }
+
     private static func rememberDonation(_ transaction: Transaction) {
         guard TipTier.tier(for: transaction.productID) != nil,
               transaction.revocationDate == nil else { return }

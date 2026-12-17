@@ -22,7 +22,8 @@ public enum BuyResult: Equatable, Sendable {
     case credited(Account)
     /// The store took the payment, but the server has not confirmed it yet.
     case paid
-    /// Pay on this page in the browser. Nothing is paid yet.
+    /// Pay on this page in the browser, which the storefront opened. Nothing
+    /// is paid yet.
     case openURL(URL)
     /// Waiting for approval (Ask to Buy). Nothing is paid yet.
     case pending
@@ -38,6 +39,21 @@ public protocol Storefront: Sendable {
     /// every device, with a new secret). The sideload build gets a new, empty one.
     func obtainWallet() async throws -> WalletGrant
     func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult
+    /// The wallet again, for a restore the user started. The App Store build
+    /// may ask for the Apple account password here, and only here.
+    func restoreWallet() async throws -> WalletGrant
+    /// Sends payments the store holds but the server has not confirmed yet.
+    /// Called at every refresh. The App Store build sends its unfinished
+    /// transactions; other storefronts have none.
+    @MainActor func submitUnfinished(to account: CreditsAccount) async
+}
+
+extension Storefront {
+    public func restoreWallet() async throws -> WalletGrant {
+        try await obtainWallet()
+    }
+
+    @MainActor public func submitUnfinished(to account: CreditsAccount) async {}
 }
 
 /// May this book be exported without sponsor pages?
@@ -83,7 +99,8 @@ public final class CreditsAccount {
     private let storefront: any Storefront
     private let wallets: any WalletStoring
     private let archive: UnlockArchive
-    private let verifier: ReceiptVerifier
+    // Observed: entitlement() reads it; accept(_:) replaces it.
+    private var verifier: ReceiptVerifier
     private let directory: URL
     private let now: @Sendable () -> Date
 
@@ -104,6 +121,13 @@ public final class CreditsAccount {
     /// reply shows more credits than this, or unlimited. Nil: compare with
     /// the previous reply (Task 6 sets the flag directly).
     @ObservationIgnored private var paymentBaseline: Account?
+    /// The account when this app last opened a checkout page, until the
+    /// `photobooks://purchased` link that follows it.
+    @ObservationIgnored private var openedCheckout: OpenedCheckout?
+
+    private struct OpenedCheckout {
+        let account: Account?
+    }
 
     private enum ApplyOutcome {
         case applied
@@ -145,6 +169,30 @@ public final class CreditsAccount {
         archivedRecords = archive.records().filter(verifier.isValid)
         wallet = try? Self.storedWallet(in: wallets, accepted: verifier.accepted)
         pendingRequests = Self.loadPendingRequests(in: directory.appendingPathComponent("pending-unlocks", isDirectory: true))
+        loadCache()
+    }
+
+    /// Changes which environments this build accepts, for the App Store build
+    /// once `AppTransaction` told it where it runs. The wallet, the archived
+    /// receipts and the cached account follow at once, so TestFlight and App
+    /// Review see their sandbox ones and a production build never does.
+    /// Meant for launch, before the first server call: replies to requests
+    /// sent with a wallet replaced here are dropped.
+    public func accept(_ environments: Set<CreditsEnvironment>) {
+        guard environments != verifier.accepted else { return }
+        verifier = ReceiptVerifier(publicKey: verifier.publicKey, accepted: environments)
+        ownValidity = [:]
+        archivedRecords = archive.records().filter(verifier.isValid)
+        wallet = try? Self.storedWallet(in: wallets, accepted: environments)
+        account = nil
+        updatedAt = nil
+        loadCache()
+    }
+
+    /// Which environments are accepted now.
+    public var acceptedEnvironments: Set<CreditsEnvironment> { verifier.accepted }
+
+    private func loadCache() {
         if let data = try? Data(contentsOf: cacheURL),
            let cached = try? CreditsJSON.decoder.decode(CachedAccount.self, from: data),
            verifier.accepted.contains(cached.account.environment) {
@@ -191,8 +239,13 @@ public final class CreditsAccount {
 
     // MARK: - Server calls
 
-    /// Reads the balance. Never spends and never resends pending unlocks.
+    /// Reads the balance, after sending again any store payment the server
+    /// has not confirmed. Never spends and never resends pending unlocks. The
+    /// sideload build without a stored wallet makes no request: its first
+    /// wallet is made when the user starts a purchase.
     public func refresh() async {
+        guard mayUseWallet() else { return }
+        await storefront.submitUnfinished(to: self)
         do {
             let (account, sent) = try await authorized { [api] wallet in try await api.account(secret: wallet.secret) }
             isUnreachable = false
@@ -249,9 +302,10 @@ public final class CreditsAccount {
         return try await task.value
     }
 
-    /// Buys a pack. Returns a URL to open in the browser when payment happens
-    /// there. Only `.paid` sets `paymentPending`: opening the checkout page or
-    /// waiting for Ask to Buy is not a payment.
+    /// Buys a pack. Returns the checkout page's URL when payment happens in
+    /// the browser; `DirectStorefront` has already opened it. Only `.paid`
+    /// sets `paymentPending`: opening the checkout page or waiting for Ask to
+    /// Buy is not a payment.
     public func buy(_ pack: BookPack) async throws -> URL? {
         let atStart = account
         // Exactly one purchase: no renewal and retry here, since a second
@@ -272,10 +326,40 @@ public final class CreditsAccount {
             markPaid(since: atStart)
             return nil
         case .openURL(let url):
+            // Compared with when the link `photobooks://purchased` arrives.
+            openedCheckout = OpenedCheckout(account: account)
             return url
         case .pending, .cancelled:
             return nil
         }
+    }
+
+    /// Sends a signed App Store transaction (a purchase, a refund or a
+    /// lifetime pack) with the wallet, renewing it once on `unauthorized`
+    /// like every other call. Returns once the server counted it: only then
+    /// may the caller finish the transaction.
+    @discardableResult
+    public func submitAppStoreTransaction(_ signed: String) async throws -> Account {
+        let (reply, sent) = try await authorized { [api] wallet in
+            try await api.submitAppleTransaction(signed, secret: wallet.secret)
+        }
+        if apply(reply, from: sent) == .outOfOrder {
+            _ = await readAccountAgain()
+        }
+        return reply
+    }
+
+    /// `photobooks://purchased`: refreshes. Any web page can open that link,
+    /// so it shows the payment as on its way only when this app opened a
+    /// checkout page since launch and the credits are not there yet,
+    /// compared with the balance when that page opened. Returns whether the
+    /// payment is still awaited.
+    func purchasedLinkOpened() async -> Bool {
+        await refresh()
+        guard let opened = openedCheckout else { return false }
+        openedCheckout = nil
+        markPaid(since: opened.account)
+        return paymentPending
     }
 
     /// App Store build: fetches the Apple account's wallet again (with a new
@@ -283,8 +367,10 @@ public final class CreditsAccount {
     /// would be empty; it reads the balance instead.
     public func restore() async throws {
         if storefront.kind == .appStore {
-            _ = try await obtainWallet()
+            _ = try await obtainWallet(restoring: true)
         } else {
+            // No wallet yet: nothing to restore, and no empty one is made.
+            guard mayUseWallet() else { return }
             let (account, sent) = try await authorized { [api] wallet in try await api.account(secret: wallet.secret) }
             apply(account, from: sent)
         }
@@ -299,6 +385,18 @@ public final class CreditsAccount {
 
     private static func showsPayment(_ account: Account, since start: Account?) -> Bool {
         account.unlimited != nil || account.booksLeft > (start?.booksLeft ?? 0)
+    }
+
+    /// False only for the sideload build when the store definitely holds no
+    /// wallet. A store that cannot be read counts as true, so the call fails
+    /// as before instead of looking like a fresh install.
+    private func mayUseWallet() -> Bool {
+        guard storefront.kind == .direct, wallet == nil else { return true }
+        do {
+            return try Self.storedWallet(in: wallets, accepted: verifier.accepted) != nil
+        } catch {
+            return true
+        }
     }
 
     /// A new `GET /account`, applied. False when it failed.
@@ -360,10 +458,11 @@ public final class CreditsAccount {
     }
 
     /// One storefront request at a time, shared by every caller.
-    private func obtainWallet() async throws -> Wallet {
+    /// `restoring`: the user asked, so the storefront may ask for a password.
+    private func obtainWallet(restoring: Bool = false) async throws -> Wallet {
         if let walletTask { return try await walletTask.value }
         let task = Task { () throws -> Wallet in
-            let grant = try await self.storefront.obtainWallet()
+            let grant = try await restoring ? self.storefront.restoreWallet() : self.storefront.obtainWallet()
             return try self.adopt(grant)
         }
         walletTask = task

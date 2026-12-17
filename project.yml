@@ -79,6 +79,8 @@ targetTemplates:
       # The app root injects \.supportOffer (App Store tip jar vs Direct donate
       # link), so it imports AppSupport directly rather than transitively.
       - package: AppSupport
+      # The app root makes the one CreditsAccount and picks its storefront.
+      - package: Credits
     # Surface pre-action failures, but do not deliberately fail local Runs
     # merely because generation updated the project. Release remains strict.
     preBuildScripts:
@@ -241,8 +243,9 @@ targets:
         # exceptions in the entitlements). Without this, install fails with
         # "An error occurred while launching the installer."
         SUEnableInstallerLauncherService: true
-        # Stripe's post-donation page opens photobooks://donated, which removes
-        # the sponsor pages. This build has no StoreKit to confirm a donation.
+        # The website's Stripe pages return through this scheme:
+        # photobooks://purchased after buying books (the app then refreshes
+        # its balance), photobooks://donated after the old donation.
         CFBundleURLTypes:
           - CFBundleURLName: com.graphicMeat.PhotoBooks.donation
             CFBundleURLSchemes: [photobooks]
@@ -290,7 +293,8 @@ schemes:
         PhotoBooks: all
     run:
       config: Debug
-      # Local tip-jar testing without App Store Connect products.
+      # Local StoreKit testing (book packs and the old tips) without App
+      # Store Connect products.
       storeKitConfiguration: App/PhotoBooks.storekit
     test:
       config: Debug

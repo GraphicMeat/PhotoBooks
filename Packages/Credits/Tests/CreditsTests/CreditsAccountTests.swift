@@ -46,6 +46,11 @@ private final class Harness {
 
     /// A new account with a wallet holding `books` credits.
     func account(books: Int, _ kind: StoreKind = .appStore) async throws -> CreditsAccount {
+        if kind == .direct {
+            // The sideload build makes its wallet only when a purchase starts.
+            let grant = try await server.createWallet()
+            try wallets.save(Wallet(walletID: grant.walletID, secret: grant.secret, environment: grant.environment))
+        }
         let account = account(kind)
         await account.refresh()
         let walletID = try #require(account.account?.walletID)
@@ -770,7 +775,7 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
             api: h.server, storefront: FakeStorefront(server: h.server, kind: .direct), wallets: otherStore,
             archive: h.archive, verifier: ReceiptVerifier(publicKey: FakeCreditsServer.testPublicKey, accepted: [.production]),
             directory: h.root.appendingPathComponent("direct"))
-        await direct.refresh()
+        _ = try await direct.buy(.books1)  // makes the sideload wallet
         let directWallet = try #require(try otherStore.wallet(in: .production))
 
         let code = try await h.server.createLinkCode(secret: appStoreWallet.secret)

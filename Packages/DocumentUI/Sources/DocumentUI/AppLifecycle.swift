@@ -1,4 +1,5 @@
 import AppSupport
+import Credits
 import SwiftUI
 import ModelLayer
 
@@ -10,7 +11,12 @@ import AppKit
 /// menu-bar app after the last window closes — both bypass our
 /// `WelcomeView`. This delegate makes launch and reopen create a NEW empty
 /// document (which routes to `WelcomeView`) instead.
+@MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// The app's credits, set by the app before launch finishes: refreshed
+    /// when the app becomes active and after `photobooks://purchased`.
+    public static var credits: CreditsLifecycle?
+
     public override init() { super.init() }
 
     public func applicationWillFinishLaunching(_ notification: Notification) {
@@ -24,8 +30,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.removeObject(forKey: SupporterStatus.defaultsKey)
         }
         #endif
-        // An Apple Event handler, not `.onOpenURL`: Stripe's return link must
-        // count even when no document window is open to receive it. Only the
+        // An Apple Event handler, not `.onOpenURL`: Stripe's return links
+        // (`photobooks://donated`, `photobooks://purchased`) must count even
+        // when no document window is open to receive them. Only the
         // Developer ID build registers the scheme.
         NSAppleEventManager.shared().setEventHandler(
             self, andSelector: #selector(handleOpenURL(_:withReplyEvent:)),
@@ -37,6 +44,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let link = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
               let url = URL(string: link) else { return }
         SupporterStatus.handle(url)
+        if let credits = Self.credits {
+            Task { await credits.open(url) }
+        }
+    }
+
+    public func applicationDidBecomeActive(_ notification: Notification) {
+        if let credits = Self.credits {
+            Task { await credits.becameActive() }
+        }
     }
 
     public func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { true }

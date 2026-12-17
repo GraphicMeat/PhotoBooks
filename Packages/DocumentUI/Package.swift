@@ -13,12 +13,14 @@ let package = Package(
         .package(path: "../EditorFeature"),
         .package(path: "../SetupFeature"),
         .package(path: "../ExportFeature"),
-        .package(path: "../AppSupport")
+        .package(path: "../AppSupport"),
+        .package(path: "../Credits")
     ],
     targets: [
         .target(
             name: "DocumentUI",
-            dependencies: ["ModelLayer", "EditorFeature", "SetupFeature", "ExportFeature", "AppSupport"],
+            dependencies: ["ModelLayer", "EditorFeature", "SetupFeature", "ExportFeature", "AppSupport",
+                           .product(name: "Credits", package: "Credits")],
             resources: [.process("Localizable.xcstrings")]
         ),
         .testTarget(
