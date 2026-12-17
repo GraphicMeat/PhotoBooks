@@ -307,6 +307,27 @@ import Testing
         #expect(afterAdd.fileWrappers?["unlock.json"]?.regularFileContents == versionTwoBytes)
     }
 
+    /// A newer file whose records this version cannot decode at all is
+    /// still a newer file: it is kept, not replaced as if corrupt.
+    @MainActor
+    @Test func newerUnlockFileWithUnreadableRecordsIsKeptByteForByte() throws {
+        let book = sampleBook()
+        let bytes = Data("""
+        { "version": 3, "records": { "shape": "unknown to version 1" } }
+        """.utf8)
+        let opened = try package(book: book, extra: ["unlock.json": bytes])
+        let document = try BookDocument(package: opened)
+        #expect(document.unlocks.version == 3)
+        #expect(document.unlocks.records.isEmpty)
+
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        addUnlockOutsideGroup(record("receipt-new"), to: document, undoManager: undoManager)
+        let snapshot = try document.snapshot(contentType: .photoBook)
+        let saved = try BookDocument.makePackage(book: snapshot.book, unlocks: snapshot.unlocks, existing: opened)
+        #expect(saved.fileWrappers?["unlock.json"]?.regularFileContents == bytes)
+    }
+
     /// Save As or Duplicate without the original file: the readable records
     /// are kept rather than dropped.
     @Test func newerUnlockFileWithoutOriginalKeepsItsRecords() throws {

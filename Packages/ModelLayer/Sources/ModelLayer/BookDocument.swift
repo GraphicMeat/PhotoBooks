@@ -180,12 +180,19 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
     }
 
     /// Reads `unlock.json`. A missing or unreadable file gives no records:
-    /// it never stops a book from opening.
+    /// it never stops a book from opening. A newer file whose records this
+    /// version cannot read keeps its version, so a save leaves it untouched.
     static func unlocks(fromPackage package: FileWrapper) -> UnlockFile {
-        guard let data = package.fileWrappers?["unlock.json"]?.regularFileContents,
-              let file = try? JSONDecoder().decode(UnlockFile.self, from: data)
-        else { return UnlockFile() }
-        return file
+        guard let data = package.fileWrappers?["unlock.json"]?.regularFileContents else { return UnlockFile() }
+        if let file = try? JSONDecoder().decode(UnlockFile.self, from: data) { return file }
+        if let header = try? JSONDecoder().decode(UnlockFileVersion.self, from: data), header.version > 1 {
+            return UnlockFile(version: header.version, records: [])
+        }
+        return UnlockFile()
+    }
+
+    private struct UnlockFileVersion: Decodable {
+        let version: Int
     }
 
     /// Builds the package wrapper for a save: fresh `book.json`, the
