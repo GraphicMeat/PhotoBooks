@@ -112,25 +112,41 @@ public final class AppStoreStorefront: Storefront {
     private let api: any CreditsAPI
     private let transactions: any AppStoreTransactions
     private let encode: Encode
+    private let tipProductIDs: Set<String>
     private let otherTransaction: @Sendable (_ productID: String, _ revoked: Bool) async -> Void
 
     private struct State {
         var started = false
         /// Transactions being sent right now, so two paths never send one twice at once.
         var sending: Set<UInt64> = []
+        /// Definitely refused by the server since launch: never finished, and
+        /// sent again only at the next launch or from a restore.
+        var refused: Set<UInt64> = []
+    }
+
+    /// Server answers that mean it will not count this transaction as sent.
+    /// Every other failure is temporary.
+    static let definiteRefusals: Set<String> = ["not_verified", "environment_mismatch", "bad_request"]
+
+    static func isDefiniteRefusal(_ error: CreditsError) -> Bool {
+        if case .server(let code) = error { return definiteRefusals.contains(code) }
+        return false
     }
 
     private let state = Mutex(State())
 
-    /// - Parameter otherTransaction: Called for a transaction that is not a
-    ///   pack (the old tips), right before it is finished. It is never sent
-    ///   to the server.
+    /// - Parameters:
+    ///   - tipProductIDs: The old tips. They are finished, never sent. Any
+    ///     other product that is not a pack is left alone: unfinished, unsent.
+    ///   - otherTransaction: Called for a tip right before it is finished.
     public init(api: any CreditsAPI, transactions: any AppStoreTransactions,
                 encode: @escaping Encode = AppStoreStorefront.signedTransaction,
+                tipProductIDs: Set<String> = [],
                 otherTransaction: @escaping @Sendable (_ productID: String, _ revoked: Bool) async -> Void = { _, _ in }) {
         self.api = api
         self.transactions = transactions
         self.encode = encode
+        self.tipProductIDs = tipProductIDs
         self.otherTransaction = otherTransaction
     }
 
@@ -152,15 +168,28 @@ public final class AppStoreStorefront: Storefront {
         try await api.appleWallet(appTransaction: transactions.appTransaction(refresh: true).signed)
     }
 
+    /// The environment of an app transaction, only when StoreKit verified
+    /// it: an unverified one could otherwise switch a release build to
+    /// sandbox. Nil stays production.
+    public static func storeEnvironment(_ environment: AppStore.Environment, verified: Bool) -> StoreEnvironment? {
+        guard verified else { return nil }
+        return switch environment {
+        case .production: .production
+        case .sandbox: .sandbox
+        case .xcode: .xcode
+        default: nil
+        }
+    }
+
     /// Nil when it cannot be read now.
     public func environment() async -> StoreEnvironment? {
         try? await transactions.appTransaction(refresh: false).environment
     }
 
     /// Throws only before any money was taken. Once StoreKit took it, every
-    /// failure returns `.paid` and leaves the transaction unfinished, to be
-    /// sent again at the next refresh or launch: a throw here could make the
-    /// caller start a second purchase.
+    /// failure leaves the transaction unfinished and returns `.refused` for a
+    /// definite refusal, `.paid` otherwise (sent again at the next refresh or
+    /// launch): a throw here could make the caller start a second purchase.
     public func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
         guard let token = UUID(uuidString: wallet.walletID) else { throw CreditsError.server("bad_request") }
         switch try await transactions.purchase(pack.appStoreProductID, appAccountToken: token) {
@@ -175,6 +204,9 @@ public final class AppStoreStorefront: Storefront {
                 let account = try await api.submitAppleTransaction(encode(transaction, pack), secret: wallet.secret)
                 await transaction.finish()
                 return .credited(account)
+            } catch let error as CreditsError where Self.isDefiniteRefusal(error) {
+                state.withLock { _ = $0.refused.insert(transaction.id) }
+                return .refused(error)
             } catch {
                 return .paid
             }
@@ -195,42 +227,61 @@ public final class AppStoreStorefront: Storefront {
         let updates = transactions.updates()
         Task {
             for await transaction in updates {
-                await self.handle(transaction, account: account)
+                await self.handle(transaction, account: account, unfinished: true, retryingRefused: false)
             }
         }
         return Task {
-            await self.submitUnfinished(to: account)
+            await self.submitUnfinished(to: account, retryingRefused: false)
             for transaction in await self.transactions.currentEntitlements()
             where BookPack(appStoreProductID: transaction.productID) == .lifetime {
-                await self.handle(transaction, account: account)
+                await self.handle(transaction, account: account, unfinished: false, retryingRefused: false)
             }
         }
     }
 
-    /// Sends every unfinished transaction again. Called at launch and at every refresh.
+    /// Sends every unfinished transaction again: at launch and at every
+    /// refresh, skipping ones the server refused since launch, and with
+    /// `retryingRefused` (a restore the user started) those too.
     @MainActor
-    public func submitUnfinished(to account: CreditsAccount) async {
+    public func submitUnfinished(to account: CreditsAccount, retryingRefused: Bool) async {
         for transaction in await transactions.unfinished() {
-            await handle(transaction, account: account)
+            await handle(transaction, account: account, unfinished: true, retryingRefused: retryingRefused)
         }
     }
 
     /// A pack (refunds too) goes to the server and is finished once counted.
-    /// Anything else is only finished.
+    /// A tip is only finished. Anything else is left alone.
+    /// - Parameter unfinished: StoreKit still holds it as unpaid-out, so a
+    ///   temporary failure shows the payment as on its way.
     @MainActor
-    private func handle(_ transaction: StoreTransaction, account: CreditsAccount) async {
+    private func handle(_ transaction: StoreTransaction, account: CreditsAccount,
+                        unfinished: Bool, retryingRefused: Bool) async {
         guard claim(transaction.id) else { return }
         defer { release(transaction.id) }
         guard let pack = BookPack(appStoreProductID: transaction.productID) else {
-            await otherTransaction(transaction.productID, transaction.isRevoked)
-            await transaction.finish()
+            if tipProductIDs.contains(transaction.productID) {
+                await otherTransaction(transaction.productID, transaction.isRevoked)
+                await transaction.finish()
+            }
             return
         }
+        if !retryingRefused, state.withLock({ $0.refused.contains(transaction.id) }) { return }
         do {
             _ = try await account.submitAppStoreTransaction(encode(transaction, pack))
             await transaction.finish()
+            let allCounted = state.withLock { state in
+                state.refused.remove(transaction.id) != nil && state.refused.isEmpty
+            }
+            if allCounted { account.refusedPaymentsCounted() }
         } catch {
-            // Stays unfinished; sent again at the next refresh or launch.
+            // Never finished: a refusal can come from a temporary failure of
+            // Apple's check on the server.
+            if let refusal = error as? CreditsError, Self.isDefiniteRefusal(refusal) {
+                state.withLock { _ = $0.refused.insert(transaction.id) }
+                if !transaction.isRevoked { account.paymentRefused(refusal) }
+            } else if unfinished, !transaction.isRevoked {
+                account.paymentAwaited()
+            }
         }
     }
 
@@ -268,13 +319,12 @@ public struct StoreKitTransactions: AppStoreTransactions {
 
     public func appTransaction(refresh: Bool) async throws -> AppTransactionInfo {
         let result = refresh ? try await AppTransaction.refresh() : try await AppTransaction.shared
-        let environment: StoreEnvironment? = switch result.unsafePayloadValue.environment {
-        case .production: .production
-        case .sandbox: .sandbox
-        case .xcode: .xcode
-        default: nil
-        }
-        return AppTransactionInfo(signed: result.jwsRepresentation, environment: environment)
+        let verified = if case .verified = result { true } else { false }
+        // The signed form goes to the server either way; the environment only
+        // when verified.
+        return AppTransactionInfo(
+            signed: result.jwsRepresentation,
+            environment: AppStoreStorefront.storeEnvironment(result.unsafePayloadValue.environment, verified: verified))
     }
 
     public func unfinished() async -> [StoreTransaction] {

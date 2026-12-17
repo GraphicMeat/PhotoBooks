@@ -22,6 +22,10 @@ public enum BuyResult: Equatable, Sendable {
     case credited(Account)
     /// The store took the payment, but the server has not confirmed it yet.
     case paid
+    /// The store took the payment and the server definitely refused it
+    /// (`not_verified`, `environment_mismatch`, `bad_request`). Nothing is
+    /// granted and the transaction stays unfinished.
+    case refused(CreditsError)
     /// Pay on this page in the browser, which the storefront opened. Nothing
     /// is paid yet.
     case openURL(URL)
@@ -42,10 +46,11 @@ public protocol Storefront: Sendable {
     /// The wallet again, for a restore the user started. The App Store build
     /// may ask for the Apple account password here, and only here.
     func restoreWallet() async throws -> WalletGrant
-    /// Sends payments the store holds but the server has not confirmed yet.
-    /// Called at every refresh. The App Store build sends its unfinished
-    /// transactions; other storefronts have none.
-    @MainActor func submitUnfinished(to account: CreditsAccount) async
+    /// Sends payments the store holds but the server has not confirmed yet:
+    /// at every refresh, and with `retryingRefused` from a restore the user
+    /// started. The App Store build sends its unfinished transactions; other
+    /// storefronts have none.
+    @MainActor func submitUnfinished(to account: CreditsAccount, retryingRefused: Bool) async
 }
 
 extension Storefront {
@@ -53,7 +58,7 @@ extension Storefront {
         try await obtainWallet()
     }
 
-    @MainActor public func submitUnfinished(to account: CreditsAccount) async {}
+    @MainActor public func submitUnfinished(to account: CreditsAccount, retryingRefused: Bool) async {}
 }
 
 /// May this book be exported without sponsor pages?
@@ -94,6 +99,10 @@ public final class CreditsAccount {
     /// The money was paid but its credits have not arrived yet. Cleared when
     /// the account shows more credits or becomes unlimited.
     public internal(set) var paymentPending = false
+    /// The store took a payment and the server definitely refused it, so
+    /// the buyer should contact support. Cleared when that payment is
+    /// counted later (a restore sends it again).
+    public internal(set) var paymentProblem: CreditsError?
 
     private let api: any CreditsAPI
     private let storefront: any Storefront
@@ -245,7 +254,7 @@ public final class CreditsAccount {
     /// wallet is made when the user starts a purchase.
     public func refresh() async {
         guard mayUseWallet() else { return }
-        await storefront.submitUnfinished(to: self)
+        await storefront.submitUnfinished(to: self, retryingRefused: false)
         do {
             let (account, sent) = try await authorized { [api] wallet in try await api.account(secret: wallet.secret) }
             isUnreachable = false
@@ -337,6 +346,9 @@ public final class CreditsAccount {
         case .paid:
             markPaid(since: atStart)
             return nil
+        case .refused(let error):
+            paymentRefused(error)
+            return nil
         case .openURL(let url):
             // Compared with when the link `photobooks://purchased` arrives.
             openedCheckout = OpenedCheckout(account: account)
@@ -380,6 +392,8 @@ public final class CreditsAccount {
     public func restore() async throws {
         if storefront.kind == .appStore {
             _ = try await obtainWallet(restoring: true)
+            // Payments the server refused earlier are sent again now.
+            await storefront.submitUnfinished(to: self, retryingRefused: true)
         } else {
             // No wallet yet: nothing to restore, and no empty one is made.
             guard mayUseWallet() else { return }
@@ -393,6 +407,25 @@ public final class CreditsAccount {
         if let account, Self.showsPayment(account, since: start) { return }
         paymentPending = true
         paymentBaseline = start
+    }
+
+    /// An unfinished store payment could not be sent for a temporary reason:
+    /// show it as on its way, so nobody buys again while offline.
+    func paymentAwaited() {
+        guard !paymentPending else { return }
+        markPaid(since: account)
+    }
+
+    /// The server definitely refused a store payment.
+    func paymentRefused(_ error: CreditsError) {
+        paymentPending = false
+        paymentBaseline = nil
+        paymentProblem = error
+    }
+
+    /// Every refused store payment was counted after all.
+    func refusedPaymentsCounted() {
+        paymentProblem = nil
     }
 
     private static func showsPayment(_ account: Account, since start: Account?) -> Bool {

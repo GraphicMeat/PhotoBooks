@@ -132,6 +132,7 @@ enum AppCredits {
         appStore = nil
         #else
         let front = AppStoreStorefront(api: api, transactions: StoreKitTransactions(), encode: encode,
+                                       tipProductIDs: Set(TipTier.allProductIDs),
                                        otherTransaction: { productID, revoked in
                                            await TipJar.recordFinishedElsewhere(productID: productID, revoked: revoked)
                                        })

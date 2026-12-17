@@ -1,4 +1,5 @@
 import Foundation
+import StoreKit
 import Synchronization
 import Testing
 @testable import Credits
@@ -24,6 +25,8 @@ private final class FakeTransactions: AppStoreTransactions {
 
     private let state = Mutex(State())
     let environment: StoreEnvironment?
+    /// Runs when a purchase was paid, before `purchase` returns.
+    let onPurchased = Mutex<(@Sendable (StoreTransaction) async -> Void)?>(nil)
 
     init(environment: StoreEnvironment? = .production) {
         self.environment = environment
@@ -55,6 +58,8 @@ private final class FakeTransactions: AppStoreTransactions {
         }
     }
 
+    func transaction(_ id: UInt64) -> StoreTransaction? { state.withLock { $0.unfinished[id] } }
+
     func addEntitlement(_ transaction: StoreTransaction) { state.withLock { $0.entitlements.append(transaction) } }
 
     /// Delivers a transaction through `Transaction.updates`.
@@ -76,7 +81,10 @@ private final class FakeTransactions: AppStoreTransactions {
             return state.next.isEmpty ? .paid : state.next.removeFirst()
         }
         switch next {
-        case .paid: return .purchased(makeTransaction(productID))
+        case .paid:
+            let transaction = makeTransaction(productID)
+            if let hook = onPurchased.withLock({ $0 }) { await hook(transaction) }
+            return .purchased(transaction)
         case .pending: return .pending
         case .cancelled: return .cancelled
         }
@@ -137,12 +145,14 @@ private final class Harness {
     }
 
     func appStoreFront() -> AppStoreStorefront {
-        AppStoreStorefront(api: server, transactions: store, otherTransaction: { [weak self] id, _ in
-            self?.tips.withLock { $0.append(id) }
-        })
+        AppStoreStorefront(api: server, transactions: store,
+                           tipProductIDs: ["com.graphicMeat.PhotoBooks.tip.coffee", "com.graphicMeat.PhotoBooks.tip.steak"],
+                           otherTransaction: { [weak self] id, _ in
+                               self?.tips.withLock { $0.append(id) }
+                           })
     }
 
-    func account(storefront: any Storefront, accepted: Set<CreditsEnvironment> = [.production]) -> CreditsAccount {
+    func account(storefront: any Credits.Storefront, accepted: Set<CreditsEnvironment> = [.production]) -> CreditsAccount {
         CreditsAccount(api: server, storefront: storefront, wallets: wallets,
                        archive: UnlockArchive(directory: root.appendingPathComponent("archive")),
                        verifier: ReceiptVerifier(publicKey: FakeCreditsServer.testPublicKey, accepted: accepted),
@@ -268,18 +278,173 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
         #expect(!account.paymentPending)
     }
 
-    @Test(arguments: ["not_verified", "environment_mismatch"])
-    func aDefiniteRefusalStillLeavesThePaymentUnfinished(_ code: String) async throws {
+    @Test(arguments: ["not_verified", "environment_mismatch", "bad_request"])
+    func aDefiniteRefusalShowsAProblemAndWaitsForARestore(_ code: String) async throws {
         let h = Harness()
         let (account, _, _) = h.appStore()
         await h.server.fail(.submitAppleTransaction, .before(.server(code)))
-        await h.server.fail(.submitAppleTransaction, .before(.server(code)))
 
-        _ = try await account.buy(.books1)
+        let url = try await account.buy(.books1)
+
+        #expect(url == nil)
+        #expect(!account.paymentPending)
+        #expect(account.paymentProblem == .server(code))
+        #expect(h.store.unfinishedIDs == [1])
+
+        // Not sent again on its own before the next launch.
+        await account.refresh()
+        #expect(await h.server.count(.submitAppleTransaction) == 1)
+        #expect(h.store.finished.isEmpty)
+        #expect(account.paymentProblem == .server(code))
+
+        // A restore the user started sends it at once.
+        try await account.restore()
+        #expect(await h.server.count(.submitAppleTransaction) == 2)
+        #expect(h.store.finished == [1])
+        #expect(account.paymentProblem == nil)
+        #expect(account.account?.booksLeft == 1)
+    }
+
+    @Test func aRefusalAtLaunchIsSentAgainAtTheNextLaunch() async throws {
+        let h = Harness()
+        h.store.makeTransaction(BookPack.books3.appStoreProductID)
+        await h.server.fail(.submitAppleTransaction, .before(.server("not_verified")))
+
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await lifecycle.listenerStart?.value
         await account.refresh()
 
+        #expect(await h.server.count(.submitAppleTransaction) == 1)
+        #expect(!account.paymentPending)
+        #expect(account.paymentProblem == .server("not_verified"))
         #expect(h.store.finished.isEmpty)
+
+        let (relaunched, _, next) = h.appStore()
+        await next.launch()
+        await next.listenerStart?.value
+        await relaunched.refresh()
+        #expect(h.store.finished == [1])
+        #expect(relaunched.account?.booksLeft == 3)
+    }
+
+    @Test(arguments: [CreditsError.unreachable, .server("rate_limited"), .server("not_configured")])
+    func aTemporaryFailureAfterPaymentShowsThePaymentAsOnItsWay(_ error: CreditsError) async throws {
+        let h = Harness()
+        let (account, _, _) = h.appStore()
+        await h.server.fail(.submitAppleTransaction, .before(error))
+
+        _ = try await account.buy(.books1)
+
+        #expect(account.paymentPending)
+        #expect(account.paymentProblem == nil)
         #expect(h.store.unfinishedIDs == [1])
+    }
+
+    @Test func anUnsentPaymentAtAnOfflineLaunchShowsAsPending() async throws {
+        let h = Harness()
+        h.store.makeTransaction(BookPack.books1.appStoreProductID)
+        h.store.makeTransaction(BookPack.books3.appStoreProductID, revoked: true)
+        await h.server.setOffline(true)
+
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await lifecycle.listenerStart?.value
+
+        #expect(account.paymentPending)
+        #expect(h.store.finished.isEmpty)
+
+        await h.server.setOffline(false)
+        await account.refresh()
+        #expect(!account.paymentPending)
+        #expect(Set(h.store.finished) == [1, 2])
+    }
+
+    @Test func anOfflineRefundAloneShowsNoPayment() async throws {
+        let h = Harness()
+        h.store.makeTransaction(BookPack.books3.appStoreProductID, revoked: true)
+        await h.server.setOffline(true)
+
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await lifecycle.listenerStart?.value
+
+        #expect(!account.paymentPending)
+    }
+
+    @Test func anUnknownProductIsNeitherFinishedNorSent() async throws {
+        let h = Harness()
+        h.store.makeTransaction("com.graphicMeat.PhotoBooks.books.5")
+        h.store.makeTransaction("com.graphicMeat.PhotoBooks.tip.brisket")
+
+        let (_, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await lifecycle.listenerStart?.value
+        h.store.pushUpdate(h.store.makeTransaction("com.graphicMeat.PhotoBooks.something", unfinished: false))
+        try await Task.sleep(for: .milliseconds(100))
+
+        #expect(h.store.finished.isEmpty)
+        #expect(await h.server.count(.submitAppleTransaction) == 0)
+        #expect(h.tips.withLock { $0 }.isEmpty)
+    }
+
+    @Test func onlyAVerifiedAppTransactionSetsTheEnvironment() {
+        #expect(AppStoreStorefront.storeEnvironment(.sandbox, verified: false) == nil)
+        #expect(AppStoreStorefront.storeEnvironment(.production, verified: false) == nil)
+        #expect(AppStoreStorefront.storeEnvironment(.sandbox, verified: true) == .sandbox)
+        #expect(AppStoreStorefront.storeEnvironment(.production, verified: true) == .production)
+        #expect(AppStoreStorefront.storeEnvironment(.xcode, verified: true) == .xcode)
+    }
+
+    /// purchase() and Transaction.updates deliver one transaction at once.
+    @Test func purchaseFirstThenTheSameUpdateIsSentAndFinishedOnce() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await h.server.pause(.submitAppleTransaction)
+
+        async let bought = account.buy(.books1)
+        // The purchase's own send is on its way (held by the server)...
+        await eventually { await h.server.count(.submitAppleTransaction) == 1 }
+        // ...when the same transaction comes through the updates.
+        h.store.pushUpdate(try #require(h.store.transaction(1)))
+        try await Task.sleep(for: .milliseconds(50))
+        await h.server.resume(.submitAppleTransaction)
+        _ = try await bought
+        try await Task.sleep(for: .milliseconds(50))
+
+        #expect(await h.server.count(.submitAppleTransaction) == 1)
+        #expect(h.store.finished == [1])
+        #expect(!account.paymentPending)
+        #expect(account.account?.booksLeft == 1)
+    }
+
+    @Test func updateFirstThenTheSamePurchaseIsSentAndFinishedOnce() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await h.server.pause(.submitAppleTransaction)
+        let server = h.server, store = h.store
+        // The update arrives and is being sent before purchase() returns.
+        h.store.onPurchased.withLock {
+            $0 = { transaction in
+                store.pushUpdate(transaction)
+                for _ in 0..<200 where await server.count(.submitAppleTransaction) == 0 {
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+        }
+
+        _ = try await account.buy(.books1)
+        #expect(account.paymentPending)
+
+        await h.server.resume(.submitAppleTransaction)
+        await eventually { h.store.finished == [1] && !account.paymentPending }
+
+        #expect(await h.server.count(.submitAppleTransaction) == 1)
+        #expect(h.store.finished == [1])
+        #expect(!account.paymentPending)
+        #expect(account.account?.booksLeft == 1)
     }
 
     @Test func askToBuyReturnsPendingAndTheLaterUpdateAddsTheCredit() async throws {
