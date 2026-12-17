@@ -378,7 +378,7 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
 
     @Test func paidAfterTheCreditsAlreadyArrivedLeavesNothingPending() async throws {
         let h = Harness()
-        let account = h.account(storefront: ScriptedStorefront(server: h.server, result: .paid, waitsOnOffers: true))
+        let account = h.account(storefront: ScriptedStorefront(server: h.server, result: .paid(transactionID: nil), waitsOnOffers: true))
         await account.refresh()
         await h.server.pause(.offers)
 
@@ -662,7 +662,7 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
 
     @Test func paymentPendingClearsWhenCreditsArrive() async throws {
         let h = Harness()
-        let account = h.account(storefront: ScriptedStorefront(server: h.server, result: .paid))
+        let account = h.account(storefront: ScriptedStorefront(server: h.server, result: .paid(transactionID: nil)))
         await account.refresh()
         _ = try await account.buy(.books3)
         #expect(account.paymentPending)

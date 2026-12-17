@@ -187,9 +187,10 @@ public final class AppStoreStorefront: Storefront {
     }
 
     /// Throws only before any money was taken. Once StoreKit took it, every
-    /// failure leaves the transaction unfinished and returns `.refused` for a
-    /// definite refusal, `.paid` otherwise (sent again at the next refresh or
-    /// launch): a throw here could make the caller start a second purchase.
+    /// failure leaves the transaction unfinished and returns, with its ID,
+    /// `.refused` for a definite refusal and `.paid` otherwise (sent again at
+    /// the next refresh or launch): a throw here could make the caller start
+    /// a second purchase.
     public func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
         guard let token = UUID(uuidString: wallet.walletID) else { throw CreditsError.server("bad_request") }
         switch try await transactions.purchase(pack.appStoreProductID, appAccountToken: token) {
@@ -198,7 +199,8 @@ public final class AppStoreStorefront: Storefront {
         case .pending:
             return .pending
         case .purchased(let transaction):
-            guard claim(transaction.id) else { return .paid }
+            // Being sent by the listener: it reports the outcome.
+            guard claim(transaction.id) else { return .paid(transactionID: transaction.id) }
             defer { release(transaction.id) }
             do {
                 let account = try await api.submitAppleTransaction(encode(transaction, pack), secret: wallet.secret)
@@ -206,9 +208,9 @@ public final class AppStoreStorefront: Storefront {
                 return .credited(account)
             } catch let error as CreditsError where Self.isDefiniteRefusal(error) {
                 state.withLock { _ = $0.refused.insert(transaction.id) }
-                return .refused(error)
+                return .refused(error, transactionID: transaction.id)
             } catch {
-                return .paid
+                return .paid(transactionID: transaction.id)
             }
         }
     }
@@ -269,18 +271,20 @@ public final class AppStoreStorefront: Storefront {
         do {
             _ = try await account.submitAppStoreTransaction(encode(transaction, pack))
             await transaction.finish()
-            let allCounted = state.withLock { state in
-                state.refused.remove(transaction.id) != nil && state.refused.isEmpty
-            }
-            if allCounted { account.refusedPaymentsCounted() }
+            state.withLock { _ = $0.refused.remove(transaction.id) }
+            account.paymentCounted(transaction.id)
         } catch {
             // Never finished: a refusal can come from a temporary failure of
             // Apple's check on the server.
-            if let refusal = error as? CreditsError, Self.isDefiniteRefusal(refusal) {
-                state.withLock { _ = $0.refused.insert(transaction.id) }
-                if !transaction.isRevoked { account.paymentRefused(refusal) }
-            } else if unfinished, !transaction.isRevoked {
-                account.paymentAwaited()
+            let refusal = (error as? CreditsError).flatMap { Self.isDefiniteRefusal($0) ? $0 : nil }
+            if refusal != nil { state.withLock { _ = $0.refused.insert(transaction.id) } }
+            if transaction.isRevoked {
+                // A refund is no payment to wait for or to report.
+                account.paymentForgotten(transaction.id)
+            } else if let refusal {
+                account.paymentRefused(transaction.id, refusal)
+            } else if unfinished {
+                account.paymentAwaited(transaction.id)
             }
         }
     }

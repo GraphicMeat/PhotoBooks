@@ -341,6 +341,127 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
         #expect(h.store.unfinishedIDs == [1])
     }
 
+    // MARK: - Payments tracked by transaction
+
+    /// Counted by the server and cached, killed before finish(), relaunched offline.
+    @Test func aPaymentCountedBeforeAKillClearsAfterAnOfflineLaunch() async throws {
+        let h = Harness()
+        let (first, _, _) = h.appStore()
+        await h.server.fail(.submitAppleTransaction, .after(.unreachable))
+        _ = try await first.buy(.books1)
+        await h.server.fail(.submitAppleTransaction, .before(.unreachable))
+        await first.refresh()
+        #expect(first.account?.booksLeft == 1)
+        #expect(h.store.unfinishedIDs == [1])
+
+        await h.server.setOffline(true)
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await lifecycle.listenerStart?.value
+        #expect(account.account?.booksLeft == 1)
+        #expect(account.paymentPending)
+
+        await h.server.setOffline(false)
+        await account.refresh()
+        #expect(h.store.finished == [1])
+        #expect(account.account?.booksLeft == 1)
+        #expect(!account.paymentPending)
+    }
+
+    @Test func aRefusalAfterAnAwaitedPaymentKeepsItWaiting() async throws {
+        let h = Harness()
+        let (account, _, _) = h.appStore()
+        await h.server.fail(.submitAppleTransaction, .before(.unreachable))
+        _ = try await account.buy(.books1)
+        await h.server.fail(.submitAppleTransaction, .before(.server("not_verified")))
+        _ = try await account.buy(.books3)
+
+        #expect(account.paymentPending)
+        #expect(account.paymentProblem == .server("not_verified"))
+
+        // The awaited one is counted; the refused one waits for a restore.
+        await account.refresh()
+        #expect(!account.paymentPending)
+        #expect(account.paymentProblem == .server("not_verified"))
+        #expect(account.account?.booksLeft == 1)
+    }
+
+    @Test func anAwaitedPaymentAfterARefusalShowsBoth() async throws {
+        let h = Harness()
+        let (account, _, _) = h.appStore()
+        await h.server.fail(.submitAppleTransaction, .before(.server("not_verified")))
+        _ = try await account.buy(.books3)
+        await h.server.fail(.submitAppleTransaction, .before(.unreachable))
+        _ = try await account.buy(.books1)
+
+        #expect(account.paymentPending)
+        #expect(account.paymentProblem == .server("not_verified"))
+    }
+
+    @Test func twoAwaitedPaymentsStayPendingUntilBothAreCounted() async throws {
+        let h = Harness()
+        let (account, _, _) = h.appStore()
+        await h.server.fail(.submitAppleTransaction, .before(.unreachable))
+        _ = try await account.buy(.books1)
+        await h.server.fail(.submitAppleTransaction, .before(.unreachable))
+        _ = try await account.buy(.books3)
+
+        // Only the second is counted.
+        await h.server.fail(.submitAppleTransaction, .before(.unreachable))
+        await account.refresh()
+        #expect(account.account?.booksLeft == 3)
+        #expect(account.paymentPending)
+
+        await account.refresh()
+        #expect(account.account?.booksLeft == 4)
+        #expect(!account.paymentPending)
+    }
+
+    @Test func aRefusedRefundShowsNoProblemAndKeepsNoneVisible() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await h.server.fail(.submitAppleTransaction, .before(.server("not_verified")))
+        h.store.pushUpdate(h.store.makeTransaction(BookPack.books3.appStoreProductID, revoked: true, unfinished: false))
+        await eventually { await h.server.count(.submitAppleTransaction) == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(account.paymentProblem == nil)
+
+        await h.server.fail(.submitAppleTransaction, .before(.server("environment_mismatch")))
+        _ = try await account.buy(.books1)
+        #expect(account.paymentProblem == .server("environment_mismatch"))
+
+        // The restore sends both: the refund is refused again, the purchase counted.
+        await h.server.fail(.submitAppleTransaction, .before(.server("not_verified")))
+        try await account.restore()
+        #expect(h.store.finished == [2])
+        #expect(account.paymentProblem == nil)
+    }
+
+    @Test func aBalanceChangedForAnotherReasonLeavesTheAwaitedPayment() async throws {
+        let h = Harness()
+        let (account, _, _) = h.appStore()
+        await h.server.fail(.submitAppleTransaction, .before(.unreachable))
+        _ = try await account.buy(.books1)
+        #expect(account.paymentPending)
+
+        // Credits from elsewhere arrive while the payment still cannot be sent.
+        await h.server.credit(.books3, walletID: try h.walletID())
+        await h.server.fail(.submitAppleTransaction, .before(.unreachable))
+        await account.refresh()
+        #expect(account.account?.booksLeft == 3)
+        #expect(account.paymentPending)
+
+        // A credit is spent.
+        _ = try await account.unlock(placed: [PhotoFingerprint(id: "a", capturedAt: nil, width: 1, height: 1)])
+        #expect(account.account?.booksLeft == 2)
+        #expect(account.paymentPending)
+
+        await account.refresh()
+        #expect(account.account?.booksLeft == 3)
+        #expect(!account.paymentPending)
+    }
+
     @Test func anUnsentPaymentAtAnOfflineLaunchShowsAsPending() async throws {
         let h = Harness()
         h.store.makeTransaction(BookPack.books1.appStoreProductID)

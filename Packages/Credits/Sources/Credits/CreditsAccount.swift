@@ -21,11 +21,13 @@ public enum BuyResult: Equatable, Sendable {
     /// Paid, and the server already counts it.
     case credited(Account)
     /// The store took the payment, but the server has not confirmed it yet.
-    case paid
+    /// With a transaction ID it is awaited until that transaction is
+    /// counted; without one, until the balance shows more credits.
+    case paid(transactionID: UInt64?)
     /// The store took the payment and the server definitely refused it
     /// (`not_verified`, `environment_mismatch`, `bad_request`). Nothing is
     /// granted and the transaction stays unfinished.
-    case refused(CreditsError)
+    case refused(CreditsError, transactionID: UInt64)
     /// Pay on this page in the browser, which the storefront opened. Nothing
     /// is paid yet.
     case openURL(URL)
@@ -96,13 +98,15 @@ public final class CreditsAccount {
     /// as `.server("unauthorized")` is here with `isUnreachable` false, so the
     /// sideload build can ask for the recovery code instead.
     public private(set) var refreshError: CreditsError?
-    /// The money was paid but its credits have not arrived yet. Cleared when
-    /// the account shows more credits or becomes unlimited.
-    public internal(set) var paymentPending = false
-    /// The store took a payment and the server definitely refused it, so
-    /// the buyer should contact support. Cleared when that payment is
-    /// counted later (a restore sends it again).
-    public internal(set) var paymentProblem: CreditsError?
+    /// The money was paid but its credits have not arrived yet. App Store
+    /// payments are tracked by transaction until each is counted; a website
+    /// payment (no transaction ID) clears when the account shows more credits
+    /// than when its checkout opened, or becomes unlimited.
+    public private(set) var paymentPending = false
+    /// A store payment the server definitely refused, the latest one while
+    /// any is refused, so the buyer can contact support. Cleared when every
+    /// refused payment is counted (a restore sends them again).
+    public private(set) var paymentProblem: CreditsError?
 
     private let api: any CreditsAPI
     private let storefront: any Storefront
@@ -130,6 +134,15 @@ public final class CreditsAccount {
     /// reply shows more credits than this, or unlimited. Nil: compare with
     /// the previous reply (Task 6 sets the flag directly).
     @ObservationIgnored private var paymentBaseline: Account?
+    /// A payment without a transaction ID awaits a higher balance.
+    @ObservationIgnored private var balancePending = false
+    /// Store transactions paid and not yet counted.
+    @ObservationIgnored private var awaitedPayments: Set<UInt64> = []
+    /// Store purchases the server refused, oldest first.
+    @ObservationIgnored private var refusedPayments: [(id: UInt64, error: CreditsError)] = []
+    /// Counted since launch; never awaited again, whatever order the
+    /// purchase and `Transaction.updates` report it in.
+    @ObservationIgnored private var countedPayments: Set<UInt64> = []
     /// The account when this app last opened a checkout page, until the
     /// `photobooks://purchased` link that follows it.
     @ObservationIgnored private var openedCheckout: OpenedCheckout?
@@ -343,11 +356,14 @@ public final class CreditsAccount {
                 markPaid(since: atStart)
             }
             return nil
-        case .paid:
+        case .paid(let id?):
+            paymentAwaited(id)
+            return nil
+        case .paid(nil):
             markPaid(since: atStart)
             return nil
-        case .refused(let error):
-            paymentRefused(error)
+        case .refused(let error, let id):
+            paymentRefused(id, error)
             return nil
         case .openURL(let url):
             // Compared with when the link `photobooks://purchased` arrives.
@@ -383,7 +399,7 @@ public final class CreditsAccount {
         guard let opened = openedCheckout else { return false }
         openedCheckout = nil
         markPaid(since: opened.account)
-        return paymentPending
+        return balancePending
     }
 
     /// App Store build: fetches the Apple account's wallet again (with a new
@@ -402,30 +418,51 @@ public final class CreditsAccount {
         }
     }
 
-    /// Sets `paymentPending` unless the credits already arrived after `start`.
+    /// A payment without a transaction ID (the website's): pending unless
+    /// the credits already arrived after `start`.
     private func markPaid(since start: Account?) {
         if let account, Self.showsPayment(account, since: start) { return }
-        paymentPending = true
+        balancePending = true
         paymentBaseline = start
+        updatePaymentState()
     }
 
-    /// An unfinished store payment could not be sent for a temporary reason:
-    /// show it as on its way, so nobody buys again while offline.
-    func paymentAwaited() {
-        guard !paymentPending else { return }
-        markPaid(since: account)
+    /// A store payment was made but not counted yet (also one that could not
+    /// be sent for a temporary reason), so nobody buys again while offline.
+    func paymentAwaited(_ id: UInt64) {
+        guard !countedPayments.contains(id) else { return }
+        refusedPayments.removeAll { $0.id == id }
+        awaitedPayments.insert(id)
+        updatePaymentState()
     }
 
-    /// The server definitely refused a store payment.
-    func paymentRefused(_ error: CreditsError) {
-        paymentPending = false
-        paymentBaseline = nil
-        paymentProblem = error
+    /// The server definitely refused a store purchase.
+    func paymentRefused(_ id: UInt64, _ error: CreditsError) {
+        guard !countedPayments.contains(id) else { return }
+        awaitedPayments.remove(id)
+        refusedPayments.removeAll { $0.id == id }
+        refusedPayments.append((id, error))
+        updatePaymentState()
     }
 
-    /// Every refused store payment was counted after all.
-    func refusedPaymentsCounted() {
-        paymentProblem = nil
+    /// The server counted the transaction.
+    func paymentCounted(_ id: UInt64) {
+        countedPayments.insert(id)
+        paymentForgotten(id)
+    }
+
+    /// Not a payment to show (a refund): leaves both lists.
+    func paymentForgotten(_ id: UInt64) {
+        awaitedPayments.remove(id)
+        refusedPayments.removeAll { $0.id == id }
+        updatePaymentState()
+    }
+
+    private func updatePaymentState() {
+        let pending = balancePending || !awaitedPayments.isEmpty
+        if paymentPending != pending { paymentPending = pending }
+        let problem = refusedPayments.last?.error
+        if paymentProblem != problem { paymentProblem = problem }
     }
 
     private static func showsPayment(_ account: Account, since start: Account?) -> Bool {
@@ -547,9 +584,10 @@ public final class CreditsAccount {
                 wallet = stored
             }
         }
-        if paymentPending, Self.showsPayment(new, since: paymentBaseline ?? account) {
-            paymentPending = false
+        if balancePending, Self.showsPayment(new, since: paymentBaseline ?? account) {
+            balancePending = false
             paymentBaseline = nil
+            updatePaymentState()
         }
         account = new
         updatedAt = now()
