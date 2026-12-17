@@ -407,6 +407,7 @@ private final class Gate {
         model.begin()
         model.continueFromPreflight()
         let second = BookStepController(services: .live(model: model, credits: credits))
+        #expect(state(model, credits, second).kind == .hasCredits(booksLeft: 2))
         let reopened = footer(model, credits, second)
         #expect(reopened.button(.continueWithSponsorPages)?.enabled == false)
         #expect(reopened.button(.useCredit)?.running == true)
@@ -419,6 +420,115 @@ private final class Gate {
         #expect(footer(model, credits, second).button(.continueExport)?.enabled == true)
         #expect(try await h.booksLeft() == 1)
         #expect(await h.server.count(.unlock) == 1)
+    }
+
+    // MARK: - The screen does not change because a credit call started
+
+    /// An unlock whose reply was lost: the server spent the credit, the
+    /// request stays pending. `books` is the balance before.
+    private func lostReply(books: Int) async throws -> (Harness, CreditsAccount, ExportModel) {
+        let h = Harness()
+        let credits = try await h.account(books: books)
+        let model = ExportModel(document: BookDocument(book: book()), imageStore: GrayPhotosStore(), credits: credits)
+        model.begin()
+        model.continueFromPreflight()
+        await h.server.fail(.unlock, .after(.unreachable))
+        await model.useCredit(undoManager: nil)
+        await credits.refresh()
+        #expect(model.hasPendingUnlock)
+        return (h, credits, model)
+    }
+
+    /// Presses the step's credit button as the view does, with the unlock
+    /// held on the server; returns the running press.
+    private func press(_ controller: BookStepController, _ model: ExportModel, _ credits: CreditsAccount,
+                       _ h: Harness) async throws -> Task<Void, Never> {
+        let shown = state(model, credits, controller).kind
+        let calls = await h.server.count(.unlock)
+        await h.server.pause(.unlock)
+        let task = Task { await controller.useCredit(undoManager: nil, storeKind: .appStore, shown: shown) }
+        try await waitUntil { await h.server.count(.unlock) == calls + 1 }
+        return task
+    }
+
+    @Test func anUnfinishedUnlockAtBalanceZeroKeepsItsScreenDuringItsOwnCall() async throws {
+        let (h, credits, model) = try await lostReply(books: 1)
+        let controller = BookStepController(services: .live(model: model, credits: credits))
+        #expect(state(model, credits, controller).kind == .unfinishedUnlock)
+        let running = try await press(controller, model, credits, h)
+        #expect(state(model, credits, controller).kind == .unfinishedUnlock)
+        #expect(footer(model, credits, controller).button(.finishUnlock)?.running == true)
+        await h.server.resume(.unlock)
+        await running.value
+        #expect(state(model, credits, controller).kind == .justUnlocked(booksLeft: 0))
+        #expect(try await h.booksLeft() == 0)
+    }
+
+    @Test func anUnfinishedUnlockWithCreditsLeftKeepsItsScreenDuringItsOwnCall() async throws {
+        let (h, credits, model) = try await lostReply(books: 2)
+        let controller = BookStepController(services: .live(model: model, credits: credits))
+        #expect(state(model, credits, controller).kind == .unfinishedUnlock)
+        let running = try await press(controller, model, credits, h)
+        #expect(state(model, credits, controller).kind == .unfinishedUnlock)
+        #expect(footer(model, credits, controller).button(.finishUnlock)?.running == true)
+        await h.server.resume(.unlock)
+        await running.value
+        #expect(state(model, credits, controller).kind == .justUnlocked(booksLeft: 1))
+        #expect(try await h.booksLeft() == 1)
+    }
+
+    @Test func aFirstCallFromHasCreditsKeepsItsScreen() async throws {
+        let h = Harness()
+        let credits = try await h.account(books: 2)
+        let model = ExportModel(document: BookDocument(book: book()), imageStore: GrayPhotosStore(), credits: credits)
+        model.begin()
+        model.continueFromPreflight()
+        let controller = BookStepController(services: .live(model: model, credits: credits))
+        let running = try await press(controller, model, credits, h)
+        #expect(state(model, credits, controller).kind == .hasCredits(booksLeft: 2))
+        #expect(footer(model, credits, controller).button(.useCredit)?.running == true)
+        await h.server.resume(.unlock)
+        await running.value
+        #expect(state(model, credits, controller).kind == .justUnlocked(booksLeft: 1))
+    }
+
+    /// Opened again while an earlier call runs, balance 0: the unfinished
+    /// unlock with progress, but not "interrupted".
+    @Test func reopeningAtBalanceZeroShowsTheRunningUnlock() async throws {
+        let (h, credits, model) = try await lostReply(books: 1)
+        let first = BookStepController(services: .live(model: model, credits: credits))
+        let running = try await press(first, model, credits, h)
+        model.dismissFlow()
+        model.begin()
+        model.continueFromPreflight()
+        let second = BookStepController(services: .live(model: model, credits: credits))
+        let shown = state(model, credits, second)
+        #expect(shown.kind == .unfinishedUnlock)
+        #expect(!shown.showsInterruptedNote)
+        let footer = footer(model, credits, second)
+        #expect(footer.button(.finishUnlock)?.running == true)
+        #expect(footer.button(.continueWithSponsorPages)?.enabled == false)
+        await h.server.resume(.unlock)
+        await running.value
+        #expect(state(model, credits, second).kind == .justUnlocked(booksLeft: 0))
+    }
+
+    /// Opened again while an earlier call runs, credits left: "Has
+    /// credits" with progress.
+    @Test func reopeningWithCreditsLeftShowsHasCreditsWithProgress() async throws {
+        let (h, credits, model) = try await lostReply(books: 2)
+        let first = BookStepController(services: .live(model: model, credits: credits))
+        let running = try await press(first, model, credits, h)
+        model.dismissFlow()
+        model.begin()
+        model.continueFromPreflight()
+        let second = BookStepController(services: .live(model: model, credits: credits))
+        #expect(state(model, credits, second).kind == .hasCredits(booksLeft: 1))
+        #expect(footer(model, credits, second).button(.useCredit)?.running == true)
+        await h.server.resume(.unlock)
+        await running.value
+        #expect(state(model, credits, second).kind == .justUnlocked(booksLeft: 1))
+        #expect(try await h.booksLeft() == 1)
     }
 
     private func footer(_ model: ExportModel, _ credits: CreditsAccount,
@@ -476,6 +586,19 @@ private final class Gate {
     private static func account(booksLeft: Int, unlimited: Account.Unlimited? = nil) -> Account {
         Account(walletID: "w", environment: .production, booksLeft: booksLeft, unlimited: unlimited,
                 pass: nil, history: [])
+    }
+
+    @Test func theOwnerMakesTheControllerOnce() {
+        let owner = BookStepControllerOwner()
+        var made = 0
+        let make = {
+            made += 1
+            return BookStepController(services: self.services())
+        }
+        let first = owner.controller(make)
+        let second = owner.controller(make)
+        #expect(first === second)
+        #expect(made == 1)
     }
 }
 

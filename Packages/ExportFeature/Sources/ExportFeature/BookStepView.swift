@@ -95,10 +95,18 @@ final class BookStepController {
         failureReply = services.updatedAt()
     }
 
-    func useCredit(undoManager: UndoManager?, storeKind: StoreKind) async {
+    /// The state on screen when the credit button was pressed. While this
+    /// step's own call runs, the screen keeps it.
+    private(set) var pressedKind: BookStepState.Kind?
+
+    func useCredit(undoManager: UndoManager?, storeKind: StoreKind, shown: BookStepState.Kind? = nil) async {
         guard busy == nil else { return }
         busy = .credit
-        defer { busy = nil }
+        pressedKind = shown
+        defer {
+            busy = nil
+            pressedKind = nil
+        }
         failure = nil
         switch await services.useCredit(undoManager) {
         case nil:
@@ -151,6 +159,19 @@ final class BookStepController {
 
 // MARK: - Live step
 
+/// Makes the book step's controller once, when it is first needed.
+@MainActor
+final class BookStepControllerOwner {
+    private var made: BookStepController?
+
+    func controller(_ make: () -> BookStepController) -> BookStepController {
+        if let made { return made }
+        let controller = make()
+        made = controller
+        return controller
+    }
+}
+
 /// The book step of the export flow: reads the book and the account, and
 /// runs the calls.
 struct BookStepView: View {
@@ -161,23 +182,17 @@ struct BookStepView: View {
 
     @Environment(\.storeKind) private var storeKind
     @Environment(\.undoManager) private var undoManager
-    /// Made once, when the step appears, not at every init of this view.
-    @State private var controller: BookStepController?
+    /// Keeps one controller for the life of the step. The owner is cheap;
+    /// the controller is made on the first body, so the first frame already
+    /// shows the step (and the sheet's focus lands on Cancel).
+    @State private var owner = BookStepControllerOwner()
 
     var body: some View {
-        Group {
-            if let controller {
-                screen(controller)
-                    .task { await controller.loadOffers() }
-            } else {
-                Color.clear
-            }
+        let controller = owner.controller {
+            BookStepController(services: .live(model: model, credits: credits))
         }
-        .onAppear {
-            if controller == nil {
-                controller = BookStepController(services: .live(model: model, credits: credits))
-            }
-        }
+        screen(controller)
+            .task { await controller.loadOffers() }
     }
 
     private func screen(_ controller: BookStepController) -> some View {
@@ -190,16 +205,18 @@ struct BookStepView: View {
                           canOpenProfile: onOpenProfile != nil),
             showsOpenedPage: controller.showsOpenedPage(account: credits.account),
             tracker: tracker,
-            actions: actions(controller))
+            actions: actions(controller, shown: state.kind))
     }
 
-    private func actions(_ controller: BookStepController) -> BookStepScreen.Actions {
+    private func actions(_ controller: BookStepController, shown: BookStepState.Kind) -> BookStepScreen.Actions {
         let undoManager = undoManager
         let storeKind = storeKind
         return BookStepScreen.Actions(
             cancel: { model.dismissFlow() },
             continueExport: { model.continueFromBook() },
-            useCredit: { Task { await controller.useCredit(undoManager: undoManager, storeKind: storeKind) } },
+            useCredit: {
+                Task { await controller.useCredit(undoManager: undoManager, storeKind: storeKind, shown: shown) }
+            },
             tryAgain: { Task { await controller.tryAgain() } },
             buy: { pack in Task { await controller.buy(pack) } },
             openProfile: onOpenProfile)
@@ -344,8 +361,10 @@ struct BookStepScreen: View {
             BookStepNote(tone: .warning, systemImage: "wifi.slash",
                          text: String(localized: "Prices can’t be loaded right now.", bundle: .module))
         case .unfinishedUnlock:
-            BookStepNote(tone: .warning, systemImage: "arrow.clockwise",
-                         text: String(localized: "The last try was interrupted.", bundle: .module))
+            if state.showsInterruptedNote {
+                BookStepNote(tone: .warning, systemImage: "arrow.clockwise",
+                             text: String(localized: "The last try was interrupted.", bundle: .module))
+            }
             paragraph(String(localized: "Try again to finish it. This never uses a second credit.", bundle: .module))
         case .paymentOnItsWay:
             BookStepNote(tone: .info, systemImage: "clock",

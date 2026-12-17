@@ -42,6 +42,19 @@ struct BookStepState: Equatable {
     var kind: Kind
     /// "That didn’t work. Try again in a moment." in the note area.
     var showsFailure = false
+    /// A credit call started earlier (before the flow was opened again)
+    /// still runs: its unlock is not "interrupted".
+    var creditCallRunning = false
+
+    /// "The last try was interrupted." with an unfinished unlock.
+    var showsInterruptedNote: Bool { kind == .unfinishedUnlock && !creditCallRunning }
+
+    var isSuccess: Bool {
+        switch kind {
+        case .justUnlocked, .lifetime: true
+        default: false
+        }
+    }
 
     /// First match wins: success, no photos, unreachable, the recovery code
     /// when an unlock or a balance needs the wallet the server refused
@@ -51,7 +64,7 @@ struct BookStepState: Equatable {
     static func make(entitlement: BookEntitlement, account: Account?, isUnreachable: Bool,
                      paymentPending: Bool, placed: Int, hasPendingUnlock: Bool, paymentProblem: Bool,
                      refreshError: CreditsError?, storeKind: StoreKind, failure: BookStepFailure?,
-                     offersUnavailable: Bool) -> BookStepState {
+                     offersUnavailable: Bool, creditCallRunning: Bool = false) -> BookStepState {
         let wasPaid: NewPhotos?
         switch entitlement {
         case .unlimited:
@@ -74,7 +87,11 @@ struct BookStepState: Equatable {
         if walletRefused, hasPendingUnlock || left > 0 {
             return BookStepState(kind: .recoveryCodeNeeded, showsFailure: failed)
         }
-        if hasPendingUnlock { return BookStepState(kind: .unfinishedUnlock, showsFailure: failed) }
+        // A call that runs is the pending one. With credits left it shows as
+        // "Has credits" with progress; at balance 0 as the unfinished unlock.
+        if hasPendingUnlock, !(creditCallRunning && left > 0) {
+            return BookStepState(kind: .unfinishedUnlock, showsFailure: failed, creditCallRunning: creditCallRunning)
+        }
         if left > 0 {
             let kind: Kind = wasPaid.map { .newBook($0, booksLeft: left) } ?? .hasCredits(booksLeft: left)
             return BookStepState(kind: kind, showsFailure: failed)
@@ -86,17 +103,24 @@ struct BookStepState: Equatable {
         return BookStepState(kind: .needsCredits(newBook: wasPaid), showsFailure: failed)
     }
 
-    /// The state for this export and account right now.
+    /// The state for this export and account right now. While this step's
+    /// own credit call runs, the screen keeps the state it had when the
+    /// button was pressed; success and lifetime show at once.
     @MainActor
     static func current(model: ExportModel, credits: CreditsAccount, storeKind: StoreKind,
                         controller: BookStepController) -> BookStepState {
-        make(entitlement: model.entitlement, account: credits.account, isUnreachable: credits.isUnreachable,
-             paymentPending: credits.paymentPending, placed: model.book.placedFingerprints.count,
-             // The call that runs is the pending one: not "interrupted".
-             hasPendingUnlock: model.hasPendingUnlock && !model.isUsingCredit, paymentProblem: credits.paymentProblem != nil,
-             refreshError: credits.refreshError, storeKind: storeKind,
-             failure: controller.visibleFailure(updatedAt: credits.updatedAt, callRunning: model.isUsingCredit),
-             offersUnavailable: controller.offers == .unavailable)
+        let now = make(entitlement: model.entitlement, account: credits.account,
+                       isUnreachable: credits.isUnreachable, paymentPending: credits.paymentPending,
+                       placed: model.book.placedFingerprints.count, hasPendingUnlock: model.hasPendingUnlock,
+                       paymentProblem: credits.paymentProblem != nil, refreshError: credits.refreshError,
+                       storeKind: storeKind,
+                       failure: controller.visibleFailure(updatedAt: credits.updatedAt, callRunning: model.isUsingCredit),
+                       offersUnavailable: controller.offers == .unavailable,
+                       creditCallRunning: model.isUsingCredit)
+        if controller.busy == .credit, let pressed = controller.pressedKind, !now.isSuccess {
+            return BookStepState(kind: pressed)
+        }
+        return now
     }
 }
 

@@ -73,21 +73,62 @@ struct ExportStepLayout<Content: View, Actions: View>: View {
             }
             .frame(maxHeight: .infinity)
             Divider().padding(.top, 20)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    Spacer(minLength: 0)
-                    actions
-                }
-                VStack(alignment: .trailing, spacing: 8) {
-                    actions
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                // Large text: labels wrap instead of being cut off.
-                .fixedSize(horizontal: false, vertical: true)
+            // One layout, not ViewThatFits: ViewThatFits keeps a copy of
+            // every button for its other candidate, so each keyboard
+            // shortcut would be registered twice.
+            ExportFooterLayout {
+                actions
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .trailing)
             .controlSize(.large)
             .buttonStyle(.bordered)
             .padding(.top, 16)
+        }
+    }
+}
+
+/// The footer's buttons in one trailing row when they fit, otherwise one
+/// per line, trailing, at full width so long labels wrap (iPhone, large
+/// text).
+struct ExportFooterLayout: Layout {
+    var spacing: CGFloat = 12
+    var lineSpacing: CGFloat = 8
+
+    private func rowWidth(_ subviews: Subviews) -> CGFloat {
+        subviews.map { $0.sizeThatFits(.unspecified).width }.reduce(0, +)
+            + spacing * CGFloat(max(0, subviews.count - 1))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let row = rowWidth(subviews)
+        let width = proposal.width ?? row
+        if row <= width {
+            let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+            return CGSize(width: width, height: height)
+        }
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        return CGSize(width: width, height: heights.reduce(0, +) + lineSpacing * CGFloat(max(0, heights.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        if rowWidth(subviews) <= bounds.width {
+            var x = bounds.maxX
+            for subview in subviews.reversed() {
+                let size = subview.sizeThatFits(.unspecified)
+                x -= size.width
+                subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(size))
+                x -= spacing
+            }
+            return
+        }
+        var y = bounds.minY
+        for subview in subviews {
+            let column = ProposedViewSize(width: bounds.width, height: nil)
+            let size = subview.sizeThatFits(column)
+            subview.place(at: CGPoint(x: bounds.maxX, y: y), anchor: .topTrailing,
+                          proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
+            y += size.height + lineSpacing
         }
     }
 }

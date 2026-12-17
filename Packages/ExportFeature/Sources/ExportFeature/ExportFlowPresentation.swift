@@ -19,6 +19,9 @@ private struct ExportFlowPresentation: ViewModifier {
         content
             .accessibilityHidden(model.isFlowPresented)
             .allowsHitTesting(!model.isFlowPresented)
+            // Hit testing does not switch off keyboard shortcuts: the editor's
+            // own Escape button would take Escape from the flow's Cancel.
+            .disabled(model.isFlowPresented)
             .overlay {
                 if model.isFlowPresented {
                     ExportFlowView(model: model, editor: editor, onOpenProfile: onOpenProfile)

@@ -16,12 +16,12 @@ import Testing
                        paymentPending: Bool = false, placed: Int = 48, hasPendingUnlock: Bool = false,
                        paymentProblem: Bool = false, refreshError: CreditsError? = nil,
                        storeKind: StoreKind = .appStore, failure: BookStepFailure? = nil,
-                       offersUnavailable: Bool = false) -> BookStepState {
+                       offersUnavailable: Bool = false, creditCallRunning: Bool = false) -> BookStepState {
         BookStepState.make(entitlement: entitlement, account: books.map(account),
                            isUnreachable: isUnreachable, paymentPending: paymentPending, placed: placed,
                            hasPendingUnlock: hasPendingUnlock, paymentProblem: paymentProblem,
                            refreshError: refreshError, storeKind: storeKind, failure: failure,
-                           offersUnavailable: offersUnavailable)
+                           offersUnavailable: offersUnavailable, creditCallRunning: creditCallRunning)
     }
 
     // MARK: - One case per state
@@ -208,6 +208,24 @@ import Testing
     @Test func singleBooksAndLifetimeHaveNoPricePerBook() {
         #expect(offer(.books1, Decimal(string: "3.99")!, "EUR").pricePerBook(locale: Locale(identifier: "en_IE")) == nil)
         #expect(offer(.lifetime, Decimal(string: "99.99")!, "EUR").pricePerBook(locale: Locale(identifier: "en_IE")) == nil)
+    }
+
+    // MARK: - A credit call that started earlier
+
+    @Test func aRunningCallAtBalanceZeroShowsTheUnlockWithoutInterrupted() {
+        let running = state(books: 0, hasPendingUnlock: true, creditCallRunning: true)
+        #expect(running.kind == .unfinishedUnlock)
+        #expect(!running.showsInterruptedNote)
+        let interrupted = state(books: 0, hasPendingUnlock: true)
+        #expect(interrupted.kind == .unfinishedUnlock)
+        #expect(interrupted.showsInterruptedNote)
+    }
+
+    @Test func aRunningCallWithCreditsLeftShowsHasCredits() {
+        #expect(state(books: 2, hasPendingUnlock: true, creditCallRunning: true).kind == .hasCredits(booksLeft: 2))
+        #expect(state(Self.paidBefore, books: 2, hasPendingUnlock: true, creditCallRunning: true).kind
+                == .newBook(BookStepState.NewPhotos(new: 30, placed: 48), booksLeft: 2))
+        #expect(state(books: 2, hasPendingUnlock: true).kind == .unfinishedUnlock)
     }
 
     // MARK: - Footer
