@@ -99,6 +99,18 @@ public final class CreditsAccount {
     /// Order of requests sent, and the newest one whose reply was applied.
     @ObservationIgnored private var lastSerial = 0
     @ObservationIgnored private var lastAppliedSerial = 0
+    /// The account when the payment was made; `paymentPending` clears once a
+    /// reply shows more credits than this, or unlimited. Nil: compare with
+    /// the previous reply (Task 6 sets the flag directly).
+    @ObservationIgnored private var paymentBaseline: Account?
+
+    private enum ApplyOutcome {
+        case applied
+        /// A newer reply was applied already; the wallet is the same.
+        case outOfOrder
+        /// The wallet was replaced since the request was sent.
+        case otherWallet
+    }
 
     /// Which wallet secret a request was sent with, and in what order.
     private struct Sent {
@@ -230,15 +242,21 @@ public final class CreditsAccount {
     /// there. Only `.paid` sets `paymentPending`: opening the checkout page or
     /// waiting for Ask to Buy is not a payment.
     public func buy(_ pack: BookPack) async throws -> URL? {
+        let atStart = account
         let (result, sent) = try await authorized { [storefront] wallet in
             try await storefront.buy(pack, wallet: wallet)
         }
         switch result {
         case .credited(let account):
-            apply(account, from: sent)
+            // A reply dropped only for its order is read again, so the call
+            // ends with the paid balance. If that read fails the purchase
+            // still succeeded: show it as on its way.
+            if apply(account, from: sent) == .outOfOrder, !(await readAccountAgain()) {
+                markPaid(since: atStart)
+            }
             return nil
         case .paid:
-            paymentPending = true
+            markPaid(since: atStart)
             return nil
         case .openURL(let url):
             return url
@@ -257,6 +275,26 @@ public final class CreditsAccount {
             let (account, sent) = try await authorized { [api] wallet in try await api.account(secret: wallet.secret) }
             apply(account, from: sent)
         }
+    }
+
+    /// Sets `paymentPending` unless the credits already arrived after `start`.
+    private func markPaid(since start: Account?) {
+        if let account, Self.showsPayment(account, since: start) { return }
+        paymentPending = true
+        paymentBaseline = start
+    }
+
+    private static func showsPayment(_ account: Account, since start: Account?) -> Bool {
+        account.unlimited != nil || account.booksLeft > (start?.booksLeft ?? 0)
+    }
+
+    /// A new `GET /account`, applied. False when it failed.
+    private func readAccountAgain() async -> Bool {
+        guard let reply = try? await authorized({ [api] wallet in
+            try await api.account(secret: wallet.secret)
+        }) else { return false }
+        apply(reply.0, from: reply.1)
+        return true
     }
 
     // MARK: - Wallet
@@ -337,8 +375,9 @@ public final class CreditsAccount {
     /// (the wallet was replaced meanwhile) or a newer reply was applied
     /// already. Returns whether it was applied.
     @discardableResult
-    private func apply(_ new: Account, from sent: Sent) -> Bool {
-        guard wallet?.secret == sent.secret, sent.serial > lastAppliedSerial else { return false }
+    private func apply(_ new: Account, from sent: Sent) -> ApplyOutcome {
+        guard wallet?.secret == sent.secret else { return .otherWallet }
+        guard sent.serial > lastAppliedSerial else { return .outOfOrder }
         lastAppliedSerial = sent.serial
         if var stored = wallet, stored.environment == new.environment {
             // After linking, the server reports the surviving wallet's ID; the
@@ -351,16 +390,16 @@ public final class CreditsAccount {
                 wallet = stored
             }
         }
-        let old = account
-        if new.booksLeft > (old?.booksLeft ?? 0) || (new.unlimited != nil && old?.unlimited == nil) {
+        if paymentPending, Self.showsPayment(new, since: paymentBaseline ?? account) {
             paymentPending = false
+            paymentBaseline = nil
         }
         account = new
         updatedAt = now()
         isUnreachable = false
         refreshError = nil
         writeCache()
-        return true
+        return .applied
     }
 
     // MARK: - Unlock requests
@@ -419,7 +458,12 @@ public final class CreditsAccount {
             removePending(pending)
             throw CreditsError.server(refused.code)
         }
-        apply(reply.account, from: sent)
+        if apply(reply.account, from: sent) == .outOfOrder {
+            // A refresh handled by the server earlier was applied first:
+            // read again so the balance includes this unlock. A failed read
+            // never turns the paid unlock into an error.
+            _ = await readAccountAgain()
+        }
         let record = UnlockRecord(receipt: reply.receipt, baseline: pending.baseline)
         receiptVerifications += 1
         guard verifier.isValid(record) else { throw UnlockError.invalidReceipt }

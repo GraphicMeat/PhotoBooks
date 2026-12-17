@@ -319,6 +319,75 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
         #expect(!account.isUnreachable)
     }
 
+    @Test func aPurchaseOvertakenByARefreshEndsWithTheNewBalance() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 1)
+        await h.server.pause(.submitAppleTransaction)
+
+        async let bought = account.buy(.books3)
+        while await h.server.count(.submitAppleTransaction) == 0 { await Task.yield() }
+        await account.refresh()
+        #expect(account.account?.booksLeft == 1)
+        await h.server.resume(.submitAppleTransaction)
+        _ = try await bought
+
+        #expect(account.account?.booksLeft == 4)
+        #expect(!account.paymentPending)
+    }
+
+    @Test func aPurchaseWhoseExtraReadFailsStillShowsThePayment() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 1)
+        await h.server.pause(.submitAppleTransaction)
+
+        async let bought = account.buy(.books3)
+        while await h.server.count(.submitAppleTransaction) == 0 { await Task.yield() }
+        await account.refresh()
+        await h.server.fail(.account, .before(.unreachable))
+        await h.server.resume(.submitAppleTransaction)
+        let url = try await bought
+
+        #expect(url == nil)
+        #expect(account.account?.booksLeft == 1)
+        #expect(account.paymentPending)
+
+        await account.refresh()
+        #expect(account.account?.booksLeft == 4)
+        #expect(!account.paymentPending)
+    }
+
+    @Test func anUnlockOvertakenByARefreshEndsWithTheLowerBalance() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 3)
+        await h.server.pause(.unlock)
+
+        async let unlocked = account.unlock(placed: photos(5))
+        while await h.server.count(.unlock) == 0 { await Task.yield() }
+        await account.refresh()
+        #expect(account.account?.booksLeft == 3)
+        await h.server.resume(.unlock)
+        _ = try await unlocked
+
+        #expect(account.account?.booksLeft == 2)
+    }
+
+    @Test func paidAfterTheCreditsAlreadyArrivedLeavesNothingPending() async throws {
+        let h = Harness()
+        let account = h.account(storefront: ScriptedStorefront(server: h.server, result: .paid, waitsOnOffers: true))
+        await account.refresh()
+        await h.server.pause(.offers)
+
+        async let bought = account.buy(.books3)
+        while await h.server.count(.offers) == 0 { await Task.yield() }
+        await h.server.credit(.books3, walletID: try h.walletID())
+        await account.refresh()
+        await h.server.resume(.offers)
+        _ = try await bought
+
+        #expect(account.account?.booksLeft == 3)
+        #expect(!account.paymentPending)
+    }
+
     // MARK: - Speed
 
     @Test func entitlementChecksEachReceiptOnce() async throws {
@@ -665,8 +734,13 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
 private struct ScriptedStorefront: Storefront {
     let server: FakeCreditsServer
     let result: BuyResult
+    /// Makes `buy` wait on the fake's `offers` call, so a test can pause it.
+    var waitsOnOffers = false
     var kind: StoreKind { .appStore }
     func offers() async throws -> [PackOffer] { [] }
     func obtainWallet() async throws -> WalletGrant { try await server.appleWallet(appTransaction: "scripted") }
-    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult { result }
+    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
+        if waitsOnOffers { _ = try await server.offers() }
+        return result
+    }
 }
