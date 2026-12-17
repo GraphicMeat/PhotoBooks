@@ -1,3 +1,4 @@
+import Credits
 import Foundation
 import PhotoBookCore
 import SwiftUI
@@ -29,19 +30,31 @@ enum BookDocumentError: LocalizedError {
     }
 }
 
+/// What a save writes: the book and its unlock receipts, as values.
+public struct BookSnapshot: Sendable {
+    public var book: Book
+    public var unlocks: UnlockFile
+
+    public init(book: Book, unlocks: UnlockFile) {
+        self.book = book
+        self.unlocks = unlocks
+    }
+}
+
 /// The `.photobook` document: a package wrapping `book.json` (canonical,
 /// `BookSerializer`-encoded), a `thumbnails/` cache directory (preserved
-/// across saves, never interpreted here), and one `book.json.backup`
+/// across saves, never interpreted here), one `book.json.backup`
 /// generation (the previously saved `book.json`, used for corruption
-/// recovery).
+/// recovery), and `unlock.json` (the book's unlock receipts, written only
+/// when there are any).
 ///
 /// Concurrency: `ReferenceFileDocument` requires `Sendable`. The invariant
-/// making `@unchecked` sound: `book` is only read/written on the main actor
-/// (SwiftUI document UI + `mutate`); the background save path receives an
-/// immutable `Book` VALUE via `snapshot(contentType:)` and never touches
-/// the reference again.
+/// making `@unchecked` sound: `book` and `unlocks` are only read/written on
+/// the main actor (SwiftUI document UI, `mutate`, `addUnlock`); the
+/// background save path receives an immutable `BookSnapshot` VALUE via
+/// `snapshot(contentType:)` and never touches the reference again.
 public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
-    public typealias Snapshot = Book
+    public typealias Snapshot = BookSnapshot
 
     public static var readableContentTypes: [UTType] { [.photoBook] }
 
@@ -63,8 +76,13 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
         Dictionary(book.photoLibrary.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    public init(book: Book) {
+    /// The book's unlock receipts. Kept outside `book`, so undo never
+    /// removes them and `book.json` stays the same with or without them.
+    @Published public private(set) var unlocks: UnlockFile
+
+    public init(book: Book, unlocks: UnlockFile = UnlockFile()) {
         self.book = book
+        self.unlocks = unlocks
         refSnapshot.withLock { $0 = Self.refsByID(of: book) }
     }
 
@@ -73,15 +91,19 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
     }
 
     public convenience init(configuration: ReadConfiguration) throws {
-        self.init(book: try Self.book(fromPackage: configuration.file))
+        try self.init(package: configuration.file)
     }
 
-    public func snapshot(contentType: UTType) throws -> Book {
-        book
+    convenience init(package: FileWrapper) throws {
+        self.init(book: try Self.book(fromPackage: package), unlocks: Self.unlocks(fromPackage: package))
     }
 
-    public func fileWrapper(snapshot: Book, configuration: WriteConfiguration) throws -> FileWrapper {
-        try Self.makePackage(book: snapshot, existing: configuration.existingFile)
+    public func snapshot(contentType: UTType) throws -> BookSnapshot {
+        BookSnapshot(book: book, unlocks: unlocks)
+    }
+
+    public func fileWrapper(snapshot: BookSnapshot, configuration: WriteConfiguration) throws -> FileWrapper {
+        try Self.makePackage(book: snapshot.book, unlocks: snapshot.unlocks, existing: configuration.existingFile)
     }
 
     // MARK: - Mutation + undo
@@ -100,6 +122,33 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
         undoManager?.registerUndo(withTarget: self) { document in
             document.mutate({ $0 = previous }, undoManager: undoManager)
         }
+    }
+
+    // MARK: - Unlock receipts
+
+    /// Never handed to callers: `addUnlock` registers its undo action on
+    /// this token only to mark the document as changed, then removes it.
+    private final class UnlockChangeToken {}
+    private let unlockChangeToken = UnlockChangeToken()
+
+    /// Adds a receipt, ignoring one that is already present. Marks the
+    /// document as changed without leaving an Undo step.
+    ///
+    /// The no-op action is registered in a group of its own when no group
+    /// is open, and removed after that group closes: closing the group is
+    /// what marks the document as changed. Removed inside a group that has
+    /// nothing else, the action would leave an empty group, an Undo press
+    /// that does nothing.
+    @MainActor
+    public func addUnlock(_ record: UnlockRecord, undoManager: UndoManager?) {
+        guard !unlocks.records.contains(record) else { return }
+        unlocks.records.append(record)
+        guard let undoManager else { return }
+        let ownsGroup = undoManager.groupingLevel == 0
+        if ownsGroup { undoManager.beginUndoGrouping() }
+        undoManager.registerUndo(withTarget: unlockChangeToken) { _ in }
+        if ownsGroup { undoManager.endUndoGrouping() }
+        undoManager.removeAllActions(withTarget: unlockChangeToken)
     }
 
     // MARK: - Package layout (static, unit-testable without a document)
@@ -130,11 +179,25 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
         }
     }
 
+    /// Reads `unlock.json`. A missing or unreadable file gives no records:
+    /// it never stops a book from opening.
+    static func unlocks(fromPackage package: FileWrapper) -> UnlockFile {
+        guard let data = package.fileWrappers?["unlock.json"]?.regularFileContents,
+              let file = try? JSONDecoder().decode(UnlockFile.self, from: data)
+        else { return UnlockFile() }
+        return file
+    }
+
     /// Builds the package wrapper for a save: fresh `book.json`, the
     /// previous save's `book.json` carried over as `book.json.backup`
-    /// (one generation), and the existing `thumbnails/` directory passed
-    /// through untouched (created empty on first save).
-    static func makePackage(book: Book, existing: FileWrapper?) throws -> FileWrapper {
+    /// (one generation), the existing `thumbnails/` directory passed
+    /// through untouched (created empty on first save), `unlock.json`, and
+    /// any other file already in the package, as it is.
+    ///
+    /// `unlock.json`: a newer-version or (without records) unreadable file
+    /// already on disk is kept byte for byte; otherwise the records are
+    /// written with sorted keys, and no records means no file.
+    static func makePackage(book: Book, unlocks: UnlockFile, existing: FileWrapper?) throws -> FileWrapper {
         let package = FileWrapper(directoryWithFileWrappers: [:])
 
         let bookWrapper = FileWrapper(regularFileWithContents: try BookSerializer.encode(book))
@@ -155,6 +218,33 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
             package.addFileWrapper(thumbnails)
         }
 
+        if let existingUnlock = existing?.fileWrappers?["unlock.json"],
+           unlocks.version > 1 || unlocks.records.isEmpty {
+            carry(existingUnlock, named: "unlock.json", into: package)
+        } else if !unlocks.records.isEmpty {
+            // Written as version 1. That includes a newer-version file whose
+            // original is not on disk (Save As without the old file): its
+            // readable records are kept rather than dropped.
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let current = UnlockFile(records: unlocks.records)
+            let unlockWrapper = FileWrapper(regularFileWithContents: try encoder.encode(current))
+            unlockWrapper.preferredFilename = "unlock.json"
+            package.addFileWrapper(unlockWrapper)
+        }
+
+        let known: Set<String> = ["book.json", "book.json.backup", "thumbnails", "unlock.json"]
+        for (name, wrapper) in existing?.fileWrappers ?? [:] where !known.contains(name) {
+            carry(wrapper, named: name, into: package)
+        }
+
         return package
+    }
+
+    /// Adds a wrapper from the previous package under its existing name.
+    /// `addFileWrapper` needs a preferred file name and raises without one.
+    private static func carry(_ wrapper: FileWrapper, named name: String, into package: FileWrapper) {
+        if wrapper.preferredFilename != name { wrapper.preferredFilename = name }
+        package.addFileWrapper(wrapper)
     }
 }

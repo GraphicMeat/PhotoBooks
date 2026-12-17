@@ -12,7 +12,8 @@ let package = Package(
         .package(path: "../AppSupport"),
         .package(path: "../PhotoBookCore"),
         .package(path: "../PhotoBookImport"),
-        .package(path: "../PhotoBookRender")
+        .package(path: "../PhotoBookRender"),
+        .package(path: "../Credits")
     ],
     targets: [
         .target(
@@ -22,12 +23,16 @@ let package = Package(
                 "AppSupport",
                 .product(name: "PhotoBookCore", package: "PhotoBookCore"),
                 .product(name: "PhotoBookImport", package: "PhotoBookImport"),
-                .product(name: "PhotoBookRender", package: "PhotoBookRender")
+                .product(name: "PhotoBookRender", package: "PhotoBookRender"),
+                .product(name: "Credits", package: "Credits")
             ]
         ),
         .testTarget(
             name: "ModelLayerTests",
-            dependencies: ["ModelLayer", "EditCore", "AppSupport"]
+            dependencies: [
+                "ModelLayer", "EditCore", "AppSupport",
+                .product(name: "Credits", package: "Credits")
+            ]
         )
     ]
 )

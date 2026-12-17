@@ -1,5 +1,7 @@
+import Credits
 import Foundation
 import PhotoBookCore
+import Synchronization
 import Testing
 @testable import ModelLayer
 
@@ -24,7 +26,7 @@ import Testing
 
     @Test func firstSavePackageHasBookJSONAndEmptyThumbnails() throws {
         let book = sampleBook()
-        let package = try BookDocument.makePackage(book: book, existing: nil)
+        let package = try BookDocument.makePackage(book: book, unlocks: UnlockFile(), existing: nil)
         #expect(package.isDirectory)
         let children = package.fileWrappers ?? [:]
         #expect(Set(children.keys) == ["book.json", "thumbnails"])
@@ -35,7 +37,7 @@ import Testing
 
     @Test func resavePreservesThumbnailsAndWritesBackup() throws {
         let first = sampleBook(title: "First")
-        let firstPackage = try BookDocument.makePackage(book: first, existing: nil)
+        let firstPackage = try BookDocument.makePackage(book: first, unlocks: UnlockFile(), existing: nil)
         let firstEncoded = try BookSerializer.encode(first)
 
         // Simulate the app's thumbnail cache having written a file.
@@ -46,7 +48,7 @@ import Testing
 
         var second = first
         second.title = "Second"
-        let secondPackage = try BookDocument.makePackage(book: second, existing: firstPackage)
+        let secondPackage = try BookDocument.makePackage(book: second, unlocks: UnlockFile(), existing: firstPackage)
 
         let children = secondPackage.fileWrappers ?? [:]
         #expect(Set(children.keys) == ["book.json", "book.json.backup", "thumbnails"])
@@ -187,6 +189,220 @@ import Testing
         // group itself counts as an undoable item, which would mask the bug
         // this test guards against (no-op edits polluting the undo stack).
         document.mutate({ _ in }, undoManager: undoManager)
+        #expect(!undoManager.canUndo)
+    }
+
+    // MARK: Unlock receipts
+
+    private func record(_ receipt: String, photo: String = "p1") -> UnlockRecord {
+        UnlockRecord(receipt: receipt,
+                     baseline: [PhotoFingerprint(id: photo, capturedAt: 1_700_000_000_000, width: 4032, height: 3024)])
+    }
+
+    /// Adds a record with no undo group open. `groupsByEvent` is off in
+    /// these tests, so registering outside a group would raise: this also
+    /// proves `addUnlock` opens its own group.
+    @MainActor
+    private func addUnlockOutsideGroup(_ record: UnlockRecord, to document: BookDocument, undoManager: UndoManager) {
+        #expect(undoManager.groupingLevel == 0)
+        document.addUnlock(record, undoManager: undoManager)
+    }
+
+    private func wrapper(_ data: Data, named name: String) -> FileWrapper {
+        let file = FileWrapper(regularFileWithContents: data)
+        file.preferredFilename = name
+        return file
+    }
+
+    /// A package as an older save left it, with extra files added.
+    private func package(book: Book, extra: [String: Data]) throws -> FileWrapper {
+        let package = try BookDocument.makePackage(book: book, unlocks: UnlockFile(), existing: nil)
+        for (name, data) in extra { package.addFileWrapper(wrapper(data, named: name)) }
+        return package
+    }
+
+    // Keys out of order, spacing, and fields this version does not know:
+    // any decode and re-encode changes these bytes.
+    private let versionTwoBytes = Data("""
+    { "version" : 2, "future" : { "a" : 1 },
+      "records" : [ { "receipt" : "receipt-v2", "extra" : true,
+        "baseline" : [ { "width" : 4032, "id" : "p1", "height" : 3024, "capturedAt" : null } ] } ] }
+    """.utf8)
+
+    private let corruptBytes = Data("{ \"version\": 1, \"records\": [ not json".utf8)
+
+    @MainActor
+    @Test func unlocksSurviveSaveAndReopen() throws {
+        let document = BookDocument(book: sampleBook())
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        addUnlockOutsideGroup(record("receipt-a"), to: document, undoManager: undoManager)
+        addUnlockOutsideGroup(record("receipt-b", photo: "p2"), to: document, undoManager: undoManager)
+
+        let snapshot = try document.snapshot(contentType: .photoBook)
+        #expect(snapshot.unlocks.records.map(\.receipt) == ["receipt-a", "receipt-b"])
+        let saved = try BookDocument.makePackage(book: snapshot.book, unlocks: snapshot.unlocks, existing: nil)
+        #expect(saved.fileWrappers?["unlock.json"] != nil)
+
+        let reopened = try BookDocument(package: saved)
+        #expect(reopened.book == document.book)
+        #expect(reopened.unlocks == document.unlocks)
+    }
+
+    @Test func bookJSONBytesAreTheSameWithAndWithoutRecords() throws {
+        let book = sampleBook()
+        let without = try BookDocument.makePackage(book: book, unlocks: UnlockFile(), existing: nil)
+        let with = try BookDocument.makePackage(book: book, unlocks: UnlockFile(records: [record("r")]), existing: nil)
+        let plain = try #require(without.fileWrappers?["book.json"]?.regularFileContents)
+        #expect(with.fileWrappers?["book.json"]?.regularFileContents == plain)
+        #expect(plain == (try BookSerializer.encode(book)))
+    }
+
+    @Test func noRecordsWritesNoUnlockFile() throws {
+        let package = try BookDocument.makePackage(book: sampleBook(), unlocks: UnlockFile(), existing: nil)
+        #expect(package.fileWrappers?["unlock.json"] == nil)
+    }
+
+    @Test func savingTwiceGivesTheSameUnlockBytes() throws {
+        let unlocks = UnlockFile(records: [record("receipt-a"), record("receipt-b", photo: "p2")])
+        let first = try BookDocument.makePackage(book: sampleBook(), unlocks: unlocks, existing: nil)
+        let second = try BookDocument.makePackage(book: sampleBook(), unlocks: unlocks, existing: first)
+        let firstBytes = try #require(first.fileWrappers?["unlock.json"]?.regularFileContents)
+        #expect(second.fileWrappers?["unlock.json"]?.regularFileContents == firstBytes)
+    }
+
+    @Test func corruptUnlockFileOpensWithNoRecordsAndIsKeptUntilARecordIsAdded() throws {
+        let book = sampleBook()
+        let opened = try package(book: book, extra: ["unlock.json": corruptBytes])
+        let document = try BookDocument(package: opened)
+        #expect(document.book == book)
+        #expect(document.unlocks.records.isEmpty)
+
+        let resaved = try BookDocument.makePackage(book: book, unlocks: document.unlocks, existing: opened)
+        #expect(resaved.fileWrappers?["unlock.json"]?.regularFileContents == corruptBytes)
+
+        let withRecord = try BookDocument.makePackage(book: book, unlocks: UnlockFile(records: [record("r")]),
+                                                      existing: resaved)
+        let bytes = try #require(withRecord.fileWrappers?["unlock.json"]?.regularFileContents)
+        #expect(try JSONDecoder().decode(UnlockFile.self, from: bytes) == UnlockFile(records: [record("r")]))
+    }
+
+    @MainActor
+    @Test func newerUnlockFileIsWrittenBackByteForByte() throws {
+        let book = sampleBook()
+        let opened = try package(book: book, extra: ["unlock.json": versionTwoBytes])
+        let document = try BookDocument(package: opened)
+        #expect(document.unlocks.version == 2)
+        #expect(document.unlocks.records.map(\.receipt) == ["receipt-v2"])
+
+        let resaved = try BookDocument.makePackage(book: book, unlocks: document.unlocks, existing: opened)
+        #expect(resaved.fileWrappers?["unlock.json"]?.regularFileContents == versionTwoBytes)
+
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        addUnlockOutsideGroup(record("receipt-new"), to: document, undoManager: undoManager)
+        #expect(document.unlocks.records.map(\.receipt) == ["receipt-v2", "receipt-new"])
+        let snapshot = try document.snapshot(contentType: .photoBook)
+        let afterAdd = try BookDocument.makePackage(book: snapshot.book, unlocks: snapshot.unlocks, existing: resaved)
+        #expect(afterAdd.fileWrappers?["unlock.json"]?.regularFileContents == versionTwoBytes)
+    }
+
+    /// Save As or Duplicate without the original file: the readable records
+    /// are kept rather than dropped.
+    @Test func newerUnlockFileWithoutOriginalKeepsItsRecords() throws {
+        let unlocks = UnlockFile(version: 2, records: [record("receipt-v2")])
+        let package = try BookDocument.makePackage(book: sampleBook(), unlocks: unlocks, existing: nil)
+        let bytes = try #require(package.fileWrappers?["unlock.json"]?.regularFileContents)
+        #expect(try JSONDecoder().decode(UnlockFile.self, from: bytes).records == unlocks.records)
+    }
+
+    @Test func unknownPackageFilesAreCarriedOver() throws {
+        let book = sampleBook()
+        let stray = Data("from a newer app".utf8)
+        let opened = try package(book: book, extra: ["future.dat": stray])
+        let resaved = try BookDocument.makePackage(book: book, unlocks: UnlockFile(records: [record("r")]),
+                                                   existing: opened)
+        #expect(resaved.fileWrappers?["future.dat"]?.regularFileContents == stray)
+        #expect(Set(resaved.fileWrappers?.keys.map { $0 } ?? [])
+                == ["book.json", "book.json.backup", "thumbnails", "unlock.json", "future.dat"])
+    }
+
+    @MainActor
+    @Test func addUnlockIgnoresARecordAlreadyPresent() {
+        let document = BookDocument(book: sampleBook())
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        addUnlockOutsideGroup(record("receipt-b", photo: "p2"), to: document, undoManager: undoManager)
+        addUnlockOutsideGroup(record("receipt-a"), to: document, undoManager: undoManager)
+        addUnlockOutsideGroup(record("receipt-b", photo: "p2"), to: document, undoManager: undoManager)
+        #expect(document.unlocks.records.map(\.receipt) == ["receipt-b", "receipt-a"])
+    }
+
+    @MainActor
+    @Test func undoingAnEarlierEditKeepsTheRecord() {
+        let document = BookDocument(book: sampleBook(title: "Original"))
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+
+        undoManager.beginUndoGrouping()
+        document.mutate({ $0.title = "Edited" }, undoManager: undoManager)
+        undoManager.endUndoGrouping()
+        let canUndoBefore = undoManager.canUndo
+
+        addUnlockOutsideGroup(record("r"), to: document, undoManager: undoManager)
+        #expect(undoManager.canUndo == canUndoBefore)
+
+        // One Undo press reverts the edit, not an invisible unlock step.
+        undoManager.undo()
+        #expect(document.book.title == "Original")
+        #expect(document.unlocks.records == [record("r")])
+        #expect(!undoManager.canUndo)
+    }
+
+    @MainActor
+    @Test func addUnlockInTheSameGroupAsAnEditKeepsTheRecordOnUndo() {
+        let document = BookDocument(book: sampleBook(title: "Original"))
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+
+        undoManager.beginUndoGrouping()
+        document.mutate({ $0.title = "Edited" }, undoManager: undoManager)
+        document.addUnlock(record("r"), undoManager: undoManager)
+        undoManager.endUndoGrouping()
+
+        undoManager.undo()
+        #expect(document.book.title == "Original")
+        #expect(document.unlocks.records == [record("r")])
+        #expect(!undoManager.canUndo)
+        undoManager.redo()
+        #expect(document.book.title == "Edited")
+    }
+
+    @MainActor
+    @Test func addUnlockMarksAChangeWithoutAnUndoStep() {
+        let document = BookDocument(book: sampleBook())
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        let closedGroups = Mutex(0)
+        let observer = NotificationCenter.default.addObserver(
+            forName: .NSUndoManagerDidCloseUndoGroup, object: undoManager, queue: nil
+        ) { _ in closedGroups.withLock { $0 += 1 } }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        addUnlockOutsideGroup(record("r"), to: document, undoManager: undoManager)
+        // Document classes mark a change when an undo group closes.
+        #expect(closedGroups.withLock { $0 } == 1)
+        #expect(document.unlocks.records == [record("r")])
+        #expect(!undoManager.canUndo)
+    }
+
+    @MainActor
+    @Test func addUnlockLeavesNoUndoStep() {
+        let document = BookDocument(book: sampleBook())
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        addUnlockOutsideGroup(record("r"), to: document, undoManager: undoManager)
+        #expect(document.unlocks.records == [record("r")])
         #expect(!undoManager.canUndo)
     }
 }
