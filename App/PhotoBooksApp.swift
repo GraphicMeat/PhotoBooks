@@ -52,6 +52,9 @@ struct PhotoBooksApp: App {
         #endif
         .commands {
             ExportCommands()
+            #if os(macOS)
+            ProfileCommands()
+            #endif
             CommandGroup(after: .help) {
                 Link("Graphic Meat Website", destination: GraphicMeatBrand.websiteURL)
             }
@@ -61,6 +64,16 @@ struct PhotoBooksApp: App {
             }
             #endif
         }
+
+        #if os(macOS)
+        // "Books and Purchases…" with no document window to show a sheet in.
+        Window(String(localized: "Books and Purchases"), id: ProfileView.windowID) {
+            ProfileView(credits: AppCredits.lifecycle.account, book: nil)
+                .environment(\.storeKind, AppCredits.lifecycle.kind)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        #endif
     }
 }
 

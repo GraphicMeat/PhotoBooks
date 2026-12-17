@@ -874,6 +874,26 @@
           }
         }
       }
+    },
+    "Books and purchases": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Books and purchases"
+          }
+        }
+      }
+    },
+    "See how many books you have left, and buy more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See how many books you have left, and buy more"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

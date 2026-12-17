@@ -156,6 +156,8 @@ public struct BookBrowserView: View {
     @State private var zoomMode: EditorZoomMode = .fitSpread
     @State private var effectiveZoomPercentage = 100.0
     #if os(iOS)
+    /// "Books and purchases"; the Mac has it in the app menu.
+    @Environment(\.openProfile) private var openProfile
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var zoomedPage: ZoomTarget?
     @State private var showReorderSheet = false
@@ -756,6 +758,13 @@ public struct BookBrowserView: View {
                         showReorderSheet = true
                     }
                     .accessibilityIdentifier("reorder-toggle")
+                }
+                if let openProfile {
+                    Divider()
+                    Button(String(localized: "Books and Purchases", bundle: .module), systemImage: "books.vertical") {
+                        openProfile()
+                    }
+                    .accessibilityIdentifier("toolbar-books-and-purchases")
                 }
                 #endif
             } label: {

@@ -47,6 +47,8 @@ public struct ContentView: View {
 
     @State private var isCreating = false
     @State private var startInFolderPicker = false
+    /// "Books and purchases" over this window.
+    @State private var showsProfile = false
 
     /// - Parameter credits: The app's one account, shared by every window.
     public init(document: BookDocument, credits: CreditsAccount) {
@@ -59,15 +61,24 @@ public struct ContentView: View {
         #endif
     }
 
+    private var openProfile: OpenProfileAction {
+        OpenProfileAction(id: ObjectIdentifier(session)) { showsProfile = true }
+    }
+
+    private var route: ContentRoute {
+        contentRoute(pagesEmpty: document.book.pages.isEmpty, isCreating: isCreating)
+    }
+
     public var body: some View {
         Group {
-            switch contentRoute(pagesEmpty: document.book.pages.isEmpty, isCreating: isCreating) {
+            switch route {
             case .welcome:
                 WelcomeView(onCreate: { isCreating = true },
                             onCreateFromFolder: {
                                 startInFolderPicker = true
                                 isCreating = true
-                            })
+                            },
+                            onOpenProfile: { openProfile() })
             case .setup:
                 NewBookSetupView(document: document, providers: session.providers,
                                  startInFolderPicker: startInFolderPicker,
@@ -82,6 +93,13 @@ public struct ContentView: View {
         }
         // The export flow's book step reads the balance and buys.
         .environment(session.credits)
+        // The book step, the iOS Book menu and the Mac app menu open it.
+        .environment(\.openProfile, openProfile)
+        .focusedSceneValue(\.openProfile, openProfile)
+        .sheet(isPresented: $showsProfile) {
+            // "This book" only while a book is open.
+            ProfileView(credits: session.credits, book: route == .browser ? session.exportModel : nil)
+        }
         #if os(macOS) && DEBUG
         .background(ScreenshotWindowConfigurator())
         #endif

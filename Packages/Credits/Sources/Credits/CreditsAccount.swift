@@ -456,6 +456,62 @@ public final class CreditsAccount {
         }
     }
 
+    // MARK: - Linking and recovery
+
+    /// How a recovery code was used.
+    public enum RecoveryOutcome: Equatable, Sendable {
+        /// This device uses the code's wallet now.
+        case recovered
+        /// The code belongs to another wallet, and this device's own has
+        /// books or lifetime (the account here). Nothing changed: call again
+        /// with `replacingOwnBalance` once the user agrees. The own balance
+        /// stays on the server, reachable with its own recovery code.
+        case needsConfirmation(Account)
+    }
+
+    /// App Store build: a code that joins another device's balance into
+    /// this one. It works once, until `expiresAt`.
+    public func createLinkCode() async throws -> LinkCode {
+        try await authorized { [api] wallet in try await api.createLinkCode(secret: wallet.secret) }.0
+    }
+
+    /// Sideload build: joins this wallet into the one that made `code`, for
+    /// good. The balance shown afterwards is the joined one.
+    public func link(code: String) async throws {
+        let (reply, sent) = try await authorized { [api] wallet in
+            try await api.link(code: code, secret: wallet.secret)
+        }
+        if apply(reply, from: sent) == .outOfOrder { _ = await readAccountAgain() }
+    }
+
+    /// Sideload build: uses the wallet of a recovery code on this device,
+    /// with a new secret. A wrong code throws and changes nothing.
+    /// - Parameter replacingOwnBalance: the user agreed to leave this
+    ///   device's own books for the code's wallet.
+    public func recover(code: String, replacingOwnBalance: Bool = false) async throws -> RecoveryOutcome {
+        let grant = try await api.recoverWallet(code: code)
+        if !replacingOwnBalance, let own = ownBalance(replacedBy: grant.walletID) {
+            return .needsConfirmation(own)
+        }
+        _ = try adopt(grant)
+        return .recovered
+    }
+
+    /// Asks the server to email a new recovery code. It answers the same
+    /// whether or not it knows the address.
+    public func resendRecoveryCode(email: String) async throws {
+        try await api.resendRecoveryCode(email: email)
+    }
+
+    /// This device's last known balance when another wallet would replace
+    /// it and it holds books or lifetime; nil when nothing would be left
+    /// behind. Receipts of paid books stay in the archive either way.
+    private func ownBalance(replacedBy walletID: String) -> Account? {
+        guard let wallet, wallet.walletID != walletID,
+              let account, account.booksLeft > 0 || account.unlimited != nil else { return nil }
+        return account
+    }
+
     /// A payment without a transaction ID (the website's): pending unless
     /// the credits already arrived after `start`.
     private func markPaid(since start: Account?) {

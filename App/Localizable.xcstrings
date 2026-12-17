@@ -58,6 +58,17 @@
           }
         }
       }
+    },
+    "Books and Purchases": {
+      "comment": "Title of the Mac window.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Books and Purchases"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -6911,6 +6911,822 @@
           }
         }
       }
+    },
+    "Offline. Updated %@." : {
+      "comment" : "Books and purchases, offline. The argument is the date and time of the last update.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline. Updated %@."
+          }
+        }
+      }
+    },
+    "Offline." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline."
+          }
+        }
+      }
+    },
+    "Covered by lifetime." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Covered by lifetime."
+          }
+        }
+      }
+    },
+    "Paid. %lld of %lld photos are new. Free to export until more than half are new." : {
+      "comment" : "This book: new photos since it was paid for, of the photos placed.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paid. %lld of %lld photos are new. Free to export until more than half are new."
+          }
+        }
+      }
+    },
+    "Not paid yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not paid yet."
+          }
+        }
+      }
+    },
+    "Bought lifetime" : {
+      "comment" : "History entry.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bought lifetime"
+          }
+        }
+      }
+    },
+    "Bought %lld books" : {
+      "comment" : "History entry.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Bought %lld book"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Bought %lld books"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Exported a book" : {
+      "comment" : "History entry: a book exported with lifetime, 0 credits.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exported a book"
+          }
+        }
+      }
+    },
+    "Used %lld for a book" : {
+      "comment" : "History entry: credits used for one book.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Used %lld for a book"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Used %lld for a book"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Refunded lifetime" : {
+      "comment" : "History entry.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refunded lifetime"
+          }
+        }
+      }
+    },
+    "Refunded %lld books" : {
+      "comment" : "History entry.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Refunded %lld book"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Refunded %lld books"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Purchases restored." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Purchases restored."
+          }
+        }
+      }
+    },
+    "Couldn’t restore purchases. Try again in a moment." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t restore purchases. Try again in a moment."
+          }
+        }
+      }
+    },
+    "Can’t create a code right now. Try again in a moment." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t create a code right now. Try again in a moment."
+          }
+        }
+      }
+    },
+    "%@ left" : {
+      "comment" : "Time left on a link code, such as 9:42.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ left"
+          }
+        }
+      }
+    },
+    "This code doesn’t work. Create a new one on your other device." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code doesn’t work. Create a new one on your other device."
+          }
+        }
+      }
+    },
+    "Balances joined." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balances joined."
+          }
+        }
+      }
+    },
+    "Your books are back on this Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your books are back on this Mac."
+          }
+        }
+      }
+    },
+    "This code doesn’t work. Check it and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code doesn’t work. Check it and try again."
+          }
+        }
+      }
+    },
+    "This Mac has lifetime of its own. The recovery code from its purchase email brings it back." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac has lifetime of its own. The recovery code from its purchase email brings it back."
+          }
+        }
+      }
+    },
+    "This Mac has %lld books of its own. The recovery code from their purchase email brings them back." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This Mac has %lld book of its own. The recovery code from its purchase email brings it back."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This Mac has %lld books of its own. The recovery code from their purchase email brings them back."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "If we know this address, a new code is on its way." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If we know this address, a new code is on its way."
+          }
+        }
+      }
+    },
+    "Check the email address." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the email address."
+          }
+        }
+      }
+    },
+    "Can’t connect. Try again in a moment." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t connect. Try again in a moment."
+          }
+        }
+      }
+    },
+    "Too many tries. Try again later." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many tries. Try again later."
+          }
+        }
+      }
+    },
+    "Books and Purchases…" : {
+      "comment" : "Mac app menu item.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books and Purchases…"
+          }
+        }
+      }
+    },
+    "%lld books left to export" : {
+      "comment" : "VoiceOver: the number of books left.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book left to export"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books left to export"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Not known yet" : {
+      "comment" : "VoiceOver: the number of books left is not known yet.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not known yet"
+          }
+        }
+      }
+    },
+    "Unlimited" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlimited"
+          }
+        }
+      }
+    },
+    "Lifetime covers every book" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lifetime covers every book"
+          }
+        }
+      }
+    },
+    "Buy more" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buy more"
+          }
+        }
+      }
+    },
+    "Show the packs you can buy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the packs you can buy"
+          }
+        }
+      }
+    },
+    "This book" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This book"
+          }
+        }
+      }
+    },
+    "History" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History"
+          }
+        }
+      }
+    },
+    "Nothing yet." : {
+      "comment" : "History with no entries.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing yet."
+          }
+        }
+      }
+    },
+    "Use this balance on another device" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use this balance on another device"
+          }
+        }
+      }
+    },
+    "Enter this code in PhotoBooks on your other device. It works once." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter this code in PhotoBooks on your other device. It works once."
+          }
+        }
+      }
+    },
+    "Link code %@" : {
+      "comment" : "VoiceOver: the link code, read character by character.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link code %@"
+          }
+        }
+      }
+    },
+    "Copied" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "Copy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "Copy the code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy the code"
+          }
+        }
+      }
+    },
+    "Creating a code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating a code"
+          }
+        }
+      }
+    },
+    "This code has expired." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code has expired."
+          }
+        }
+      }
+    },
+    "Create a new code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create a new code"
+          }
+        }
+      }
+    },
+    "Create a code for another device" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create a code for another device"
+          }
+        }
+      }
+    },
+    "Enter link code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter link code"
+          }
+        }
+      }
+    },
+    "Open Books and purchases in the App Store version of PhotoBooks and create a code there. This joins both balances for good." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Books and purchases in the App Store version of PhotoBooks and create a code there. This joins both balances for good."
+          }
+        }
+      }
+    },
+    "Link code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link code"
+          }
+        }
+      }
+    },
+    "Join balances" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join balances"
+          }
+        }
+      }
+    },
+    "Join this balance with the other one, for good" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join this balance with the other one, for good"
+          }
+        }
+      }
+    },
+    "Enter recovery code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter recovery code"
+          }
+        }
+      }
+    },
+    "Recovery code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recovery code"
+          }
+        }
+      }
+    },
+    "Use this code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use this code"
+          }
+        }
+      }
+    },
+    "Use the balance of this recovery code on this Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the balance of this recovery code on this Mac"
+          }
+        }
+      }
+    },
+    "Keep this Mac’s books" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep this Mac’s books"
+          }
+        }
+      }
+    },
+    "Don’t use the recovery code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t use the recovery code"
+          }
+        }
+      }
+    },
+    "Use the code anyway" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the code anyway"
+          }
+        }
+      }
+    },
+    "Switch this Mac to the recovery code’s balance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch this Mac to the recovery code’s balance"
+          }
+        }
+      }
+    },
+    "Email me a new recovery code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Email me a new recovery code"
+          }
+        }
+      }
+    },
+    "Enter the email address you used to pay." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the email address you used to pay."
+          }
+        }
+      }
+    },
+    "Email address" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Email address"
+          }
+        }
+      }
+    },
+    "Send" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "Email a new recovery code to this address" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Email a new recovery code to this address"
+          }
+        }
+      }
+    },
+    "We send at most one code every 10 minutes, and 3 a day." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We send at most one code every 10 minutes, and 3 a day."
+          }
+        }
+      }
+    },
+    "Restore purchases" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore purchases"
+          }
+        }
+      }
+    },
+    "Get your purchases back from the App Store" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get your purchases back from the App Store"
+          }
+        }
+      }
+    },
+    "Use on another device" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use on another device"
+          }
+        }
+      }
+    },
+    "Show a code that brings this balance to another device" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show a code that brings this balance to another device"
+          }
+        }
+      }
+    },
+    "Use the recovery code from your purchase email" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the recovery code from your purchase email"
+          }
+        }
+      }
+    },
+    "Join this balance with the App Store version’s" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join this balance with the App Store version’s"
+          }
+        }
+      }
+    },
+    "Get a new recovery code by email" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get a new recovery code by email"
+          }
+        }
+      }
+    },
+    "Close Books and purchases" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Books and purchases"
+          }
+        }
+      }
+    },
+    "book left to export" : {
+      "comment" : "Shown beside a large 1: one book left.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "book left to export"
+          }
+        }
+      }
+    },
+    "books left to export" : {
+      "comment" : "Shown beside a large number of books left, other than 1.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "books left to export"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

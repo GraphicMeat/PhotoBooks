@@ -12,6 +12,8 @@ struct WelcomeView: View {
     /// "import my photo folder" otherwise reach for "Open an existing book"
     /// and hit a project picker that rejects folders.
     let onCreateFromFolder: () -> Void
+    /// Opens "Books and purchases".
+    let onOpenProfile: () -> Void
 
     #if os(macOS)
     @Environment(\.openDocument) private var openDocument
@@ -159,6 +161,14 @@ struct WelcomeView: View {
                     Text(errorMessage).font(.callout).foregroundStyle(.red)
                 }
                 #endif
+
+                Button(action: onOpenProfile) {
+                    Label(String(localized: "Books and purchases", bundle: .module), systemImage: "books.vertical")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(Text("See how many books you have left, and buy more", bundle: .module))
+                .accessibilityIdentifier("welcome-profile")
             }
 
             VStack(alignment: .leading, spacing: 14) {

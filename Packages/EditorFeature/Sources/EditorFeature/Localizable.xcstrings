@@ -8321,6 +8321,17 @@
           }
         }
       }
+    },
+    "Books and Purchases" : {
+      "comment" : "Book menu item on iPhone and iPad.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books and Purchases"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
