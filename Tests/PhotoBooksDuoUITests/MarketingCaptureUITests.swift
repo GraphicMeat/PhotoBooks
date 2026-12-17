@@ -216,8 +216,8 @@ final class MarketingCaptureUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = arguments + [
             "-AppleLanguages", "(\(Self.language))", "-AppleLocale", Self.region,
-            // As a supporter: no sponsor pages in the finished preview, no support step.
-            "-photobooks.hasDonated", "YES",
+            // Lifetime (debug fake server): no sponsor pages in the finished preview, no book step.
+            "-creditsFakeServer", "YES", "-creditsFakeUnlimited", "YES",
             "-editor-canvas-background-mode", "white"
         ]
         app.launch()

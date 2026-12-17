@@ -62,8 +62,8 @@ final class MarketingCaptureMacUITests: XCTestCase {
             "-AppleInterfaceStyle", "Light",
             "-AppleLanguages", "(\(Self.language))", "-AppleLocale", Self.region,
             "-editor-canvas-background-mode", "white",
-            // As a supporter: no sponsor pages in the finished preview, no support step.
-            "-photobooks.hasDonated", "YES"
+            // Lifetime (debug fake server): no sponsor pages in the finished preview, no book step.
+            "-creditsFakeServer", "YES", "-creditsFakeUnlimited", "YES"
         ]
         app.launch()
         if !app.windows.firstMatch.waitForExistence(timeout: 10) {
