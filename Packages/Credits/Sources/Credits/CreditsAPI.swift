@@ -66,6 +66,31 @@ public struct Account: Codable, Equatable, Sendable {
         self.pass = pass
         self.history = history
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case walletID, environment, booksLeft, unlimited, pass, history
+    }
+
+    /// A history entry with a type or pack this app does not know is skipped,
+    /// so a newer server never makes the whole account unreadable.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        walletID = try c.decode(String.self, forKey: .walletID)
+        environment = try c.decode(CreditsEnvironment.self, forKey: .environment)
+        booksLeft = try c.decode(Int.self, forKey: .booksLeft)
+        unlimited = try c.decodeIfPresent(Unlimited.self, forKey: .unlimited)
+        pass = try c.decodeIfPresent(String.self, forKey: .pass)
+        history = try c.decode([Skippable<HistoryEntry>].self, forKey: .history).compactMap(\.value)
+    }
+}
+
+/// Decodes to nil instead of failing.
+private struct Skippable<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
+    }
 }
 
 /// A wallet as the server hands it out: its ID, a device secret and the account.

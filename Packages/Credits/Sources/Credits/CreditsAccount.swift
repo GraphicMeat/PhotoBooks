@@ -20,9 +20,11 @@ public struct PackOffer: Equatable, Sendable {
 public enum BuyResult: Equatable, Sendable {
     /// Paid, and the server already counts it.
     case credited(Account)
-    /// Pay on this page in the browser; the credit arrives later.
+    /// The store took the payment, but the server has not confirmed it yet.
+    case paid
+    /// Pay on this page in the browser. Nothing is paid yet.
     case openURL(URL)
-    /// Waiting for approval (Ask to Buy) or for the server.
+    /// Waiting for approval (Ask to Buy). Nothing is paid yet.
     case pending
     case cancelled
 }
@@ -65,10 +67,16 @@ public final class CreditsAccount {
     public private(set) var account: Account?
     /// When `account` was last received from the server.
     public private(set) var updatedAt: Date?
-    /// The last refresh failed. `account` still shows the last known state.
+    /// The last refresh could not reach the server (no network, timeout,
+    /// 5xx, `rate_limited`, `not_configured`, or no wallet could be read or
+    /// obtained for those reasons). `account` still shows the last known state.
     public private(set) var isUnreachable = false
-    /// A payment went through but its credits have not arrived yet. Cleared
-    /// when the account shows more credits or becomes unlimited.
+    /// Why the last refresh failed; nil after a success. A definite answer such
+    /// as `.server("unauthorized")` is here with `isUnreachable` false, so the
+    /// sideload build can ask for the recovery code instead.
+    public private(set) var refreshError: CreditsError?
+    /// The money was paid but its credits have not arrived yet. Cleared when
+    /// the account shows more credits or becomes unlimited.
     public internal(set) var paymentPending = false
 
     private let api: any CreditsAPI
@@ -84,10 +92,23 @@ public final class CreditsAccount {
     private var archivedRecords: [UnlockRecord]
     @ObservationIgnored private var walletTask: Task<Wallet, Error>?
     @ObservationIgnored private var inFlight: [String: (baseline: [PhotoFingerprint], task: Task<UnlockRecord, Error>)] = [:]
+    /// Validity of the books' own records, checked once per record.
+    @ObservationIgnored private var ownValidity: [UnlockRecord: Bool] = [:]
+    /// Receipt signature checks made since init. Internal, for tests.
+    @ObservationIgnored private(set) var receiptVerifications = 0
+    /// Order of requests sent, and the newest one whose reply was applied.
+    @ObservationIgnored private var lastSerial = 0
+    @ObservationIgnored private var lastAppliedSerial = 0
 
-    /// Server refusals that mean the request was not applied and never will
-    /// be. Any other failure keeps the pending request for the next attempt.
-    private static let definiteRefusals: Set<String> = [
+    /// Which wallet secret a request was sent with, and in what order.
+    private struct Sent {
+        let secret: String
+        let serial: Int
+    }
+
+    /// Server refusals from the unlock call that mean the request was not
+    /// applied and never will be. Any other failure keeps the pending request.
+    nonisolated private static let definiteRefusals: Set<String> = [
         "bad_request", "no_credits", "environment_mismatch", "invalid_code",
         "request_conflict", "already_unlimited", "not_verified"
     ]
@@ -107,7 +128,8 @@ public final class CreditsAccount {
         self.verifier = verifier
         self.directory = directory
         self.now = now
-        archivedRecords = archive.records()
+        // Only valid receipts are kept, so entitlement() never checks them again.
+        archivedRecords = archive.records().filter(verifier.isValid)
         wallet = try? Self.storedWallet(in: wallets, accepted: verifier.accepted)
         if let data = try? Data(contentsOf: cacheURL),
            let cached = try? CreditsJSON.decoder.decode(CachedAccount.self, from: data),
@@ -126,8 +148,8 @@ public final class CreditsAccount {
            verifier.passIsValid(pass, walletID: wallet.walletID, now: now()) {
             return .unlimited
         }
-        let own = records.filter(verifier.isValid)
-        let archived = archivedRecords.filter(verifier.isValid)
+        let own = records.filter(isValidOwn)
+        let archived = archivedRecords
         let placedCount = Set(placed.map(\.id)).count
         guard placedCount > 0 else { return .locked(newPhotos: 0, placed: 0, wasPaid: !own.isEmpty) }
 
@@ -145,15 +167,33 @@ public final class CreditsAccount {
         return .locked(newPhotos: paidCounts.min() ?? placedCount, placed: placedCount, wasPaid: !paidCounts.isEmpty)
     }
 
+    private func isValidOwn(_ record: UnlockRecord) -> Bool {
+        if let known = ownValidity[record] { return known }
+        receiptVerifications += 1
+        let valid = verifier.isValid(record)
+        ownValidity[record] = valid
+        return valid
+    }
+
     // MARK: - Server calls
 
     /// Reads the balance. Never spends and never resends pending unlocks.
     public func refresh() async {
         do {
-            let account = try await authorized { [api] wallet in try await api.account(secret: wallet.secret) }
-            apply(account)
+            let (account, sent) = try await authorized { [api] wallet in try await api.account(secret: wallet.secret) }
+            isUnreachable = false
+            refreshError = nil
+            apply(account, from: sent)
         } catch {
-            isUnreachable = true
+            let answer = error as? CreditsError
+            switch answer {
+            case .server(let code)? where code != "rate_limited" && code != "not_configured":
+                isUnreachable = false
+                refreshError = answer
+            default:
+                isUnreachable = true
+                refreshError = answer ?? .unreachable
+            }
         }
     }
 
@@ -172,7 +212,7 @@ public final class CreditsAccount {
         }
         // Already paid for (the caller normally checks entitlement first).
         if let paid = archivedRecords.first(where: {
-            verifier.isValid($0) && BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
+            BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
         }) {
             return paid
         }
@@ -187,20 +227,22 @@ public final class CreditsAccount {
     }
 
     /// Buys a pack. Returns a URL to open in the browser when payment happens
-    /// there.
+    /// there. Only `.paid` sets `paymentPending`: opening the checkout page or
+    /// waiting for Ask to Buy is not a payment.
     public func buy(_ pack: BookPack) async throws -> URL? {
-        let result = try await authorized { [storefront] wallet in try await storefront.buy(pack, wallet: wallet) }
+        let (result, sent) = try await authorized { [storefront] wallet in
+            try await storefront.buy(pack, wallet: wallet)
+        }
         switch result {
         case .credited(let account):
-            apply(account)
+            apply(account, from: sent)
+            return nil
+        case .paid:
+            paymentPending = true
             return nil
         case .openURL(let url):
-            paymentPending = true
             return url
-        case .pending:
-            paymentPending = true
-            return nil
-        case .cancelled:
+        case .pending, .cancelled:
             return nil
         }
     }
@@ -212,8 +254,8 @@ public final class CreditsAccount {
         if storefront.kind == .appStore {
             _ = try await obtainWallet()
         } else {
-            let account = try await authorized { [api] wallet in try await api.account(secret: wallet.secret) }
-            apply(account)
+            let (account, sent) = try await authorized { [api] wallet in try await api.account(secret: wallet.secret) }
+            apply(account, from: sent)
         }
     }
 
@@ -223,10 +265,11 @@ public final class CreditsAccount {
     /// `unauthorized`, the App Store build obtains its wallet again once and
     /// retries once. The sideload build surfaces the error: a new wallet would
     /// be an empty one.
-    private func authorized<T: Sendable>(_ call: @Sendable (Wallet) async throws -> T) async throws -> T {
+    private func authorized<T: Sendable>(_ call: @Sendable (Wallet) async throws -> T) async throws -> (T, Sent) {
         let first = try await currentWallet()
         do {
-            return try await call(first)
+            let sent = startRequest(first)
+            return (try await call(first), sent)
         } catch CreditsError.server("unauthorized") where storefront.kind == .appStore {
             // Another call may already have replaced the wallet.
             let renewed: Wallet
@@ -235,8 +278,14 @@ public final class CreditsAccount {
             } else {
                 renewed = try await obtainWallet()
             }
-            return try await call(renewed)
+            let sent = startRequest(renewed)
+            return (try await call(renewed), sent)
         }
+    }
+
+    private func startRequest(_ wallet: Wallet) -> Sent {
+        lastSerial += 1
+        return Sent(secret: wallet.secret, serial: lastSerial)
     }
 
     /// The stored wallet, or a new one only when the store definitely has
@@ -279,11 +328,18 @@ public final class CreditsAccount {
                              pass: grant.account.pass)
         try wallets.save(adopted)
         wallet = adopted
-        apply(grant.account)
+        // Newer than anything sent with the previous wallet.
+        apply(grant.account, from: startRequest(adopted))
         return adopted
     }
 
-    private func apply(_ new: Account) {
+    /// Applies a reply unless it was requested with another wallet's secret
+    /// (the wallet was replaced meanwhile) or a newer reply was applied
+    /// already. Returns whether it was applied.
+    @discardableResult
+    private func apply(_ new: Account, from sent: Sent) -> Bool {
+        guard wallet?.secret == sent.secret, sent.serial > lastAppliedSerial else { return false }
+        lastAppliedSerial = sent.serial
         if var stored = wallet, stored.environment == new.environment {
             // After linking, the server reports the surviving wallet's ID; the
             // secret stays the same.
@@ -302,7 +358,9 @@ public final class CreditsAccount {
         account = new
         updatedAt = now()
         isUnreachable = false
+        refreshError = nil
         writeCache()
+        return true
     }
 
     // MARK: - Unlock requests
@@ -346,16 +404,24 @@ public final class CreditsAccount {
     private func send(_ pending: PendingUnlock) async throws -> UnlockRecord {
         let digest = BookUnlockRule.digest(of: pending.baseline)
         let reply: UnlockReply
+        let sent: Sent
         do {
-            reply = try await authorized { [api] wallet in
-                try await api.unlock(requestID: pending.requestID, digest: digest, secret: wallet.secret)
+            // Only the unlock call's own answer can drop the request. Failing
+            // to get the wallet again says nothing about an earlier attempt.
+            (reply, sent) = try await authorized { [api] wallet in
+                do {
+                    return try await api.unlock(requestID: pending.requestID, digest: digest, secret: wallet.secret)
+                } catch CreditsError.server(let code) where Self.definiteRefusals.contains(code) {
+                    throw UnlockRefused(code: code)
+                }
             }
-        } catch CreditsError.server(let code) where Self.definiteRefusals.contains(code) {
+        } catch let refused as UnlockRefused {
             removePending(pending)
-            throw CreditsError.server(code)
+            throw CreditsError.server(refused.code)
         }
-        apply(reply.account)
+        apply(reply.account, from: sent)
         let record = UnlockRecord(receipt: reply.receipt, baseline: pending.baseline)
+        receiptVerifications += 1
         guard verifier.isValid(record) else { throw UnlockError.invalidReceipt }
         do {
             try archive.add(record)
@@ -384,4 +450,9 @@ public final class CreditsAccount {
         try? CreditsJSON.encoder.encode(CachedAccount(account: cached, updatedAt: updatedAt))
             .write(to: cacheURL, options: .atomic)
     }
+}
+
+/// The unlock call itself definitely refused the request.
+private struct UnlockRefused: Error {
+    let code: String
 }

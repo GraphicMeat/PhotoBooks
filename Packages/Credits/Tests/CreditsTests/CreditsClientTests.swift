@@ -152,6 +152,20 @@ private let cases: [Case] = [
         #expect(account.environment == .sandbox)
     }
 
+    @Test func anUnknownHistoryTypeOrPackSkipsOnlyThatEntry() async throws {
+        let body = #"""
+        {"ok":true,"account":{"walletID":"w","environment":"production","booksLeft":4,"unlimited":null,"pass":null,
+         "history":[{"at":"2026-12-17T09:33:20.000Z","type":"gifted","pack":"books3","credits":3},
+                    {"at":"2026-12-17T09:33:20.000Z","type":"bought","pack":"books50","credits":50},
+                    {"at":"2026-12-17T09:33:20.000Z","type":"bought","pack":"books1","credits":1}]}}
+        """#
+        let account = try await Transport(body: body).api().account(secret: "s")
+        #expect(account.booksLeft == 4)
+        #expect(account.history == [
+            .init(at: Date(timeIntervalSince1970: 1_797_500_000), type: .bought, pack: .books1, credits: 1)
+        ])
+    }
+
     @Test(arguments: [
         (400, "bad_request"), (401, "unauthorized"), (402, "no_credits"), (403, "environment_mismatch"),
         (404, "invalid_code"), (409, "request_conflict"), (409, "already_unlimited"), (422, "not_verified"),

@@ -52,6 +52,8 @@ public actor FakeCreditsServer: CreditsAPI {
     private var failures: [Call: [Failure]] = [:]
     private var paused: Set<Call> = []
     private var waiting: [Call: [CheckedContinuation<Void, Never>]] = [:]
+    private var heldReplies: Set<Call> = []
+    private var waitingReplies: [Call: [CheckedContinuation<Void, Never>]] = [:]
     private var offline = false
 
     /// Every call received, in order, including failed ones.
@@ -86,6 +88,17 @@ public actor FakeCreditsServer: CreditsAPI {
     public func resume(_ call: Call) {
         paused.remove(call)
         waiting.removeValue(forKey: call)?.forEach { $0.resume() }
+    }
+
+    /// Calls of this kind are applied, then their reply waits until
+    /// `releaseReply`: a slow answer that reports the state at apply time.
+    public func holdReply(_ call: Call) {
+        heldReplies.insert(call)
+    }
+
+    public func releaseReply(_ call: Call) {
+        heldReplies.remove(call)
+        waitingReplies.removeValue(forKey: call)?.forEach { $0.resume() }
     }
 
     public func count(_ call: Call) -> Int {
@@ -125,66 +138,66 @@ public actor FakeCreditsServer: CreditsAPI {
     // MARK: - CreditsAPI
 
     public func createWallet() async throws -> WalletGrant {
-        let failure = try await begin(.createWallet)
+        let started = try await begin(.createWallet)
         let id = UUID().uuidString.lowercased()
         wallets[id] = WalletState(environment: environment)
-        return try end(failure, grant(id))
+        return try await end(started, grant(id))
     }
 
     public func appleWallet(appTransaction: String) async throws -> WalletGrant {
-        let failure = try await begin(.appleWallet)
+        let started = try await begin(.appleWallet)
         let id = appleWallets[appTransaction] ?? UUID().uuidString.lowercased()
         appleWallets[appTransaction] = id
         if wallets[id] == nil { wallets[id] = WalletState(environment: environment) }
-        return try end(failure, grant(resolve(id)))
+        return try await end(started, grant(resolve(id)))
     }
 
     public func recoverWallet(code: String) async throws -> WalletGrant {
-        let failure = try await begin(.recoverWallet)
+        let started = try await begin(.recoverWallet)
         guard let id = recoveryCodes[code] else { throw CreditsError.server("invalid_code") }
-        return try end(failure, grant(resolve(id)))
+        return try await end(started, grant(resolve(id)))
     }
 
     public func resendRecoveryCode(email: String) async throws {
-        let failure = try await begin(.resendRecoveryCode)
-        try end(failure, ())
+        let started = try await begin(.resendRecoveryCode)
+        try await end(started, ())
     }
 
     public func account(secret: String) async throws -> Account {
-        let failure = try await begin(.account)
+        let started = try await begin(.account)
         let id = try authenticate(secret)
-        return try end(failure, account(id))
+        return try await end(started, account(id))
     }
 
     /// `transaction` is `<pack>:<unique id>` here; each one counts once.
     public func submitAppleTransaction(_ transaction: String, secret: String) async throws -> Account {
-        let failure = try await begin(.submitAppleTransaction)
+        let started = try await begin(.submitAppleTransaction)
         let id = try authenticate(secret)
         guard let pack = transaction.split(separator: ":").first.flatMap({ BookPack(rawValue: String($0)) }) else {
             throw CreditsError.server("not_verified")
         }
         if transactions.insert(transaction).inserted { credit(pack, walletID: id) }
-        return try end(failure, account(id))
+        return try await end(started, account(id))
     }
 
     public func offers() async throws -> [ServerOffer] {
-        let failure = try await begin(.offers)
-        return try end(failure, [
+        let started = try await begin(.offers)
+        return try await end(started, [
             ServerOffer(pack: .books1, eur: 499, usd: 499), ServerOffer(pack: .books3, eur: 999, usd: 999),
             ServerOffer(pack: .books10, eur: 2499, usd: 2499), ServerOffer(pack: .lifetime, eur: 9999, usd: 9999)
         ])
     }
 
     public func checkout(pack: BookPack, currency: String, secret: String) async throws -> URL {
-        let failure = try await begin(.checkout)
+        let started = try await begin(.checkout)
         let id = try authenticate(secret)
         guard wallets[id]?.unlimited == nil else { throw CreditsError.server("already_unlimited") }
-        return try end(failure, URL(string: "https://checkout.invalid/\(pack.rawValue)?currency=\(currency)")!)
+        return try await end(started, URL(string: "https://checkout.invalid/\(pack.rawValue)?currency=\(currency)")!)
     }
 
     public func unlock(requestID: String, digest: String, secret: String) async throws -> UnlockReply {
         unlockRequestIDs.append(requestID)
-        let failure = try await begin(.unlock)
+        let started = try await begin(.unlock)
         let id = try authenticate(secret)
         guard digest.count == 43, SignedToken.data(base64URL: digest) != nil else {
             throw CreditsError.server("bad_request")
@@ -193,11 +206,11 @@ public actor FakeCreditsServer: CreditsAPI {
             guard prior.digest == digest, resolve(prior.walletID) == id else {
                 throw CreditsError.server("request_conflict")
             }
-            return try end(failure, UnlockReply(receipt: prior.receipt, account: account(id)))
+            return try await end(started, UnlockReply(receipt: prior.receipt, account: account(id)))
         }
         if let prior = unlocksByRequest.values.first(where: { resolve($0.walletID) == id && $0.digest == digest }) {
             unlocksByRequest[requestID] = prior
-            return try end(failure, UnlockReply(receipt: prior.receipt, account: account(id)))
+            return try await end(started, UnlockReply(receipt: prior.receipt, account: account(id)))
         }
         guard var state = wallets[id] else { throw CreditsError.server("unauthorized") }
         let cost = state.unlimited == nil ? 1 : 0
@@ -208,22 +221,22 @@ public actor FakeCreditsServer: CreditsAPI {
         let receipt = try sign(#"{"v":1,"digest":"\#(digest)","env":"\#(state.environment.rawValue)","iat":\#(Int(now().timeIntervalSince1970))}"#,
                                context: "photobooks-unlock-v1:")
         unlocksByRequest[requestID] = Unlock(walletID: id, digest: digest, receipt: receipt)
-        return try end(failure, UnlockReply(receipt: receipt, account: account(id)))
+        return try await end(started, UnlockReply(receipt: receipt, account: account(id)))
     }
 
     public func createLinkCode(secret: String) async throws -> LinkCode {
-        let failure = try await begin(.createLinkCode)
+        let started = try await begin(.createLinkCode)
         let id = try authenticate(secret)
         linkCodes = linkCodes.filter { $0.value.walletID != id }
         let code = String(UUID().uuidString.prefix(11))
         let expiresAt = now().addingTimeInterval(600)
         linkCodes[code] = (id, expiresAt)
-        return try end(failure, LinkCode(code: code, expiresAt: expiresAt))
+        return try await end(started, LinkCode(code: code, expiresAt: expiresAt))
     }
 
     /// Merges the caller's wallet into the one that made the code.
     public func link(code: String, secret: String) async throws -> Account {
-        let failure = try await begin(.link)
+        let started = try await begin(.link)
         let from = try authenticate(secret)
         guard let entry = linkCodes.removeValue(forKey: code), entry.expiresAt > now(),
               case let into = resolve(entry.walletID), into != from,
@@ -236,26 +249,35 @@ public actor FakeCreditsServer: CreditsAPI {
         wallets[from] = nil
         mergedInto[from] = into
         for (key, value) in secrets where value == from { secrets[key] = into }
-        return try end(failure, account(into))
+        return try await end(started, account(into))
     }
 
     // MARK: - Helpers
 
-    private func begin(_ call: Call) async throws -> Failure? {
+    /// A call in progress and the fault queued for after it is applied.
+    private struct Started {
+        let call: Call
+        let failure: Failure?
+    }
+
+    private func begin(_ call: Call) async throws -> Started {
         requests.append(call)
         if paused.contains(call) {
             await withCheckedContinuation { waiting[call, default: []].append($0) }
         }
         if offline { throw CreditsError.unreachable }
-        guard var queued = failures[call], !queued.isEmpty else { return nil }
+        guard var queued = failures[call], !queued.isEmpty else { return Started(call: call, failure: nil) }
         let failure = queued.removeFirst()
         failures[call] = queued
         if case .before(let error) = failure { throw error }
-        return failure
+        return Started(call: call, failure: failure)
     }
 
-    private func end<T>(_ failure: Failure?, _ value: T) throws -> T {
-        if case .after(let error) = failure { throw error }
+    private func end<T: Sendable>(_ started: Started, _ value: T) async throws -> T {
+        if heldReplies.contains(started.call) {
+            await withCheckedContinuation { waitingReplies[started.call, default: []].append($0) }
+        }
+        if case .after(let error) = started.failure { throw error }
         return value
     }
 
