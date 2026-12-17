@@ -307,6 +307,12 @@ public final class CreditsAccount {
             }
     }
 
+    /// True when one of the book's own `records` verifies and covers these
+    /// photos. Uses the same cached check as `entitlement`.
+    public func ownRecordsCover(_ placed: [PhotoFingerprint], records: [UnlockRecord]) -> Bool {
+        records.contains { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) && isValidOwn($0) }
+    }
+
     /// Spends a credit (or none, for an unlimited wallet) on these photos and
     /// returns the receipt with the baseline it was paid for. The record is in
     /// the archive before this returns, unless writing the archive failed.

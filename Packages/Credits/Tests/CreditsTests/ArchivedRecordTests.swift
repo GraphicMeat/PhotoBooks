@@ -33,4 +33,26 @@ import Testing
         #expect(account.archivedRecord(covering: photos(10, "q")) == nil, "another book")
         #expect(account.archivedRecord(covering: []) == nil)
     }
+
+    @Test func ownRecordsCoverOnlyWithAReceiptThatVerifies() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ArchivedRecordTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let server = FakeCreditsServer()
+        let account = CreditsAccount(
+            api: server, storefront: FakeStorefront(server: server, kind: .appStore), wallets: InMemoryWalletStore(),
+            archive: UnlockArchive(directory: root.appendingPathComponent("archive")),
+            verifier: ReceiptVerifier(publicKey: FakeCreditsServer.testPublicKey, accepted: [.production]),
+            directory: root.appendingPathComponent("state"))
+        await account.refresh()
+        await server.credit(.books1, walletID: try #require(account.account?.walletID))
+        let placed = photos(10)
+        let record = try await account.unlock(placed: placed)
+        let forged = UnlockRecord(receipt: "v1.forged.signature", baseline: placed)
+
+        #expect(account.ownRecordsCover(placed, records: [record]))
+        #expect(!account.ownRecordsCover(placed, records: [forged]))
+        #expect(account.ownRecordsCover(placed, records: [forged, record]))
+        #expect(!account.ownRecordsCover(photos(10, "q"), records: [record]), "another book")
+        #expect(!account.ownRecordsCover([], records: [record]))
+    }
 }

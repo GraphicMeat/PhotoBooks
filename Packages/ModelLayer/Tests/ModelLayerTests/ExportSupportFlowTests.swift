@@ -452,6 +452,48 @@ private final class CreditsHarness {
         #expect(await h.server.requests == before, "no network call")
     }
 
+    @Test func anOwnReceiptThatNoLongerVerifiesIsRepairedFromTheArchive() async throws {
+        let h = CreditsHarness()
+        let payer = try await h.account(books: 1)
+        let book = book()
+        let record = try await payer.unlock(placed: book.placedFingerprints)
+        let forged = UnlockRecord(receipt: "v1.forged.signature", baseline: book.placedFingerprints)
+        let document = BookDocument(book: book, unlocks: UnlockFile(records: [forged]))
+        let model = model(document, credits: h.account(), undo: undoManager())
+        model.begin()
+        let pdf = try await exportSingleFile(model)
+        #expect(pdf.pageCount == 21)
+        #expect(document.unlocks.records == [forged, record], "the invalid record stays in the file")
+    }
+
+    @Test func anOwnReceiptThatNoLongerVerifiesGetsTheLifetimeUnlock() async throws {
+        let h = CreditsHarness()
+        let credits = try await h.account(books: 0, lifetime: true)
+        let book = book()
+        let forged = UnlockRecord(receipt: "v1.forged.signature", baseline: book.placedFingerprints)
+        let document = BookDocument(book: book, unlocks: UnlockFile(records: [forged]))
+        let model = model(document, credits: credits)
+        model.begin()
+        let pdf = try await exportSingleFile(model)
+        #expect(pdf.pageCount == 21)
+        try await waitUntil { document.unlocks.records.count == 2 }
+        #expect(document.unlocks.records.first == forged)
+        #expect(await h.server.count(.unlock) == 1)
+    }
+
+    @Test func lifetimeExportsAnEmptyBookCleanAndSendsNoUnlock() async throws {
+        let h = CreditsHarness()
+        let document = BookDocument(book: book(photos: 0))
+        let model = model(document, credits: try await h.account(books: 0, lifetime: true))
+        model.begin()
+        #expect(!model.showsBookStep)
+        let pdf = try await exportSingleFile(model)
+        #expect(pdf.pageCount == 21)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await h.server.count(.unlock) == 0)
+        #expect(document.unlocks.records.isEmpty)
+    }
+
     // MARK: - Using a credit
 
     @Test func twoQuickPressesSpendOneCredit() async throws {
@@ -470,6 +512,35 @@ private final class CreditsHarness {
         await first.value
         await second.value
         await model.useCredit(undoManager: undo)
+        #expect(await h.server.count(.unlock) == 1)
+        #expect(try await h.booksLeft() == 1)
+        #expect(document.unlocks.records.count == 1)
+    }
+
+    @Test func aSecondPressAfterReplacingThePhotosStillSpendsOneCredit() async throws {
+        let h = CreditsHarness()
+        let document = BookDocument(book: book())
+        let model = model(document, credits: try await h.account(books: 2))
+        model.begin()
+        model.continueFromPreflight()
+        await h.server.pause(.unlock)
+        let undo = undoManager()
+        let first = Task { await model.useCredit(undoManager: undo) }
+        try await waitUntil { await h.server.count(.unlock) == 1 }
+        // Every photo replaced while the call runs: to the account this is another book.
+        document.mutate({ book in
+            book.photoLibrary = []
+            for index in book.pages.indices { book.pages[index].photoSlots = [] }
+            place(10, prefix: "q", in: &book)
+            // Other sizes, so no new photo matches an old one by date and size.
+            for index in book.photoLibrary.indices { book.photoLibrary[index].pixelHeight = 4500 }
+        }, undoManager: nil)
+        #expect(model.entitlement == .locked(newPhotos: 10, placed: 10, wasPaid: false))
+        let second = Task { await model.useCredit(undoManager: undo) }
+        try await Task.sleep(for: .milliseconds(100))
+        await h.server.resume(.unlock)
+        await first.value
+        await second.value
         #expect(await h.server.count(.unlock) == 1)
         #expect(try await h.booksLeft() == 1)
         #expect(document.unlocks.records.count == 1)
@@ -545,7 +616,7 @@ private final class CreditsHarness {
         #expect(document.unlocks.records.isEmpty)
     }
 
-    @Test func aLocalFailureIsReportedAsSomethingToTryAgain() async throws {
+    @Test func aLocalFailureIsReportedAsALocalError() async throws {
         let h = CreditsHarness()
         // The state folder is a file, so the unlock request cannot be saved.
         try FileManager.default.createDirectory(at: h.root, withIntermediateDirectories: true)
@@ -554,7 +625,7 @@ private final class CreditsHarness {
         let model = model(BookDocument(book: book()), credits: try await h.account(books: 1, directory: blocked))
         model.begin()
         await model.useCredit(undoManager: undoManager())
-        #expect(model.bookStepError == .unreachable)
+        #expect(model.bookStepError == .server("local_error"))
         #expect(await h.server.count(.unlock) == 0)
     }
 

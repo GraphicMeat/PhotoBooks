@@ -3,6 +3,7 @@ import Combine
 import Credits
 import Foundation
 import Observation
+import os
 import PhotoBookCore
 import PhotoBookRender
 
@@ -230,10 +231,17 @@ public final class ExportModel {
         case UnlockError.invalidReceipt:
             .server("not_verified")
         // A local failure, such as saving the request to disk: nothing was
-        // sent, and trying again may work.
+        // sent. Logged by type and code only, never with photo names.
         default:
-            .unreachable
+            logged(error)
         }
+    }
+
+    private static func logged(_ error: Error) -> CreditsError {
+        let nsError = error as NSError
+        let kind = String(describing: type(of: error))
+        exportLog.error("Using a credit failed locally: \(kind, privacy: .public) \(nsError.domain, privacy: .public) \(nsError.code, privacy: .public)")
+        return .server("local_error")
     }
 
     public func dismissFlow() {
@@ -342,10 +350,9 @@ public final class ExportModel {
     private func sponsorshipForThisExport() -> Sponsorship? {
         let placed = document.book.placedFingerprints
         let entitlement = credits.entitlement(placed: placed, records: document.unlocks.records)
-        let ownCovers = document.unlocks.records.contains {
-            BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
-        }
-        if !ownCovers {
+        // Only a receipt that still verifies counts. One that does not stays
+        // in the file, and the book gets a good one next to it.
+        if !credits.ownRecordsCover(placed, records: document.unlocks.records) {
             if let archived = credits.archivedRecord(covering: placed) {
                 document.addUnlock(archived, undoManager: undoManager())
             } else if entitlement == .unlimited {
@@ -394,6 +401,8 @@ public final class ExportModel {
         return "Couldn't load \(count): \(names). Check iCloud connectivity and retry — finished downloads are kept."
     }
 }
+
+private let exportLog = Logger(subsystem: "com.graphicMeat.PhotoBooks", category: "export")
 
 private extension BookEntitlement {
     /// Exports without sponsor pages.
