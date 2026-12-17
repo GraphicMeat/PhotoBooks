@@ -150,15 +150,15 @@ the Blurb spine counts them).
 
 Paying once for a book removes them. One credit pays for one book; packs hold
 1, 3 or 10 credits, and lifetime covers every book. The App Store build sells
-them through StoreKit, the Developer ID build through a payment page on
-graphicmeat.com that opens in the browser and returns through
+them through StoreKit, the Developer ID build through Stripe's payment page,
+which opens in the browser and returns through graphicmeat.com to
 `photobooks://purchased`. The balance lives on the graphicmeat.com credits
 server. The App Store build finds it again through the Apple account (Restore
 purchases), the Developer ID build through the recovery code in the purchase
 email. A link code shown in the App Store build joins its balance with the
 Developer ID build's; codes are entered only in the Developer ID build.
 
-The app contacts the server only to buy, use and check credits. Using a credit
+The app contacts the credits server only to buy, use and check credits. Using a credit
 sends a digest of the book's placed photos: a SHA-256 over one line per photo
 with its ID, capture date and pixel size. Photos, titles, file names and photo
 lists never leave the device. The server answers with a signed receipt that the

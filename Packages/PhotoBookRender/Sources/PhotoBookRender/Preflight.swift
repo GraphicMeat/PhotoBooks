@@ -34,8 +34,8 @@ public enum Preflight {
         // Page count counts STANDARD pages only — the cover is a separate
         // physical product (its own sheet for Blurb) and never counts
         // toward the interior page limits.
-        // Sponsor pages only count against the upper limit: a donation can
-        // still remove them, so they never satisfy the minimum.
+        // Sponsor pages only count against the upper limit: paying for the
+        // book can still remove them, so they never satisfy the minimum.
         let standardCount = book.pages.count(where: { $0.role == .standard })
         let printedCount = standardCount + sponsorPages
         if standardCount < preset.minPages || printedCount > preset.maxPages {
