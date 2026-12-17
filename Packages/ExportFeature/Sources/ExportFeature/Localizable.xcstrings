@@ -6878,6 +6878,39 @@
           }
         }
       }
+    },
+    "%@ a book, save %@" : {
+      "comment" : "VoiceOver: a pack's price per book and its saving.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ a book, save %@"
+          }
+        }
+      }
+    },
+    "%@, %@, save %@" : {
+      "comment" : "VoiceOver: a pack's buy button: name, price, saving.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %@, save %@"
+          }
+        }
+      }
+    },
+    "%@ a book · Save %@" : {
+      "comment" : "A pack's price per book and its saving against single books, e.g. “€3.33 a book · Save 33%”.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ a book · Save %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

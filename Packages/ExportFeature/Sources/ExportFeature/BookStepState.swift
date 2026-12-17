@@ -149,6 +149,47 @@ extension PackOffer {
         return rounded.formatted(.currency(code: currencyCode).locale(locale))
     }
 
+    /// The pack's second line: price per book and, when there is one, the
+    /// saving against single books. `spoken` is how VoiceOver reads it.
+    struct DetailLine: Equatable {
+        var text: String
+        var spoken: String
+        /// The saving as the locale writes a percent, or nil.
+        var saving: String?
+    }
+
+    /// The whole percent saved against buying the same books one by one at
+    /// the 1-book offer's price, from the loaded offers only, rounded down
+    /// so it never promises too much. Nil for 1 book and lifetime, without
+    /// a 1-book offer in the same currency, or below 1 percent.
+    func discountPercent(among offers: [PackOffer]) -> Int? {
+        guard let count = pack.bookCount, count > 1,
+              let single = offers.first(where: { $0.pack == .books1 }),
+              single.currencyCode == currencyCode, single.price > 0 else { return nil }
+        let full = single.price * Decimal(count)
+        var percent = (1 - price / full) * 100
+        var whole = Decimal()
+        NSDecimalRound(&whole, &percent, 0, .down)
+        let value = NSDecimalNumber(decimal: whole).intValue
+        return value >= 1 ? value : nil
+    }
+
+    func detailLine(among offers: [PackOffer], locale: Locale = .current) -> DetailLine? {
+        guard let perBook = pricePerBook(locale: locale) else { return nil }
+        guard let percent = discountPercent(among: offers) else {
+            let text = String(localized: "\(perBook) a book", bundle: .module)
+            return DetailLine(text: text, spoken: text, saving: nil)
+        }
+        let saving = (Decimal(percent) / 100).formatted(.percent.locale(locale))
+        return DetailLine(
+            // A no-break space keeps the dot with "book" when the line wraps.
+            text: String(localized: "\(perBook) a book\u{00A0}· Save \(saving)", bundle: .module,
+                         comment: "A pack's price per book and its saving against single books."),
+            spoken: String(localized: "\(perBook) a book, save \(saving)", bundle: .module,
+                           comment: "VoiceOver: a pack's price per book and its saving."),
+            saving: saving)
+    }
+
     private static func fractionDigits(_ currencyCode: String) -> Int {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency

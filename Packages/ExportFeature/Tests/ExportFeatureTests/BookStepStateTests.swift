@@ -179,6 +179,98 @@ import Testing
         Decimal(string: amount)!.formatted(.currency(code: currency).locale(locale))
     }
 
+    // MARK: - Discount against single books
+
+    private func eur(_ amount: String) -> Decimal { Decimal(string: amount)! }
+
+    private var todayInEuros: [PackOffer] {
+        [offer(.books1, eur("4.99"), "EUR"), offer(.books3, eur("9.99"), "EUR"),
+         offer(.books10, eur("24.99"), "EUR"), offer(.lifetime, eur("99.99"), "EUR")]
+    }
+
+    @Test func todaysEuroPacksSave33And49Percent() {
+        let offers = todayInEuros
+        // 9.99 against 14.97, 24.99 against 49.90, rounded down.
+        #expect(offers[1].discountPercent(among: offers) == 33)
+        #expect(offers[2].discountPercent(among: offers) == 49)
+        #expect(offers[0].discountPercent(among: offers) == nil)
+        #expect(offers[3].discountPercent(among: offers) == nil)
+    }
+
+    @Test func todaysDollarPacksSave33And49Percent() {
+        let offers = [offer(.books1, eur("4.99"), "USD"), offer(.books3, eur("9.99"), "USD"),
+                      offer(.books10, eur("24.99"), "USD")]
+        #expect(offers[1].discountPercent(among: offers) == 33)
+        #expect(offers[2].discountPercent(among: offers) == 49)
+    }
+
+    @Test func yenPacks() {
+        let offers = [offer(.books1, 800, "JPY"), offer(.books3, 1600, "JPY"), offer(.books10, 3900, "JPY")]
+        // 1600 against 2400: 33.3 → 33. 3900 against 8000: 51.25 → 51.
+        #expect(offers[1].discountPercent(among: offers) == 33)
+        #expect(offers[2].discountPercent(among: offers) == 51)
+    }
+
+    @Test func anExactHalfIsFiftyPercent() {
+        let offers = [offer(.books1, eur("4.99"), "EUR"), offer(.books10, eur("24.95"), "EUR")]
+        #expect(offers[1].discountPercent(among: offers) == 50)
+    }
+
+    @Test func noSinglePriceNoDiscount() {
+        let offers = [offer(.books3, eur("9.99"), "EUR"), offer(.books10, eur("24.99"), "EUR")]
+        #expect(offers[0].discountPercent(among: offers) == nil)
+        #expect(offers[1].discountPercent(among: offers) == nil)
+    }
+
+    @Test func anotherCurrencyNoDiscount() {
+        let offers = [offer(.books1, eur("4.99"), "USD"), offer(.books3, eur("9.99"), "EUR")]
+        #expect(offers[1].discountPercent(among: offers) == nil)
+    }
+
+    @Test func aPackDearerThanSingleBooksShowsNoDiscount() {
+        let offers = [offer(.books1, eur("4.99"), "EUR"), offer(.books3, eur("15.99"), "EUR")]
+        #expect(offers[1].discountPercent(among: offers) == nil)
+        let same = [offer(.books1, eur("4.99"), "EUR"), offer(.books3, eur("14.97"), "EUR")]
+        #expect(same[1].discountPercent(among: same) == nil)
+    }
+
+    @Test func belowOnePercentShowsNoDiscount() {
+        // 14.90 against 14.97: 0.47 %.
+        let offers = [offer(.books1, eur("4.99"), "EUR"), offer(.books3, eur("14.90"), "EUR")]
+        #expect(offers[1].discountPercent(among: offers) == nil)
+        // 14.82 against 14.97: 1.002 % → 1.
+        let one = [offer(.books1, eur("4.99"), "EUR"), offer(.books3, eur("14.82"), "EUR")]
+        #expect(one[1].discountPercent(among: one) == 1)
+    }
+
+    @Test func theLineShowsPricePerBookAndTheSaving() {
+        let offers = todayInEuros
+        let locale = Locale(identifier: "en_IE")
+        #expect(offers[1].detailLine(among: offers, locale: locale)?.text == "€3.33 a book\u{00A0}· Save 33%")
+        #expect(offers[2].detailLine(among: offers, locale: locale)?.text == "€2.50 a book\u{00A0}· Save 49%")
+        #expect(offers[1].detailLine(among: offers, locale: locale)?.spoken == "€3.33 a book, save 33%")
+        #expect(offers[1].detailLine(among: offers, locale: locale)?.saving == "33%")
+        // One book and lifetime have no per-book line.
+        #expect(offers[0].detailLine(among: offers, locale: locale) == nil)
+        #expect(offers[3].detailLine(among: offers, locale: locale) == nil)
+    }
+
+    @Test func withoutADiscountTheLineIsThePricePerBook() {
+        let offers = [offer(.books3, eur("9.99"), "EUR")]
+        let line = offers[0].detailLine(among: offers, locale: Locale(identifier: "en_IE"))
+        #expect(line?.text == "€3.33 a book")
+        #expect(line?.spoken == "€3.33 a book")
+        #expect(line?.saving == nil)
+    }
+
+    @Test func thePercentIsWrittenForTheLocale() {
+        let offers = todayInEuros
+        let german = Locale(identifier: "de_DE")
+        let expected = Decimal(33) / 100
+        #expect(offers[1].detailLine(among: offers, locale: german)?.saving
+                == expected.formatted(.percent.locale(german)))
+    }
+
     @Test func pricePerBookInEuros() {
         let locale = Locale(identifier: "de_DE")
         #expect(offer(.books3, Decimal(string: "9.99")!, "EUR").pricePerBook(locale: locale) == money("3.33", "EUR", locale))

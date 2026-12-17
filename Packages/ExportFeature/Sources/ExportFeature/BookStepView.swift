@@ -395,7 +395,7 @@ struct BookStepScreen: View {
             VStack(spacing: 0) {
                 ForEach(Array(loaded.enumerated()), id: \.element.pack) { index, offer in
                     if index > 0 { Divider() }
-                    packRow(offer)
+                    packRow(offer, among: loaded)
                 }
             }
             if storeKind == .direct {
@@ -416,22 +416,28 @@ struct BookStepScreen: View {
         }
     }
 
-    private func packDetail(_ offer: PackOffer) -> String? {
-        if offer.pack == .lifetime { return String(localized: "Every book, forever", bundle: .module) }
-        return offer.pricePerBook(locale: locale).map { String(localized: "\($0) a book", bundle: .module) }
+    private func packDetail(_ offer: PackOffer, among offers: [PackOffer]) -> PackOffer.DetailLine? {
+        if offer.pack == .lifetime {
+            let text = String(localized: "Every book, forever", bundle: .module)
+            return PackOffer.DetailLine(text: text, spoken: text, saving: nil)
+        }
+        return offer.detailLine(among: offers, locale: locale)
     }
 
-    private func packRow(_ offer: PackOffer) -> some View {
+    private func packRow(_ offer: PackOffer, among offers: [PackOffer]) -> some View {
         let name = packName(offer.pack)
         let buying = busy == .buy(offer.pack)
+        let detail = packDetail(offer, among: offers)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: name)
                     .font(.headline)
-                if let detail = packDetail(offer) {
-                    Text(verbatim: detail)
+                if let detail {
+                    Text(verbatim: detail.text)
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(Text(verbatim: detail.spoken))
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -449,11 +455,20 @@ struct BookStepScreen: View {
             .buttonStyle(.bordered)
             .accessibilityValue(buying ? Text("In progress", bundle: .module) : Text(verbatim: ""))
             .disabled(!footer.buyEnabled)
-            .accessibilityLabel(Text("\(name), \(offer.displayPrice)", bundle: .module))
+            .accessibilityLabel(buyLabel(name, offer, saving: detail?.saving))
             .help(Text("Buy \(name)", bundle: .module))
             .accessibilityIdentifier("export-buy-\(offer.pack.rawValue)")
         }
         .padding(.vertical, 10)
+    }
+
+    /// "3 books, €9.99, save 33%" for VoiceOver.
+    private func buyLabel(_ name: String, _ offer: PackOffer, saving: String?) -> Text {
+        if let saving {
+            return Text("\(name), \(offer.displayPrice), save \(saving)", bundle: .module,
+                        comment: "VoiceOver: a pack's buy button with its saving.")
+        }
+        return Text("\(name), \(offer.displayPrice)", bundle: .module)
     }
 
     // MARK: Footer
