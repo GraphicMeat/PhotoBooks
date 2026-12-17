@@ -90,32 +90,65 @@ struct ExportStepLayout<Content: View, Actions: View>: View {
 
 /// The footer's buttons in one trailing row when they fit, otherwise one
 /// per line, trailing, at full width so long labels wrap (iPhone, large
-/// text).
+/// text). The size never grows past the row's own width: an unspecified or
+/// infinite proposed width gives the row, a zero width gives the narrowest
+/// stack the buttons allow.
 struct ExportFooterLayout: Layout {
     var spacing: CGFloat = 12
     var lineSpacing: CGFloat = 8
 
-    private func rowWidth(_ subviews: Subviews) -> CGFloat {
-        subviews.map { $0.sizeThatFits(.unspecified).width }.reduce(0, +)
-            + spacing * CGFloat(max(0, subviews.count - 1))
+    /// Rounding of the proposed width to whole points or pixels must not
+    /// turn a row that fits into a stack.
+    private static let tolerance: CGFloat = 1
+
+    static func rowWidth(_ widths: [CGFloat], spacing: CGFloat) -> CGFloat {
+        widths.reduce(0, +) + spacing * CGFloat(max(0, widths.count - 1))
+    }
+
+    /// The width the footer works with: the proposal, clamped to `0...row`;
+    /// nil or infinite means the row.
+    static func width(proposed: CGFloat?, row: CGFloat) -> CGFloat {
+        guard let proposed, proposed.isFinite else { return row }
+        return min(max(proposed, 0), row)
+    }
+
+    static func fitsInRow(row: CGFloat, width: CGFloat) -> Bool {
+        row - width <= tolerance
+    }
+
+    /// - Parameters:
+    ///   - ideal: Each button's size for an unspecified proposal.
+    ///   - sizeAt: Button `index`'s size for a proposed width.
+    static func size(proposedWidth: CGFloat?, ideal: [CGSize],
+                     spacing: CGFloat, lineSpacing: CGFloat,
+                     sizeAt: (_ index: Int, _ width: CGFloat) -> CGSize) -> CGSize {
+        let row = rowWidth(ideal.map(\.width), spacing: spacing)
+        let width = width(proposed: proposedWidth, row: row)
+        if fitsInRow(row: row, width: width) {
+            return CGSize(width: row, height: ideal.map(\.height).max() ?? 0)
+        }
+        let sizes = ideal.indices.map { sizeAt($0, width) }
+        // A zero proposal asks for the smallest size: the widest button's
+        // own minimum, still never past the row.
+        let widest = sizes.map(\.width).max() ?? 0
+        let heights = sizes.map(\.height)
+        return CGSize(width: min(max(width, widest), row),
+                      height: heights.reduce(0, +) + lineSpacing * CGFloat(max(0, heights.count - 1)))
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let row = rowWidth(subviews)
-        let width = proposal.width ?? row
-        if row <= width {
-            let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
-            return CGSize(width: width, height: height)
+        Self.size(proposedWidth: proposal.width,
+                  ideal: subviews.map { $0.sizeThatFits(.unspecified) },
+                  spacing: spacing, lineSpacing: lineSpacing) { index, width in
+            subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
         }
-        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
-        return CGSize(width: width, height: heights.reduce(0, +) + lineSpacing * CGFloat(max(0, heights.count - 1)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        if rowWidth(subviews) <= bounds.width {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+        if Self.fitsInRow(row: Self.rowWidth(ideal.map(\.width), spacing: spacing), width: bounds.width) {
             var x = bounds.maxX
-            for subview in subviews.reversed() {
-                let size = subview.sizeThatFits(.unspecified)
+            for (subview, size) in zip(subviews, ideal).reversed() {
                 x -= size.width
                 subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(size))
                 x -= spacing
