@@ -121,8 +121,10 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
     #expect(await MainActor.run { condition() })
 }
 
+/// Tests here hold calls on the fake server: a broken rule fails within the
+/// limit (and the fake's own `holdLimit`) instead of hanging the run.
 @MainActor
-@Suite struct ProfileTests {
+@Suite(.timeLimit(.minutes(1))) struct ProfileTests {
     // MARK: - Header and buying
 
     @Test func booksLeftAndBuyMore() {
@@ -582,7 +584,7 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
 
         await model.useRecoveryCode()
         #expect(model.ownBalanceText
-                == "This Mac has 2 books of its own. To get them back later, you need their recovery code or a new link code.")
+                == "This Mac has 2 books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store.")
         #expect(page(model).header == .books(2))
         #expect(model.notice == nil)
 
@@ -610,7 +612,7 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         model.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
         await model.useRecoveryCode()
         #expect(model.ownBalanceText
-                == "This Mac has lifetime of its own. To get it back later, you need its recovery code or a new link code.")
+                == "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store.")
 
         // A website checkout opened and not counted: maybe books of its own.
         let open = try await h.credits(.direct, books: 0)
@@ -620,7 +622,72 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         asking.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
         await asking.useRecoveryCode()
         #expect(asking.ownBalanceText
-                == "This Mac may have books of its own. To get them back later, you need their recovery code or a new link code.")
+                == "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store.")
+    }
+
+    @Test func oneBookIsIt() async throws {
+        let h = Harness()
+        let direct = try await h.credits(.direct, books: 1)
+        let other = try await h.server.createWallet()
+        let model = h.model(direct, .direct)
+        await model.toggle(.recoveryCode)
+        model.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
+        await model.useRecoveryCode()
+        #expect(model.ownBalanceText
+                == "This Mac has 1 book of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store.")
+    }
+
+    /// Agreed while a credit is being used: refused, and the question stays.
+    @Test func aBusyConfirmationKeepsTheQuestion() async throws {
+        let h = Harness()
+        let direct = try await h.credits(.direct, books: 2)
+        let export = ExportModel(document: BookDocument(book: Self.book(photos: 6)), imageStore: NoImages(), credits: direct)
+        let other = try await h.server.createWallet()
+        let model = h.model(direct, .direct, book: export)
+        await model.toggle(.recoveryCode)
+        model.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
+        await model.useRecoveryCode()
+        let question = try #require(model.ownBalanceText)
+
+        await h.server.pause(.unlock)
+        let unlocking = Task { await export.useCredit(undoManager: nil) }
+        try await waitUntil { direct.isUnlocking }
+        await model.confirmRecovery()
+        #expect(model.ownBalanceText == question)
+        #expect(model.notice == nil)
+        #expect(page(model).header == .books(2))
+        await h.server.resume(.unlock)
+        await unlocking.value
+    }
+
+    /// After switching to another wallet the book step shows the new
+    /// balance, not an unfinished unlock that would spend its credit.
+    @Test func afterASwitchTheBookStepShowsTheNewBalance() async throws {
+        let h = Harness()
+        let direct = try await h.credits(.direct, books: 2)
+        let export = ExportModel(document: BookDocument(book: Self.book(photos: 6)), imageStore: NoImages(), credits: direct)
+        export.begin()
+        export.continueFromPreflight()
+        let step = BookStepController(services: .live(model: export, credits: direct))
+        await h.server.fail(.unlock, .after(.unreachable))
+        await step.useCredit(undoManager: nil, storeKind: .direct)
+        // A newer reply hides the step's "can't connect" line.
+        h.clock.advance(1)
+        await direct.refresh()
+        #expect(BookStepState.current(model: export, credits: direct, storeKind: .direct, controller: step).kind
+                == .unfinishedUnlock)
+
+        let other = try await h.server.createWallet()
+        await h.server.credit(.books3, walletID: other.walletID)
+        let model = h.model(direct, .direct, book: export)
+        await model.toggle(.recoveryCode)
+        model.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
+        await model.useRecoveryCode()
+        #expect(model.ownBalanceText?.hasPrefix("This Mac may have books") == true)
+        await model.confirmRecovery()
+        #expect(model.notice?.text == "Your books are back on this Mac.")
+        #expect(BookStepState.current(model: export, credits: direct, storeKind: .direct, controller: step).kind
+                == .hasCredits(booksLeft: 3))
     }
 
     /// The question goes away with the code it was asked for.

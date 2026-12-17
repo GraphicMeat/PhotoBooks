@@ -566,20 +566,15 @@ final class ProfileModel {
         case nil:
             nil
         case .lifetime?:
-            String(localized: "This Mac has lifetime of its own. To get it back later, you need its recovery code or a new link code.",
+            String(localized: "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store.",
                    bundle: .module)
         case .books(let count)?:
-            String(localized: "This Mac has \(count) books of its own. To get them back later, you need their recovery code or a new link code.",
+            String(localized: "This Mac has \(count) books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store.",
                    bundle: .module)
         case .unknown?:
-            String(localized: "This Mac may have books of its own. To get them back later, you need their recovery code or a new link code.",
+            String(localized: "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store.",
                    bundle: .module)
         }
-    }
-
-    /// "Use the code anyway" is refused while another call runs.
-    var mayConfirmRecovery: Bool {
-        pendingRecovery != nil && running == nil && credits.mayChangeWallet
     }
 
     // MARK: New recovery code (sideload build)

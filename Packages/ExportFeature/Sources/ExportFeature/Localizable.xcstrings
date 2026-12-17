@@ -7313,15 +7313,16 @@
         }
       }
     },
-    "Enter this code in PhotoBooks on your other device. It works once." : {
+    "Enter this code in the version of PhotoBooks from our website. It works once." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter this code in PhotoBooks on your other device. It works once."
+            "value" : "Enter this code in the version of PhotoBooks from our website. It works once."
           }
         }
-      }
+      },
+      "comment" : "App Store build, link code panel. Only the version from the website accepts codes."
     },
     "Link code %@" : {
       "comment" : "VoiceOver: the link code, read character by character.",
@@ -7696,7 +7697,7 @@
         }
       }
     },
-    "This Mac has %lld books of its own. To get them back later, you need their recovery code or a new link code." : {
+    "This Mac has %lld books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store." : {
       "comment" : "Before a recovery code replaces this Mac's balance. The number of books this Mac has.",
       "localizations" : {
         "en" : {
@@ -7705,13 +7706,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "This Mac has %lld book of its own. To get it back later, you need its recovery code or a new link code."
+                  "value" : "This Mac has %lld book of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "This Mac has %lld books of its own. To get them back later, you need their recovery code or a new link code."
+                  "value" : "This Mac has %lld books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store."
                 }
               }
             }
@@ -7719,24 +7720,24 @@
         }
       }
     },
-    "This Mac has lifetime of its own. To get it back later, you need its recovery code or a new link code." : {
+    "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store." : {
       "comment" : "Before a recovery code replaces this Mac's lifetime pack.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This Mac has lifetime of its own. To get it back later, you need its recovery code or a new link code."
+            "value" : "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store."
           }
         }
       }
     },
-    "This Mac may have books of its own. To get them back later, you need their recovery code or a new link code." : {
+    "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store." : {
       "comment" : "Before a recovery code replaces this Mac's balance, when it is not known for sure (a payment or an export not finished).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This Mac may have books of its own. To get them back later, you need their recovery code or a new link code."
+            "value" : "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store."
           }
         }
       }

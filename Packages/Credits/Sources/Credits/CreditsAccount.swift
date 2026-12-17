@@ -468,6 +468,8 @@ public final class CreditsAccount {
             _ = try await obtainWallet(restoring: true)
             // Payments the server refused earlier are sent again now.
             await storefront.submitUnfinished(to: self, retryingRefused: true)
+            // A payment counted meanwhile shows at once.
+            _ = await readAccountAgain()
         } else {
             // No wallet yet: nothing to restore, and no empty one is made.
             guard mayUseWallet() else { return }
@@ -529,8 +531,15 @@ public final class CreditsAccount {
     /// Adopts a recovered wallet. Payment tracking of the wallet it
     /// replaces never applies to the new one; store transactions not yet
     /// delivered are still awaited and go to the new wallet.
+    ///
+    /// Another wallet (or none known here) also drops the saved unlock
+    /// requests: finishing one with the new wallet would spend its credit,
+    /// while the step promises it never uses a second one. Nothing is lost:
+    /// back on the old wallet, the server returns its first receipt for the
+    /// same photos.
     private func recovered(with grant: WalletGrant) throws -> RecoveryOutcome {
         if wallet?.walletID != grant.walletID {
+            try discardPendingRequests()
             balancePending = false
             paymentBaseline = nil
             openedCheckout = nil
@@ -866,6 +875,25 @@ public final class CreditsAccount {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
             .compactMap { try? JSONDecoder().decode(PendingUnlock.self, from: Data(contentsOf: $0)) }
             .filter { !$0.baseline.isEmpty }
+    }
+
+    /// Deletes every saved unlock request, on disk and here. Throws when a
+    /// file stays: the caller must then not switch wallets, or the request
+    /// would load again after a relaunch and be finished with the new one.
+    private func discardPendingRequests() throws {
+        let manager = FileManager.default
+        let files = (try? manager.contentsOfDirectory(at: pendingDirectory, includingPropertiesForKeys: nil)) ?? []
+        var firstError: Error?
+        for file in files where file.pathExtension == "json" {
+            do {
+                try manager.removeItem(at: file)
+            } catch {
+                if manager.fileExists(atPath: file.path) { firstError = firstError ?? error }
+            }
+        }
+        // What is left on disk is what a relaunch would load.
+        pendingRequests = Self.loadPendingRequests(in: pendingDirectory)
+        if let firstError { throw firstError }
     }
 
     private func removePending(_ pending: PendingUnlock) {

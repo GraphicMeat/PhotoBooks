@@ -51,9 +51,25 @@ public actor FakeCreditsServer: CreditsAPI {
     private var transactions: Set<String> = []
     private var failures: [Call: [Failure]] = [:]
     private var paused: Set<Call> = []
-    private var waiting: [Call: [CheckedContinuation<Void, Never>]] = [:]
+    private var waiting: [Call: [Waiter]] = [:]
     private var heldReplies: Set<Call> = []
-    private var waitingReplies: [Call: [CheckedContinuation<Void, Never>]] = [:]
+    private var waitingReplies: [Call: [Waiter]] = [:]
+    private var lastWaiter = 0
+
+    /// A paused call or held reply; resumed with true when released.
+    private struct Waiter {
+        let id: Int
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+
+    /// How long a paused call or a held reply waits at most. A test whose
+    /// rule is broken then fails with `HeldTooLong` instead of hanging.
+    public var holdLimit: Duration = .seconds(30)
+
+    /// A paused call or held reply was never released within `holdLimit`.
+    public struct HeldTooLong: Error, Equatable, Sendable {
+        public let call: Call
+    }
     private var offline = false
 
     /// Every call received, in order, including failed ones.
@@ -90,7 +106,7 @@ public actor FakeCreditsServer: CreditsAPI {
 
     public func resume(_ call: Call) {
         paused.remove(call)
-        waiting.removeValue(forKey: call)?.forEach { $0.resume() }
+        waiting.removeValue(forKey: call)?.forEach { $0.continuation.resume(returning: true) }
     }
 
     /// Calls of this kind are applied, then their reply waits until
@@ -101,7 +117,7 @@ public actor FakeCreditsServer: CreditsAPI {
 
     public func releaseReply(_ call: Call) {
         heldReplies.remove(call)
-        waitingReplies.removeValue(forKey: call)?.forEach { $0.resume() }
+        waitingReplies.removeValue(forKey: call)?.forEach { $0.continuation.resume(returning: true) }
     }
 
     public func count(_ call: Call) -> Int {
@@ -265,9 +281,7 @@ public actor FakeCreditsServer: CreditsAPI {
 
     private func begin(_ call: Call) async throws -> Started {
         requests.append(call)
-        if paused.contains(call) {
-            await withCheckedContinuation { waiting[call, default: []].append($0) }
-        }
+        if paused.contains(call) { try await wait(call, reply: false) }
         if offline { throw CreditsError.unreachable }
         guard var queued = failures[call], !queued.isEmpty else { return Started(call: call, failure: nil) }
         let failure = queued.removeFirst()
@@ -277,11 +291,40 @@ public actor FakeCreditsServer: CreditsAPI {
     }
 
     private func end<T: Sendable>(_ started: Started, _ value: T) async throws -> T {
-        if heldReplies.contains(started.call) {
-            await withCheckedContinuation { waitingReplies[started.call, default: []].append($0) }
-        }
+        if heldReplies.contains(started.call) { try await wait(started.call, reply: true) }
         if case .after(let error) = started.failure { throw error }
         return value
+    }
+
+    /// Waits until released, or throws `HeldTooLong` after `holdLimit`.
+    private func wait(_ call: Call, reply: Bool) async throws {
+        lastWaiter += 1
+        let id = lastWaiter
+        let limit = holdLimit
+        let released = await withCheckedContinuation { continuation in
+            let waiter = Waiter(id: id, continuation: continuation)
+            if reply { waitingReplies[call, default: []].append(waiter) } else { waiting[call, default: []].append(waiter) }
+            Task {
+                try? await Task.sleep(for: limit)
+                await self.giveUp(id)
+            }
+        }
+        if !released { throw HeldTooLong(call: call) }
+    }
+
+    private func giveUp(_ id: Int) {
+        for call in waiting.keys {
+            if let index = waiting[call]?.firstIndex(where: { $0.id == id }) {
+                waiting[call]?.remove(at: index).continuation.resume(returning: false)
+                return
+            }
+        }
+        for call in waitingReplies.keys {
+            if let index = waitingReplies[call]?.firstIndex(where: { $0.id == id }) {
+                waitingReplies[call]?.remove(at: index).continuation.resume(returning: false)
+                return
+            }
+        }
     }
 
     private func resolve(_ walletID: String) -> String {

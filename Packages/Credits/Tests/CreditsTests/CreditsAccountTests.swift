@@ -296,10 +296,14 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
 
         async let slow: Void = account.refresh()
         while await h.server.count(.account) == 0 { await Task.yield() }
-        try await account.restore()
+        // The restore reads the account again after the new wallet, so the
+        // held replies are released once the wallet is replaced.
+        let restoring = Task { try await account.restore() }
+        while try h.wallets.wallet(in: .production)?.walletID == old.walletID { await Task.yield() }
         let replaced = try #require(try h.wallets.wallet(in: .production))
         #expect(replaced.walletID != old.walletID)
         await h.server.releaseReply(.account)
+        try await restoring.value
         await slow
 
         #expect(account.account?.walletID == replaced.walletID)
