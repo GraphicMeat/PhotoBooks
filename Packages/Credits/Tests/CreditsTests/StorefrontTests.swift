@@ -145,7 +145,6 @@ private final class Harness {
     let sleeps = Sleeps()
     let opened = Mutex<[URL]>([])
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("StorefrontTests-\(UUID().uuidString)")
-    let tips = Mutex<[String]>([])
 
     init(environment: StoreEnvironment? = .production) {
         store = FakeTransactions(environment: environment)
@@ -156,11 +155,7 @@ private final class Harness {
     }
 
     func appStoreFront() -> AppStoreStorefront {
-        AppStoreStorefront(api: server, transactions: store,
-                           tipProductIDs: ["com.graphicMeat.PhotoBooks.tip.coffee", "com.graphicMeat.PhotoBooks.tip.steak"],
-                           otherTransaction: { [weak self] id, _ in
-                               self?.tips.withLock { $0.append(id) }
-                           })
+        AppStoreStorefront(api: server, transactions: store)
     }
 
     func account(storefront: any Credits.Storefront, accepted: Set<CreditsEnvironment> = [.production]) -> CreditsAccount {
@@ -713,7 +708,7 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
     @Test func anUnknownProductIsNeitherFinishedNorSent() async throws {
         let h = Harness()
         h.store.makeTransaction("com.graphicMeat.PhotoBooks.books.5")
-        h.store.makeTransaction("com.graphicMeat.PhotoBooks.tip.brisket")
+        h.store.makeTransaction("com.graphicMeat.PhotoBooks.tip.tofu")
 
         let (_, _, lifecycle) = h.appStore()
         await lifecycle.launch()
@@ -723,7 +718,6 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
 
         #expect(h.store.finished.isEmpty)
         #expect(await h.server.count(.submitAppleTransaction) == 0)
-        #expect(h.tips.withLock { $0 }.isEmpty)
     }
 
     @Test func onlyAVerifiedAppTransactionSetsTheEnvironment() {
@@ -820,21 +814,28 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
         #expect(h.store.finished.isEmpty)
     }
 
-    @Test func aTipIsFinishedAndNeverSubmitted() async throws {
+    @Test func theSixOldTipsAreKnown() {
+        #expect(AppStoreStorefront.retiredTipProductIDs == Set(
+            ["coffee", "burger", "steak", "bbq", "brisket", "feast"].map { "com.graphicMeat.PhotoBooks.tip.\($0)" }))
+    }
+
+    /// Old tips the store still delivers are finished quietly and never sent.
+    @Test func anOldTipIsFinishedAndNeverSubmitted() async throws {
         let h = Harness()
         let (account, _, lifecycle) = h.appStore()
-        h.store.makeTransaction("com.graphicMeat.PhotoBooks.tip.coffee")
+        for tip in AppStoreStorefront.retiredTipProductIDs.sorted() { h.store.makeTransaction(tip) }
 
         await lifecycle.launch()
         await lifecycle.listenerStart?.value
-        h.store.pushUpdate(h.store.makeTransaction("com.graphicMeat.PhotoBooks.tip.steak", unfinished: false))
-        await eventually { Set(h.store.finished) == [1, 2] }
+        h.store.pushUpdate(h.store.makeTransaction("com.graphicMeat.PhotoBooks.tip.steak", revoked: true,
+                                                   unfinished: false))
+        await eventually { Set(h.store.finished) == Set(1...7) }
 
-        #expect(h.store.finished.sorted() == [1, 2])
+        #expect(Set(h.store.finished) == Set(1...7))
         #expect(await h.server.count(.submitAppleTransaction) == 0)
-        #expect(h.tips.withLock { $0 }.sorted() == ["com.graphicMeat.PhotoBooks.tip.coffee",
-                                                     "com.graphicMeat.PhotoBooks.tip.steak"])
         #expect(account.account?.booksLeft == 0)
+        #expect(!account.paymentPending)
+        #expect(account.paymentProblem == nil)
     }
 
     @Test func aRefundIsSubmittedThenFinished() async throws {
@@ -1144,6 +1145,9 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
             "com.graphicMeat.PhotoBooks.books.10", "com.graphicMeat.PhotoBooks.lifetime"
         ])
         #expect(BookPack(appStoreProductID: "com.graphicMeat.PhotoBooks.tip.coffee") == nil)
+        // The tips are no longer sold.
+        #expect(products.allSatisfy { !AppStoreStorefront.retiredTipProductIDs.contains($0.productID) })
+        #expect(products.count == BookPack.allCases.count)
     }
 }
 
@@ -1152,8 +1156,6 @@ private final class AccountBox {
     weak var account: CreditsAccount?
 }
 
-/// The listener's refusal of transaction 7 reaches the account while
-/// `buy()` is still returning "the listener is sending it".
 /// Buys while a newer read is answered first with the old balance, then
 /// the server counts the purchase and the next read of the account fails.
 private struct CountedOutOfOrder: Credits.Storefront {
@@ -1177,6 +1179,8 @@ private struct CountedOutOfOrder: Credits.Storefront {
     }
 }
 
+/// The listener's refusal of transaction 7 reaches the account while
+/// `buy()` is still returning "the listener is sending it".
 private struct RefusedWhileBuying: Credits.Storefront {
     let server: FakeCreditsServer
     let box: AccountBox

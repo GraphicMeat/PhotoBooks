@@ -10,17 +10,18 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../ModelLayer"),
-        .package(path: "../AppSupport")
+        .package(path: "../AppSupport"),
+        .package(path: "../Credits")
     ],
     targets: [
         .target(
             name: "ExportFeature",
-            dependencies: ["ModelLayer", "AppSupport"],
-            resources: [.process("Localizable.xcstrings"), .process("Resources")]
+            dependencies: ["ModelLayer", "AppSupport", .product(name: "Credits", package: "Credits")],
+            resources: [.process("Localizable.xcstrings")]
         ),
         .testTarget(
             name: "ExportFeatureTests",
-            dependencies: ["ExportFeature"]
+            dependencies: ["ExportFeature", "ModelLayer", .product(name: "Credits", package: "Credits")]
         )
     ]
 )

@@ -18,8 +18,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AppSupportTests",
-            dependencies: ["AppSupport"],
-            resources: [.copy("Fixtures")]
+            dependencies: ["AppSupport"]
         )
     ]
 )

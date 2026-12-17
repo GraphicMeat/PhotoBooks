@@ -112,6 +112,9 @@ public final class CreditsAccount {
     /// any is refused, so the buyer can contact support. Cleared when every
     /// refused payment is counted (a restore sends them again).
     public private(set) var paymentProblem: CreditsError?
+    /// A purchase is running. Only one starts at a time in the whole app,
+    /// whichever window asks: `buy` does nothing meanwhile.
+    public private(set) var isBuying = false
 
     private let api: any CreditsAPI
     private let storefront: any Storefront
@@ -357,6 +360,9 @@ public final class CreditsAccount {
     /// sets `paymentPending`: opening the checkout page or waiting for Ask to
     /// Buy is not a payment.
     public func buy(_ pack: BookPack) async throws -> URL? {
+        guard !isBuying else { return nil }
+        isBuying = true
+        defer { isBuying = false }
         let atStart = account
         // Exactly one purchase: no renewal and retry here, since a second
         // storefront call could charge twice.
@@ -396,6 +402,11 @@ public final class CreditsAccount {
         case .pending, .cancelled:
             return nil
         }
+    }
+
+    /// The packs on sale and their prices, from the App Store or the server.
+    public func offers() async throws -> [PackOffer] {
+        try await storefront.offers()
     }
 
     /// Sends a signed App Store transaction (a purchase, a refund or a

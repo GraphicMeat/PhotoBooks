@@ -183,7 +183,7 @@ import Credits
             .passIsValid(vector.pass, walletID: vector.walletID, now: beforeExp))
     }
 
-    @Test func theProductionKeyIsTheSupporterKey() {
+    @Test func theProductionKeyIsTheServersKey() {
         #expect(ReceiptVerifier.productionPublicKey == Self.base64URLDecode("xhFzt9erzKPyWXaYrHbCp2B9HGqPE5fAfkejm4BlQGY"))
         #expect(ReceiptVerifier.productionPublicKey.count == 32)
     }

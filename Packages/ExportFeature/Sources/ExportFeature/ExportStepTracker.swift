@@ -25,6 +25,9 @@ struct ExportStepTracker: View {
                         Text(titles[index])
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    // Large text on iPhone: shrink a step name, never break it mid-word.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .font(.caption.weight(index == current ? .semibold : .regular))
                     .foregroundStyle(index == current ? .primary : .secondary)
                 }
@@ -35,5 +38,55 @@ struct ExportStepTracker: View {
         .accessibilityLabel(Text("Step \(current + 1) of \(titles.count): \(titles[current])", bundle: .module))
         .accessibilityValue(Text(titles.joined(separator: " → ")))
         .accessibilityIdentifier("export-step-tracker")
+    }
+}
+
+/// One export step: tracker, title, a scrolling reading area, and a
+/// trailing action row that wraps onto lines of its own when it is too
+/// wide (iPhone).
+struct ExportStepLayout<Content: View, Actions: View>: View {
+    let tracker: ExportStepTracker
+    let title: String
+    let content: Content
+    let actions: Actions
+
+    init(tracker: ExportStepTracker, title: String,
+         @ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions) {
+        self.tracker = tracker
+        self.title = title
+        self.content = content()
+        self.actions = actions()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            tracker
+                .padding(.bottom, 24)
+            Text(title)
+                .font(.title2.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 24)
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: .infinity)
+            Divider().padding(.top, 20)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    Spacer(minLength: 0)
+                    actions
+                }
+                VStack(alignment: .trailing, spacing: 8) {
+                    actions
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                // Large text: labels wrap instead of being cut off.
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .controlSize(.large)
+            .buttonStyle(.bordered)
+            .padding(.top, 16)
+        }
     }
 }

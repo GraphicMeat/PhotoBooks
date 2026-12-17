@@ -3,14 +3,17 @@ import SwiftUI
 
 public extension View {
     /// The entire export flow stays over the main view, from setup to completion.
-    func exportFlow(model: ExportModel, editor: BookEditorModel) -> some View {
-        modifier(ExportFlowPresentation(model: model, editor: editor))
+    /// - Parameter onOpenProfile: Opens "Books and purchases" from the book step.
+    func exportFlow(model: ExportModel, editor: BookEditorModel,
+                    onOpenProfile: (() -> Void)? = nil) -> some View {
+        modifier(ExportFlowPresentation(model: model, editor: editor, onOpenProfile: onOpenProfile))
     }
 }
 
 private struct ExportFlowPresentation: ViewModifier {
     let model: ExportModel
     let editor: BookEditorModel
+    let onOpenProfile: (() -> Void)?
 
     func body(content: Content) -> some View {
         content
@@ -18,7 +21,7 @@ private struct ExportFlowPresentation: ViewModifier {
             .allowsHitTesting(!model.isFlowPresented)
             .overlay {
                 if model.isFlowPresented {
-                    ExportFlowView(model: model, editor: editor)
+                    ExportFlowView(model: model, editor: editor, onOpenProfile: onOpenProfile)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.background)
                         // An identifier on a container erases every descendant's

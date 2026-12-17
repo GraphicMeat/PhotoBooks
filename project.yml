@@ -76,8 +76,8 @@ targetTemplates:
       - package: DocumentUI
       - package: ExportFeature
       - package: ModelLayer
-      # The app root injects \.supportOffer (App Store tip jar vs Direct donate
-      # link), so it imports AppSupport directly rather than transitively.
+      # The app root uses the Graphic Meat brand links (Help menu), so it
+      # imports AppSupport directly rather than transitively.
       - package: AppSupport
       # The app root makes the one CreditsAccount and picks its storefront.
       - package: Credits
@@ -190,10 +190,6 @@ targets:
           "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": true
     info:
       path: App/Info.plist
-      properties:
-        # Keeps finished tips in Transaction.all, so a reinstall still knows
-        # this person donated and exports stay free of sponsor pages.
-        SKIncludeConsumableInAppPurchaseHistory: true
 
   # Developer ID / notarized DMG flavor with the Sparkle auto-updater.
   PhotoBooks-Direct:
@@ -245,7 +241,7 @@ targets:
         SUEnableInstallerLauncherService: true
         # The website's Stripe pages return through this scheme:
         # photobooks://purchased after buying books (the app then refreshes
-        # its balance), photobooks://donated after the old donation.
+        # its balance).
         CFBundleURLTypes:
           - CFBundleURLName: com.graphicMeat.PhotoBooks.donation
             CFBundleURLSchemes: [photobooks]

@@ -1,4 +1,5 @@
 import AppSupport
+import Credits
 import PDFKit
 #if os(iOS)
 import QuickLook
@@ -11,7 +12,7 @@ struct ThankYouView: View {
     let urls: [URL]
     let onDone: () -> Void
 
-    @Environment(\.supportOffer) private var supportOffer
+    @Environment(\.storeKind) private var storeKind
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var doneFocused: Bool
@@ -141,7 +142,7 @@ struct ThankYouView: View {
                 #endif
             }
         case 1:
-            FeedbackReviewView(appStoreBuild: supportOffer == .tipJar, compact: compact, selection: $reviewSelection, draft: reviewDraft)
+            FeedbackReviewView(appStoreBuild: storeKind == .appStore, compact: compact, selection: $reviewSelection, draft: reviewDraft)
         default:
             VStack(spacing: 16) {
                 heading("Share work meant to be public")

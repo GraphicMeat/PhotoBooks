@@ -80,6 +80,8 @@ public struct ContentView: View {
                                 editor: session.editor, exportModel: session.exportModel)
             }
         }
+        // The export flow's book step reads the balance and buys.
+        .environment(session.credits)
         #if os(macOS) && DEBUG
         .background(ScreenshotWindowConfigurator())
         #endif

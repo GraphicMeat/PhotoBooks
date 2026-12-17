@@ -1,25 +1,27 @@
 import AppSupport
+import Credits
 import ModelLayer
 import PhotoBookCore
 import PhotoBookRender
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The export overlay: preflight list → support → destination → progress → done/failed,
+/// The export overlay: preflight list → book → destination → progress → done/failed,
 /// driven entirely by `ExportModel.phase`.
 public struct ExportFlowView: View {
     let model: ExportModel
     let editor: BookEditorModel
+    /// Opens "Books and purchases"; buttons that need it show only when set.
+    let onOpenProfile: (() -> Void)?
 
     @State private var showFolderPicker = false
-    // Owned here, not by SupportOfferView, so the loaded products and any
-    // in-flight purchase survive re-renders of the support step.
-    @State private var tipJar = TipJar()
-    @AppStorage(SupporterStatus.defaultsKey) private var hasDonated = false
+    /// The app's one account, injected by the document window.
+    @Environment(CreditsAccount.self) private var credits: CreditsAccount?
 
-    public init(model: ExportModel, editor: BookEditorModel) {
+    public init(model: ExportModel, editor: BookEditorModel, onOpenProfile: (() -> Void)? = nil) {
         self.model = model
         self.editor = editor
+        self.onOpenProfile = onOpenProfile
     }
 
     private var fileExporterBinding: Binding<Bool> {
@@ -40,7 +42,7 @@ public struct ExportFlowView: View {
             case .preflight:
                 preflightStep
             case .book:
-                supportStep
+                bookStep
             case .choosingDestination:
                 destinationStep
             case .exporting(let value):
@@ -104,36 +106,21 @@ public struct ExportFlowView: View {
         return false
     }
 
+    private var tracker: ExportStepTracker {
+        ExportStepTracker(titles: [String(localized: "Check", bundle: .module)]
+            + (model.showsBookStep ? [String(localized: "Book", bundle: .module)] : [])
+            + [String(localized: "Setup", bundle: .module),
+               String(localized: "Export", bundle: .module),
+               String(localized: "Saved", bundle: .module)],
+            current: exportStep, failed: exportFailed)
+    }
+
     /// A stable reading area and trailing action row across export steps.
     private func stepLayout<Content: View, Actions: View>(
         title: String, @ViewBuilder content: () -> Content,
         @ViewBuilder actions: () -> Actions
     ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ExportStepTracker(titles: [String(localized: "Check", bundle: .module)]
-                + (model.showsBookStep ? [String(localized: "Support", bundle: .module)] : [])
-                + [String(localized: "Setup", bundle: .module),
-                   String(localized: "Export", bundle: .module),
-                   String(localized: "Saved", bundle: .module)],
-                current: exportStep, failed: exportFailed)
-            .padding(.bottom, 24)
-            Text(title)
-                .font(.title2.weight(.semibold))
-                .padding(.bottom, 24)
-            ScrollView {
-                content()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: .infinity)
-            Divider().padding(.top, 20)
-            HStack(spacing: 12) {
-                Spacer(minLength: 0)
-                actions()
-            }
-            .controlSize(.large)
-            .buttonStyle(.bordered)
-            .padding(.top, 16)
-        }
+        ExportStepLayout(tracker: tracker, title: title, content: content, actions: actions)
     }
 
     private var cancelButton: some View {
@@ -222,23 +209,22 @@ public struct ExportFlowView: View {
         }
     }
 
-    // MARK: 2 — support
+    // MARK: 2 — book
 
-    private var supportStep: some View {
-        stepLayout(title: hasDonated
-                   ? String(localized: "Thank you for your support!", bundle: .module)
-                   : String(localized: "Remove the sponsor pages", bundle: .module)) {
-            SupportOfferView(tipJar: tipJar)
-        } actions: {
-            cancelButton
-            Button(hasDonated
-                   ? String(localized: "Continue", bundle: .module)
-                   : String(localized: "Continue with sponsor pages", bundle: .module)) {
-                model.continueFromBook()
+    @ViewBuilder
+    private var bookStep: some View {
+        if let credits {
+            BookStepView(model: model, credits: credits, tracker: tracker, onOpenProfile: onOpenProfile)
+        } else {
+            // No account in this window (never in the app): the free export only.
+            stepLayout(title: String(localized: "Remove the sponsor pages", bundle: .module)) {
+                Text("Free exports include sponsor pages. Pay once for this book to remove them, in every format.", bundle: .module)
+                    .fixedSize(horizontal: false, vertical: true)
+            } actions: {
+                cancelButton
+                Button(String(localized: "Continue with sponsor pages", bundle: .module)) { model.continueFromBook() }
+                    .accessibilityIdentifier("export-book-continue")
             }
-            .buttonStyle(.borderedProminent)
-            .keyboardShortcut(.defaultAction)
-            .accessibilityIdentifier("export-support-continue")
         }
     }
 

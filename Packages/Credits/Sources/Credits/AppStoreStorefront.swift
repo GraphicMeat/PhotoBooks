@@ -112,8 +112,6 @@ public final class AppStoreStorefront: Storefront {
     private let api: any CreditsAPI
     private let transactions: any AppStoreTransactions
     private let encode: Encode
-    private let tipProductIDs: Set<String>
-    private let otherTransaction: @Sendable (_ productID: String, _ revoked: Bool) async -> Void
 
     private struct State {
         var started = false
@@ -135,19 +133,18 @@ public final class AppStoreStorefront: Storefront {
 
     private let state = Mutex(State())
 
-    /// - Parameters:
-    ///   - tipProductIDs: The old tips. They are finished, never sent. Any
-    ///     other product that is not a pack is left alone: unfinished, unsent.
-    ///   - otherTransaction: Called for a tip right before it is finished.
+    /// The six tips sold before book credits. StoreKit may still deliver
+    /// one (a late Ask to Buy, a refund): it is finished, never sent.
+    public static let retiredTipProductIDs: Set<String> = Set(
+        ["coffee", "burger", "steak", "bbq", "brisket", "feast"].map { "com.graphicMeat.PhotoBooks.tip.\($0)" })
+
+    /// Products that are neither a pack nor an old tip are left alone:
+    /// unfinished and unsent.
     public init(api: any CreditsAPI, transactions: any AppStoreTransactions,
-                encode: @escaping Encode = AppStoreStorefront.signedTransaction,
-                tipProductIDs: Set<String> = [],
-                otherTransaction: @escaping @Sendable (_ productID: String, _ revoked: Bool) async -> Void = { _, _ in }) {
+                encode: @escaping Encode = AppStoreStorefront.signedTransaction) {
         self.api = api
         self.transactions = transactions
         self.encode = encode
-        self.tipProductIDs = tipProductIDs
-        self.otherTransaction = otherTransaction
     }
 
     public func offers() async throws -> [PackOffer] {
@@ -256,7 +253,7 @@ public final class AppStoreStorefront: Storefront {
     }
 
     /// A pack (refunds too) goes to the server and is finished once counted.
-    /// A tip is only finished. Anything else is left alone.
+    /// An old tip is only finished. Anything else is left alone.
     /// - Parameter unfinished: StoreKit still holds it as unpaid-out, so a
     ///   temporary failure shows the payment as on its way.
     @MainActor
@@ -265,8 +262,7 @@ public final class AppStoreStorefront: Storefront {
         guard claim(transaction.id) else { return }
         defer { release(transaction.id) }
         guard let pack = BookPack(appStoreProductID: transaction.productID) else {
-            if tipProductIDs.contains(transaction.productID) {
-                await otherTransaction(transaction.productID, transaction.isRevoked)
+            if Self.retiredTipProductIDs.contains(transaction.productID) {
                 await transaction.finish()
             }
             return

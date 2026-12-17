@@ -42,12 +42,6 @@ struct PhotoBooksApp: App {
                 #if os(macOS)
                 .frame(minWidth: 800, minHeight: 600)
                 #endif
-                // The Developer ID build can't use in-app purchase, so the
-                // export thank-you screen links to the donate page instead of
-                // showing the StoreKit tip jar. App Store build: default .tipJar.
-                #if SPARKLE
-                .environment(\.supportOffer, .donate(URL(string: "https://graphicmeat.com/donate")!))
-                #endif
         }
         .windowResizability(.contentMinSize)
         #if !os(macOS)
@@ -131,11 +125,7 @@ enum AppCredits {
         }
         appStore = nil
         #else
-        let front = AppStoreStorefront(api: api, transactions: StoreKitTransactions(), encode: encode,
-                                       tipProductIDs: Set(TipTier.allProductIDs),
-                                       otherTransaction: { productID, revoked in
-                                           await TipJar.recordFinishedElsewhere(productID: productID, revoked: revoked)
-                                       })
+        let front = AppStoreStorefront(api: api, transactions: StoreKitTransactions(), encode: encode)
         storefront = front
         appStore = front
         #endif
