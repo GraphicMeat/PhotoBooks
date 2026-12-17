@@ -33,7 +33,10 @@ final class BookSession: ObservableObject {
         self.imageStore = imageStore
         self.editor = BookEditorModel(document: document,
                                       photoKitProvider: providers.photoKit)
-        self.exportModel = ExportModel(document: document, imageStore: imageStore)
+        let editor = self.editor
+        // The window's undo manager, which the browser hands to the editor.
+        self.exportModel = ExportModel(document: document, imageStore: imageStore, credits: credits,
+                                       undoManager: { [weak editor] in editor?.undoManager })
     }
 }
 

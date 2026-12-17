@@ -39,7 +39,7 @@ public struct ExportFlowView: View {
                 EmptyView()
             case .preflight:
                 preflightStep
-            case .support:
+            case .book:
                 supportStep
             case .choosingDestination:
                 destinationStep
@@ -52,7 +52,7 @@ public struct ExportFlowView: View {
             }
         }
         .frame(maxWidth: isFinished ? .infinity : 640,
-               maxHeight: isFinished ? .infinity : (model.phase == .support ? 640 : 480))
+               maxHeight: isFinished ? .infinity : (model.phase == .book ? 640 : 480))
         .padding(isFinished ? 0 : 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .nativeImporter(isPresented: $showFolderPicker) { folder in
@@ -89,10 +89,10 @@ public struct ExportFlowView: View {
     }
 
     private var exportStep: Int {
-        let support = model.showsSupportStep ? 1 : 0
+        let support = model.showsBookStep ? 1 : 0
         return switch model.phase {
         case .idle, .preflight: 0
-        case .support: 1
+        case .book: 1
         case .choosingDestination: 1 + support
         case .exporting, .failed: 2 + support
         case .finished: 3 + support
@@ -111,7 +111,7 @@ public struct ExportFlowView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ExportStepTracker(titles: [String(localized: "Check", bundle: .module)]
-                + (model.showsSupportStep ? [String(localized: "Support", bundle: .module)] : [])
+                + (model.showsBookStep ? [String(localized: "Support", bundle: .module)] : [])
                 + [String(localized: "Setup", bundle: .module),
                    String(localized: "Export", bundle: .module),
                    String(localized: "Saved", bundle: .module)],
@@ -234,7 +234,7 @@ public struct ExportFlowView: View {
             Button(hasDonated
                    ? String(localized: "Continue", bundle: .module)
                    : String(localized: "Continue with sponsor pages", bundle: .module)) {
-                model.continueFromSupport()
+                model.continueFromBook()
             }
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)

@@ -1,4 +1,6 @@
 import AppSupport
+import Combine
+import Credits
 import Foundation
 import Observation
 import PhotoBookCore
@@ -65,7 +67,7 @@ public final class ExportModel {
     public enum Phase: Equatable {
         case idle
         case preflight
-        case support
+        case book
         case choosingDestination
         case exporting(Double)
         case failed(message: String, retryIDs: [PhotoID])
@@ -81,7 +83,14 @@ public final class ExportModel {
 
     @ObservationIgnored private let document: BookDocument
     @ObservationIgnored private let imageStore: any ImageStore
-    @ObservationIgnored private let isSupporter: @MainActor () -> Bool
+    @ObservationIgnored private let credits: CreditsAccount
+    /// The window's undo manager, for receipts added outside `useCredit`.
+    @ObservationIgnored private let undoManager: @MainActor () -> UndoManager?
+    @ObservationIgnored private var documentChanges: AnyCancellable?
+    @ObservationIgnored private var creditTask: Task<Void, Never>?
+    /// Bumped on every document change: `BookDocument` is an
+    /// `ObservableObject`, which Observation does not see.
+    private var documentRevision = 0
     @ObservationIgnored private var exportTask: Task<Void, Never>?
     @ObservationIgnored private var lastDestination: Destination?
     @ObservationIgnored private var destinationAccess: DestinationAccess?
@@ -89,17 +98,40 @@ public final class ExportModel {
     public private(set) var phase: Phase = .idle
     public private(set) var target: ExportTarget = .digital
     public private(set) var issues: [PreflightIssue] = []
-    public private(set) var showsSupportStep = false
+    /// Whether this export shows the book step, decided in `begin`. It stays
+    /// while the step shows the result of using a credit.
+    public private(set) var showsBookStep = false
+    /// Why the last `useCredit` failed; cleared at the next attempt and in `begin`.
+    public private(set) var bookStepError: CreditsError?
+
+    /// May this book be exported without sponsor pages, from the photos
+    /// placed now and the receipts in memory. No disk, no network.
+    public var entitlement: BookEntitlement {
+        _ = documentRevision
+        return credits.entitlement(placed: document.book.placedFingerprints, records: document.unlocks.records)
+    }
+
+    /// An unlock for this book was sent but its answer never arrived. Using
+    /// a credit finishes it, free if the server already spent the credit.
+    public var hasPendingUnlock: Bool {
+        _ = documentRevision
+        return credits.hasPendingUnlock(for: document.book.placedFingerprints)
+    }
 
     /// Set by the single-file path once rendering succeeds; the flow view
     /// hands it to `.fileExporter`.
     public var renderedDocument: PDFExportDocument?
 
-    public init(document: BookDocument, imageStore: any ImageStore,
-                isSupporter: @escaping @MainActor () -> Bool = { SupporterStatus.isSupporter() }) {
+    public init(document: BookDocument, imageStore: any ImageStore, credits: CreditsAccount,
+                undoManager: @escaping @MainActor () -> UndoManager? = { nil }) {
         self.document = document
         self.imageStore = imageStore
-        self.isSupporter = isSupporter
+        self.credits = credits
+        self.undoManager = undoManager
+        documentChanges = document.objectWillChange.sink { [weak self] _ in
+            // The document only changes on the main actor.
+            MainActor.assumeIsolated { self?.documentRevision &+= 1 }
+        }
     }
 
     var preset: PrintPreset {
@@ -137,23 +169,71 @@ public final class ExportModel {
         renderedDocument = nil
         lastDestination = nil
         destinationAccess = nil
-        showsSupportStep = !isSupporter()
+        bookStepError = nil
+        showsBookStep = !entitlement.isClean
         issues = Preflight.check(document.book, preset: preset,
-                                 sponsorPages: showsSupportStep ? Sponsorship.printedPageCount : 0)
+                                 sponsorPages: showsBookStep ? Sponsorship.printedPageCount : 0)
         phase = .preflight
     }
 
-    /// Preflight → support (free users) → destination. Blocked while blocking
+    /// Preflight → book step (locked books) → destination. Blocked while blocking
     /// issues exist (the button is also disabled — this is the model-side
     /// guarantee).
     public func continueFromPreflight() {
         guard !summary.hasBlockingIssues else { return }
-        phase = showsSupportStep ? .support : .choosingDestination
+        phase = showsBookStep ? .book : .choosingDestination
     }
 
-    public func continueFromSupport() {
-        guard phase == .support else { return }
+    public func continueFromBook() {
+        guard phase == .book else { return }
         phase = .choosingDestination
+    }
+
+    /// Spends a credit on the photos placed now and adds the receipt to the
+    /// book. The phase stays: the step shows the result. A second press
+    /// while the first runs waits for it. Does nothing once the book is
+    /// unlocked. Works at balance 0 too: an unfinished unlock may already
+    /// be paid for.
+    public func useCredit(undoManager: UndoManager?) async {
+        if let creditTask { return await creditTask.value }
+        let task = Task { await spendCredit(undoManager: undoManager) }
+        creditTask = task
+        await task.value
+        creditTask = nil
+    }
+
+    private func spendCredit(undoManager: UndoManager?) async {
+        bookStepError = nil
+        let placed = document.book.placedFingerprints
+        guard case .locked = credits.entitlement(placed: placed, records: document.unlocks.records) else { return }
+        do {
+            // The record keeps the baseline it was paid for, even if the
+            // book changed during the call.
+            let record = try await credits.unlock(placed: placed)
+            document.addUnlock(record, undoManager: undoManager)
+        } catch {
+            bookStepError = Self.bookStepError(for: error)
+        }
+    }
+
+    /// Every failure becomes a `CreditsError` the step can show.
+    static func bookStepError(for error: Error) -> CreditsError {
+        switch error {
+        case let error as CreditsError:
+            error
+        // No photos to pay for: the request itself is wrong, and trying
+        // again does not help.
+        case UnlockError.emptyBook:
+            .server("bad_request")
+        // The server's receipt does not verify. Trying again gets the same
+        // receipt back, so it is not a connection problem.
+        case UnlockError.invalidReceipt:
+            .server("not_verified")
+        // A local failure, such as saving the request to disk: nothing was
+        // sent, and trying again may work.
+        default:
+            .unreachable
+        }
     }
 
     public func dismissFlow() {
@@ -186,7 +266,7 @@ public final class ExportModel {
         let store = imageStore
         let interiorURL = folder.appendingPathComponent(ExportFilenames.interior(title: book.title))
         let coverURL = folder.appendingPathComponent(ExportFilenames.cover(title: book.title))
-        let sponsorship = currentSponsorship
+        let sponsorship = sponsorshipForThisExport()
         let combined = BlurbProgress(
             interiorSheets: Double(book.pages.count(where: { $0.role == .standard })))
         destinationAccess = DestinationAccess(folder)
@@ -222,7 +302,7 @@ public final class ExportModel {
         let book = document.book
         let preset = preset
         let store = imageStore
-        let sponsorship = currentSponsorship
+        let sponsorship = sponsorshipForThisExport()
         let temporaryURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("PhotoBooks-export-\(UUID().uuidString).pdf")
         phase = .exporting(0)
@@ -255,10 +335,37 @@ public final class ExportModel {
 
     // MARK: Internals
 
-    /// Read when rendering starts, not in `begin`: a donation on the support
-    /// step has to take effect on the very next export.
-    private var currentSponsorship: Sponsorship? {
-        isSupporter() ? nil : .standard
+    /// Decided once per export, when rendering starts, not in `begin`: a
+    /// credit used on the book step takes effect on the very next export.
+    /// Also gives the book a receipt it lacks: one from the archive, or for
+    /// an unlimited wallet one unlocked in the background.
+    private func sponsorshipForThisExport() -> Sponsorship? {
+        let placed = document.book.placedFingerprints
+        let entitlement = credits.entitlement(placed: placed, records: document.unlocks.records)
+        let ownCovers = document.unlocks.records.contains {
+            BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
+        }
+        if !ownCovers {
+            if let archived = credits.archivedRecord(covering: placed) {
+                document.addUnlock(archived, undoManager: undoManager())
+            } else if entitlement == .unlimited {
+                unlockInBackground(placed)
+            }
+        }
+        return entitlement.isClean ? nil : .standard
+    }
+
+    /// Lifetime: the book gets a receipt, so it stays paid without the pass.
+    /// The export never waits for it, and a failure stays silent. The window
+    /// may close meanwhile: then the receipt is only in the archive.
+    private func unlockInBackground(_ placed: [PhotoFingerprint]) {
+        guard !placed.isEmpty else { return }
+        let credits = credits
+        let undoManager = undoManager()
+        Task { @MainActor [weak document, weak undoManager] in
+            guard let record = try? await credits.unlock(placed: placed) else { return }
+            document?.addUnlock(record, undoManager: undoManager)
+        }
     }
 
     private func noteProgress(_ value: Double) {
@@ -285,5 +392,15 @@ public final class ExportModel {
         let names = ids.map(\.rawValue).joined(separator: ", ")
         let count = ids.count == 1 ? "1 photo" : "\(ids.count) photos"
         return "Couldn't load \(count): \(names). Check iCloud connectivity and retry — finished downloads are kept."
+    }
+}
+
+private extension BookEntitlement {
+    /// Exports without sponsor pages.
+    var isClean: Bool {
+        switch self {
+        case .unlocked, .unlimited: true
+        case .locked: false
+        }
     }
 }
