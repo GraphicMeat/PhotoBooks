@@ -1,0 +1,387 @@
+import Foundation
+import Observation
+
+/// A price the storefront shows for a pack.
+public struct PackOffer: Equatable, Sendable {
+    public var pack: BookPack
+    public var price: Decimal
+    public var currencyCode: String
+    public var displayPrice: String
+
+    public init(pack: BookPack, price: Decimal, currencyCode: String, displayPrice: String) {
+        self.pack = pack
+        self.price = price
+        self.currencyCode = currencyCode
+        self.displayPrice = displayPrice
+    }
+}
+
+/// How a purchase ended.
+public enum BuyResult: Equatable, Sendable {
+    /// Paid, and the server already counts it.
+    case credited(Account)
+    /// Pay on this page in the browser; the credit arrives later.
+    case openURL(URL)
+    /// Waiting for approval (Ask to Buy) or for the server.
+    case pending
+    case cancelled
+}
+
+/// Where packs are bought and where a wallet comes from: the App Store, or
+/// the website's checkout for the sideload build.
+public protocol Storefront: Sendable {
+    var kind: StoreKind { get }
+    func offers() async throws -> [PackOffer]
+    /// The App Store build gets its Apple account's wallet (the same one on
+    /// every device, with a new secret). The sideload build gets a new, empty one.
+    func obtainWallet() async throws -> WalletGrant
+    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult
+}
+
+/// May this book be exported without sponsor pages?
+public enum BookEntitlement: Equatable, Sendable {
+    /// A receipt covers it. `newPhotos` = photos added since it was paid for.
+    case unlocked(newPhotos: Int)
+    /// A valid lifetime pass covers every book.
+    case unlimited
+    /// `wasPaid`: a receipt for this book exists, but too many photos are new.
+    case locked(newPhotos: Int, placed: Int, wasPaid: Bool)
+}
+
+public enum UnlockError: Error, Equatable, Sendable {
+    /// A book with no placed photos is never unlocked.
+    case emptyBook
+    /// The server's receipt does not verify for the baseline that was sent.
+    case invalidReceipt
+}
+
+/// The buyer's credits: balance, which books may be exported clean, and
+/// spending a credit on a book. It never charges twice for one book: every
+/// unlock request is saved to disk before it is sent and sent again with the
+/// same ID until the server answers.
+@MainActor @Observable
+public final class CreditsAccount {
+    /// The last account the server reported, also while offline.
+    public private(set) var account: Account?
+    /// When `account` was last received from the server.
+    public private(set) var updatedAt: Date?
+    /// The last refresh failed. `account` still shows the last known state.
+    public private(set) var isUnreachable = false
+    /// A payment went through but its credits have not arrived yet. Cleared
+    /// when the account shows more credits or becomes unlimited.
+    public internal(set) var paymentPending = false
+
+    private let api: any CreditsAPI
+    private let storefront: any Storefront
+    private let wallets: any WalletStoring
+    private let archive: UnlockArchive
+    private let verifier: ReceiptVerifier
+    private let directory: URL
+    private let now: @Sendable () -> Date
+
+    // Observed: entitlement() reads both.
+    private var wallet: Wallet?
+    private var archivedRecords: [UnlockRecord]
+    @ObservationIgnored private var walletTask: Task<Wallet, Error>?
+    @ObservationIgnored private var inFlight: [String: (baseline: [PhotoFingerprint], task: Task<UnlockRecord, Error>)] = [:]
+
+    /// Server refusals that mean the request was not applied and never will
+    /// be. Any other failure keeps the pending request for the next attempt.
+    private static let definiteRefusals: Set<String> = [
+        "bad_request", "no_credits", "environment_mismatch", "invalid_code",
+        "request_conflict", "already_unlimited", "not_verified"
+    ]
+
+    /// - Parameters:
+    ///   - directory: Application Support folder for pending unlock requests
+    ///     and the cached account. It never holds a secret.
+    ///   - verifier: Its accepted environments also decide which stored wallet
+    ///     is used: a production-only build ignores a sandbox wallet.
+    public init(api: any CreditsAPI, storefront: any Storefront, wallets: any WalletStoring,
+                archive: UnlockArchive, verifier: ReceiptVerifier, directory: URL,
+                now: @escaping @Sendable () -> Date = Date.init) {
+        self.api = api
+        self.storefront = storefront
+        self.wallets = wallets
+        self.archive = archive
+        self.verifier = verifier
+        self.directory = directory
+        self.now = now
+        archivedRecords = archive.records()
+        wallet = try? Self.storedWallet(in: wallets, accepted: verifier.accepted)
+        if let data = try? Data(contentsOf: cacheURL),
+           let cached = try? CreditsJSON.decoder.decode(CachedAccount.self, from: data),
+           verifier.accepted.contains(cached.account.environment) {
+            account = cached.account
+            updatedAt = cached.updatedAt
+        }
+    }
+
+    // MARK: - Entitlement
+
+    /// Decides from the pass and the receipts alone, without the network.
+    /// `records` are the book's own; the archive's are added here.
+    public func entitlement(placed: [PhotoFingerprint], records: [UnlockRecord]) -> BookEntitlement {
+        if let wallet, let pass = wallet.pass,
+           verifier.passIsValid(pass, walletID: wallet.walletID, now: now()) {
+            return .unlimited
+        }
+        let own = records.filter(verifier.isValid)
+        let archived = archivedRecords.filter(verifier.isValid)
+        let placedCount = Set(placed.map(\.id)).count
+        guard placedCount > 0 else { return .locked(newPhotos: 0, placed: 0, wasPaid: !own.isEmpty) }
+
+        let newCounts = (own + archived).compactMap { record -> Int? in
+            guard BookUnlockRule.isSameBook(placed: placed, baseline: record.baseline) else { return nil }
+            return BookUnlockRule.newPhotoCount(placed: placed, baseline: record.baseline)
+        }
+        if let lowest = newCounts.min() { return .unlocked(newPhotos: lowest) }
+
+        // The archive holds receipts of every book: one belongs to this book
+        // only if it shares at least one photo with it.
+        let paidCounts = own.map { BookUnlockRule.newPhotoCount(placed: placed, baseline: $0.baseline) }
+            + archived.map { BookUnlockRule.newPhotoCount(placed: placed, baseline: $0.baseline) }
+                .filter { $0 < placedCount }
+        return .locked(newPhotos: paidCounts.min() ?? placedCount, placed: placedCount, wasPaid: !paidCounts.isEmpty)
+    }
+
+    // MARK: - Server calls
+
+    /// Reads the balance. Never spends and never resends pending unlocks.
+    public func refresh() async {
+        do {
+            let account = try await authorized { [api] wallet in try await api.account(secret: wallet.secret) }
+            apply(account)
+        } catch {
+            isUnreachable = true
+        }
+    }
+
+    /// Spends a credit (or none, for an unlimited wallet) on these photos and
+    /// returns the receipt with the baseline it was paid for. The record is in
+    /// the archive before this returns, unless writing the archive failed.
+    public func unlock(placed: [PhotoFingerprint]) async throws -> UnlockRecord {
+        guard !placed.isEmpty else { throw UnlockError.emptyBook }
+
+        // Everything up to starting the task runs without suspending, so two
+        // calls can never both decide to send a new request.
+        if let shared = inFlight.values.first(where: {
+            BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
+        }) {
+            return try await shared.task.value
+        }
+        // Already paid for (the caller normally checks entitlement first).
+        if let paid = archivedRecords.first(where: {
+            verifier.isValid($0) && BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
+        }) {
+            return paid
+        }
+        let pending = try pendingRequest(for: placed)
+        if let shared = inFlight[pending.requestID] {
+            return try await shared.task.value
+        }
+        let task = Task { try await self.send(pending) }
+        inFlight[pending.requestID] = (pending.baseline, task)
+        defer { inFlight[pending.requestID] = nil }
+        return try await task.value
+    }
+
+    /// Buys a pack. Returns a URL to open in the browser when payment happens
+    /// there.
+    public func buy(_ pack: BookPack) async throws -> URL? {
+        let result = try await authorized { [storefront] wallet in try await storefront.buy(pack, wallet: wallet) }
+        switch result {
+        case .credited(let account):
+            apply(account)
+            return nil
+        case .openURL(let url):
+            paymentPending = true
+            return url
+        case .pending:
+            paymentPending = true
+            return nil
+        case .cancelled:
+            return nil
+        }
+    }
+
+    /// App Store build: fetches the Apple account's wallet again (with a new
+    /// secret). The sideload build never replaces its wallet, since a new one
+    /// would be empty; it reads the balance instead.
+    public func restore() async throws {
+        if storefront.kind == .appStore {
+            _ = try await obtainWallet()
+        } else {
+            let account = try await authorized { [api] wallet in try await api.account(secret: wallet.secret) }
+            apply(account)
+        }
+    }
+
+    // MARK: - Wallet
+
+    /// Runs `call` with the wallet, creating the first one if needed. On
+    /// `unauthorized`, the App Store build obtains its wallet again once and
+    /// retries once. The sideload build surfaces the error: a new wallet would
+    /// be an empty one.
+    private func authorized<T: Sendable>(_ call: @Sendable (Wallet) async throws -> T) async throws -> T {
+        let first = try await currentWallet()
+        do {
+            return try await call(first)
+        } catch CreditsError.server("unauthorized") where storefront.kind == .appStore {
+            // Another call may already have replaced the wallet.
+            let renewed: Wallet
+            if let current = wallet, current.secret != first.secret {
+                renewed = current
+            } else {
+                renewed = try await obtainWallet()
+            }
+            return try await call(renewed)
+        }
+    }
+
+    /// The stored wallet, or a new one only when the store definitely has
+    /// none: a Keychain that cannot be read must never lead to a new wallet
+    /// replacing a paid one.
+    private func currentWallet() async throws -> Wallet {
+        if let wallet { return wallet }
+        if let stored = try Self.storedWallet(in: wallets, accepted: verifier.accepted) {
+            wallet = stored
+            return stored
+        }
+        return try await obtainWallet()
+    }
+
+    private static func storedWallet(in wallets: any WalletStoring,
+                                     accepted: Set<CreditsEnvironment>) throws -> Wallet? {
+        for environment in [CreditsEnvironment.production, .sandbox] where accepted.contains(environment) {
+            if let wallet = try wallets.wallet(in: environment) { return wallet }
+        }
+        return nil
+    }
+
+    /// One storefront request at a time, shared by every caller.
+    private func obtainWallet() async throws -> Wallet {
+        if let walletTask { return try await walletTask.value }
+        let task = Task { () throws -> Wallet in
+            let grant = try await self.storefront.obtainWallet()
+            return try self.adopt(grant)
+        }
+        walletTask = task
+        defer { walletTask = nil }
+        return try await task.value
+    }
+
+    private func adopt(_ grant: WalletGrant) throws -> Wallet {
+        guard verifier.accepted.contains(grant.environment) else {
+            throw CreditsError.server("environment_mismatch")
+        }
+        let adopted = Wallet(walletID: grant.walletID, secret: grant.secret, environment: grant.environment,
+                             pass: grant.account.pass)
+        try wallets.save(adopted)
+        wallet = adopted
+        apply(grant.account)
+        return adopted
+    }
+
+    private func apply(_ new: Account) {
+        if var stored = wallet, stored.environment == new.environment {
+            // After linking, the server reports the surviving wallet's ID; the
+            // secret stays the same.
+            let before = stored
+            stored.walletID = new.walletID
+            stored.pass = new.pass
+            if stored != before {
+                try? wallets.save(stored)
+                wallet = stored
+            }
+        }
+        let old = account
+        if new.booksLeft > (old?.booksLeft ?? 0) || (new.unlimited != nil && old?.unlimited == nil) {
+            paymentPending = false
+        }
+        account = new
+        updatedAt = now()
+        isUnreachable = false
+        writeCache()
+    }
+
+    // MARK: - Unlock requests
+
+    private struct PendingUnlock: Codable {
+        var requestID: String
+        var baseline: [PhotoFingerprint]
+    }
+
+    private var pendingDirectory: URL { directory.appendingPathComponent("pending-unlocks", isDirectory: true) }
+
+    private func pendingURL(_ requestID: String) -> URL {
+        pendingDirectory.appendingPathComponent("\(requestID).json")
+    }
+
+    /// A saved request for the same book, or a new one written to disk. A
+    /// saved one is reused even when photos changed since, so a lost reply
+    /// never costs a second credit. Throws if a new one cannot be saved.
+    private func pendingRequest(for placed: [PhotoFingerprint]) throws -> PendingUnlock {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: pendingDirectory, includingPropertiesForKeys: nil)) ?? []
+        let saved = urls
+            .filter { $0.pathExtension == "json" }
+            .compactMap { try? JSONDecoder().decode(PendingUnlock.self, from: Data(contentsOf: $0)) }
+            .filter { !$0.baseline.isEmpty && BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
+        if let best = saved.min(by: {
+            BookUnlockRule.newPhotoCount(placed: placed, baseline: $0.baseline)
+                < BookUnlockRule.newPhotoCount(placed: placed, baseline: $1.baseline)
+        }) {
+            return best
+        }
+        let pending = PendingUnlock(requestID: UUID().uuidString.lowercased(), baseline: placed)
+        try FileManager.default.createDirectory(at: pendingDirectory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(pending).write(to: pendingURL(pending.requestID), options: .atomic)
+        return pending
+    }
+
+    private func removePending(_ pending: PendingUnlock) {
+        try? FileManager.default.removeItem(at: pendingURL(pending.requestID))
+    }
+
+    private func send(_ pending: PendingUnlock) async throws -> UnlockRecord {
+        let digest = BookUnlockRule.digest(of: pending.baseline)
+        let reply: UnlockReply
+        do {
+            reply = try await authorized { [api] wallet in
+                try await api.unlock(requestID: pending.requestID, digest: digest, secret: wallet.secret)
+            }
+        } catch CreditsError.server(let code) where Self.definiteRefusals.contains(code) {
+            removePending(pending)
+            throw CreditsError.server(code)
+        }
+        apply(reply.account)
+        let record = UnlockRecord(receipt: reply.receipt, baseline: pending.baseline)
+        guard verifier.isValid(record) else { throw UnlockError.invalidReceipt }
+        do {
+            try archive.add(record)
+            archivedRecords.append(record)
+            removePending(pending)
+        } catch {
+            // Keep the request: sending it again returns the same receipt for free.
+        }
+        return record
+    }
+
+    // MARK: - Cache
+
+    private struct CachedAccount: Codable {
+        var account: Account
+        var updatedAt: Date
+    }
+
+    private var cacheURL: URL { directory.appendingPathComponent("account.json") }
+
+    /// The last account without its pass: the pass lives only in the Keychain.
+    private func writeCache() {
+        guard var cached = account, let updatedAt else { return }
+        cached.pass = nil
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? CreditsJSON.encoder.encode(CachedAccount(account: cached, updatedAt: updatedAt))
+            .write(to: cacheURL, options: .atomic)
+    }
+}

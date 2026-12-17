@@ -1,0 +1,533 @@
+import CryptoKit
+import Foundation
+import Synchronization
+import Testing
+@testable import Credits
+
+/// A clock the test moves by hand.
+private final class TestClock: Sendable {
+    private let date = Mutex(Date(timeIntervalSince1970: 1_797_500_000))
+    var now: Date { date.withLock { $0 } }
+    func advance(days: Double) { date.withLock { $0 += days * 24 * 3600 } }
+}
+
+/// One fake server, wallet store and folders; each `account()` is a new
+/// `CreditsAccount` on the same disk, like an app relaunch.
+@MainActor
+private final class Harness {
+    let clock: TestClock
+    let server: FakeCreditsServer
+    let wallets = InMemoryWalletStore()
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("CreditsAccountTests-\(UUID().uuidString)")
+    var directory: URL { root.appendingPathComponent("state") }
+    var archiveDirectory: URL { root.appendingPathComponent("archive") }
+    var archive: UnlockArchive { UnlockArchive(directory: archiveDirectory) }
+
+    init(signingKey: Data = FakeCreditsServer.testPrivateKey) {
+        let clock = TestClock()
+        self.clock = clock
+        server = FakeCreditsServer(signingKey: signingKey, now: { clock.now })
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    func account(_ kind: StoreKind = .appStore, accepted: Set<CreditsEnvironment> = [.production],
+                 directory: URL? = nil, archive: UnlockArchive? = nil) -> CreditsAccount {
+        let clock = clock
+        return CreditsAccount(
+            api: server, storefront: FakeStorefront(server: server, kind: kind), wallets: wallets,
+            archive: archive ?? self.archive,
+            verifier: ReceiptVerifier(publicKey: FakeCreditsServer.testPublicKey, accepted: accepted),
+            directory: directory ?? self.directory, now: { clock.now })
+    }
+
+    /// A new account with a wallet holding `books` credits.
+    func account(books: Int, _ kind: StoreKind = .appStore) async throws -> CreditsAccount {
+        let account = account(kind)
+        await account.refresh()
+        let walletID = try #require(account.account?.walletID)
+        if books > 0 {
+            for _ in 0..<books { await server.credit(.books1, walletID: walletID) }
+            await account.refresh()
+        }
+        return account
+    }
+
+    func walletID() throws -> String {
+        try #require(try wallets.wallet(in: .production)).walletID
+    }
+
+    func booksLeft() async throws -> Int? {
+        await server.booksLeft(walletID: try walletID())
+    }
+}
+
+/// `count` distinct photos with dates, IDs `<prefix>0`, `<prefix>1`, …
+private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -> [PhotoFingerprint] {
+    (start..<start + count).map {
+        PhotoFingerprint(id: "\(prefix)\($0)", capturedAt: Int64(1_700_000_000_000 + $0 * 1000) + (prefix == "p" ? 0 : 500),
+                         width: 4000, height: 3000)
+    }
+}
+
+@MainActor
+@Suite struct CreditsAccountTests {
+    // MARK: - Spending
+
+    @Test func unlockWithThreeCreditsLeavesTwoAndUnlocksTheBook() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 3)
+        let placed = photos(10)
+
+        let record = try await account.unlock(placed: placed)
+
+        #expect(account.account?.booksLeft == 2)
+        #expect(try await h.booksLeft() == 2)
+        #expect(record.baseline == placed)
+        #expect(ReceiptVerifier(publicKey: FakeCreditsServer.testPublicKey, accepted: [.production]).isValid(record))
+        #expect(account.entitlement(placed: placed, records: [record]) == .unlocked(newPhotos: 0))
+        // The archive copy alone is enough.
+        #expect(account.entitlement(placed: placed, records: []) == .unlocked(newPhotos: 0))
+        #expect(h.archive.records() == [record])
+    }
+
+    @Test func aLostReplyIsRetriedByANewAccountWithTheSameRequest() async throws {
+        let h = Harness()
+        let first = try await h.account(books: 3)
+        let placed = photos(10)
+        await h.server.fail(.unlock, .after(.unreachable))
+
+        await #expect(throws: CreditsError.unreachable) { try await first.unlock(placed: placed) }
+        #expect(try await h.booksLeft() == 2)
+
+        let relaunched = h.account()
+        let record = try await relaunched.unlock(placed: placed)
+
+        let ids = await h.server.unlockRequestIDs
+        #expect(ids.count == 2)
+        #expect(Set(ids).count == 1)
+        #expect(try await h.booksLeft() == 2)
+        #expect(relaunched.entitlement(placed: placed, records: [record]) == .unlocked(newPhotos: 0))
+    }
+
+    @Test func aLostReplyThenOneChangedPhotoStillCostsOneCredit() async throws {
+        let h = Harness()
+        let first = try await h.account(books: 3)
+        let placed = photos(10)
+        await h.server.fail(.unlock, .after(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await first.unlock(placed: placed) }
+
+        var changed = placed
+        changed[0] = PhotoFingerprint(id: "other", capturedAt: nil, width: 10, height: 10)
+        let record = try await h.account().unlock(placed: changed)
+
+        let ids = await h.server.unlockRequestIDs
+        #expect(Set(ids).count == 1)
+        #expect(try await h.booksLeft() == 2)
+        // The receipt is for what was paid for, and still covers the book.
+        #expect(record.baseline == placed)
+        #expect(h.account().entitlement(placed: changed, records: [record]) == .unlocked(newPhotos: 1))
+    }
+
+    @Test func twoSimultaneousUnlocksForOneBookSendOneRequest() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 3)
+        let placed = photos(10)
+        await h.server.pause(.unlock)
+
+        async let a = account.unlock(placed: placed)
+        async let b = account.unlock(placed: placed)
+        while await h.server.count(.unlock) == 0 { await Task.yield() }
+        for _ in 0..<100 { await Task.yield() }
+        await h.server.resume(.unlock)
+        let (first, second) = try await (a, b)
+
+        #expect(first == second)
+        #expect(await h.server.count(.unlock) == 1)
+        #expect(try await h.booksLeft() == 2)
+    }
+
+    @Test func anEmptyBookThrowsWithoutCallingTheServer() async throws {
+        let h = Harness()
+        let account = h.account()
+
+        await #expect(throws: UnlockError.emptyBook) { try await account.unlock(placed: []) }
+
+        #expect(await h.server.requests.isEmpty)
+    }
+
+    @Test func aReceiptSignedByAnotherKeyIsNotStored() async throws {
+        let h = Harness(signingKey: Curve25519.Signing.PrivateKey().rawRepresentation)
+        let account = try await h.account(books: 3)
+        let placed = photos(10)
+
+        await #expect(throws: UnlockError.invalidReceipt) { try await account.unlock(placed: placed) }
+        #expect(h.archive.records().isEmpty)
+        #expect(account.entitlement(placed: placed, records: []) == .locked(newPhotos: 10, placed: 10, wasPaid: false))
+
+        // The request is kept: trying again resends it and costs nothing more.
+        await #expect(throws: UnlockError.invalidReceipt) { try await account.unlock(placed: placed) }
+        #expect(Set(await h.server.unlockRequestIDs).count == 1)
+        #expect(try await h.booksLeft() == 2)
+    }
+
+    // MARK: - Offline
+
+    @Test func serverDownKeepsPaidBooksAndValidPassesWorking() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 1)
+        let paid = photos(5)
+        let record = try await account.unlock(placed: paid)
+        await h.server.setOffline(true)
+        await account.refresh()
+
+        #expect(account.isUnreachable)
+        #expect(account.account?.booksLeft == 0)
+        #expect(account.entitlement(placed: paid, records: [record]) == .unlocked(newPhotos: 0))
+        #expect(h.account().entitlement(placed: paid, records: [record]) == .unlocked(newPhotos: 0))
+    }
+
+    @Test func aValidPassGivesUnlimitedOfflineAndAnExpiredOneDoesNot() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 0)
+        await h.server.setUnlimited(.lifetime, walletID: try h.walletID())
+        await account.refresh()
+        await h.server.setOffline(true)
+        await account.refresh()
+        let book = photos(4)
+
+        #expect(account.isUnreachable)
+        #expect(account.entitlement(placed: book, records: []) == .unlimited)
+        #expect(h.account().entitlement(placed: book, records: []) == .unlimited)
+
+        h.clock.advance(days: 31)
+        #expect(account.entitlement(placed: book, records: []) == .locked(newPhotos: 4, placed: 4, wasPaid: false))
+    }
+
+    @Test func unreachableIsClearedByTheNextSuccessAndTheAccountStaysVisible() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 3)
+        let updated = account.updatedAt
+        await h.server.setOffline(true)
+        await account.refresh()
+        #expect(account.isUnreachable)
+        #expect(account.account?.booksLeft == 3)
+        #expect(account.updatedAt == updated)
+
+        await h.server.setOffline(false)
+        await account.refresh()
+        #expect(!account.isUnreachable)
+    }
+
+    @Test func theCachedAccountShowsOfflineAndHoldsNoSecretOrPass() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 2)
+        await h.server.setUnlimited(.lifetime, walletID: try h.walletID())
+        await account.refresh()
+        let wallet = try #require(try h.wallets.wallet(in: .production))
+        let pass = try #require(account.account?.pass)
+        #expect(wallet.pass == pass)
+
+        let files = try FileManager.default.subpathsOfDirectory(atPath: h.directory.path)
+        for file in files {
+            let text = (try? String(contentsOf: h.directory.appendingPathComponent(file), encoding: .utf8)) ?? ""
+            #expect(!text.contains(wallet.secret))
+            #expect(!text.contains(pass))
+        }
+
+        await h.server.setOffline(true)
+        let relaunched = h.account()
+        #expect(relaunched.account?.booksLeft == 2)
+        #expect(relaunched.account?.unlimited == .lifetime)
+        #expect(relaunched.updatedAt == account.updatedAt)
+    }
+
+    // MARK: - Entitlement
+
+    @Test func sixOfTenNewPhotosLocksAPaidBook() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 1)
+        let record = try await account.unlock(placed: photos(10))
+        let placed = Array(photos(10).prefix(4)) + photos(6, "n")
+
+        let expected = BookEntitlement.locked(newPhotos: 6, placed: 10, wasPaid: true)
+        #expect(account.entitlement(placed: placed, records: [record]) == expected)
+        #expect(account.entitlement(placed: placed, records: []) == expected)
+        #expect(account.entitlement(placed: Array(photos(10).prefix(5)) + photos(5, "n"), records: [])
+            == .unlocked(newPhotos: 5))
+    }
+
+    @Test func anArchiveReceiptCountsAsPaidOnlyWhenItSharesAPhoto() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 1)
+        let record = try await account.unlock(placed: photos(10))
+        let unrelated = photos(5, "n")
+
+        #expect(account.entitlement(placed: unrelated, records: []) == .locked(newPhotos: 5, placed: 5, wasPaid: false))
+        // The book's own receipts always count.
+        #expect(account.entitlement(placed: unrelated, records: [record])
+            == .locked(newPhotos: 5, placed: 5, wasPaid: true))
+    }
+
+    @Test func aBookWithNoPlacedPhotosIsNeverUnlocked() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 1)
+        let record = try await account.unlock(placed: photos(3))
+
+        #expect(account.entitlement(placed: [], records: [record]) == .locked(newPhotos: 0, placed: 0, wasPaid: true))
+        #expect(account.entitlement(placed: [], records: []) == .locked(newPhotos: 0, placed: 0, wasPaid: false))
+    }
+
+    @Test func theLowestNewPhotoCountWins() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 2)
+        let older = try await account.unlock(placed: photos(10))
+        // 6 of 10 new: a book of its own, so it costs the second credit.
+        let newer = try await account.unlock(placed: Array(photos(10).prefix(4)) + photos(6, "n"))
+        #expect(newer != older)
+        let placed = Array(photos(10).prefix(6)) + photos(4, "n")
+
+        // 4 new against the first baseline, 2 against the second.
+        #expect(account.entitlement(placed: placed, records: [older, newer]) == .unlocked(newPhotos: 2))
+        #expect(account.entitlement(placed: placed, records: []) == .unlocked(newPhotos: 2))
+    }
+
+    // MARK: - Pending requests
+
+    @Test(arguments: [
+        CreditsError.unreachable, .server("rate_limited"), .server("not_configured"), .server("unauthorized")
+    ])
+    func aRequestIsKeptAfterAFailureThatMightHaveApplied(_ error: CreditsError) async throws {
+        let h = Harness()
+        let account = try await h.account(books: 3, .direct)
+        await h.server.fail(.unlock, .before(error))
+        await #expect(throws: error) { try await account.unlock(placed: photos(5)) }
+
+        _ = try await account.unlock(placed: photos(5))
+
+        let ids = await h.server.unlockRequestIDs
+        #expect(ids.count == 2)
+        #expect(Set(ids).count == 1)
+        #expect(try await h.booksLeft() == 2)
+    }
+
+    @Test func aRequestIsDroppedAfterADefiniteRefusal() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 0)
+        await #expect(throws: CreditsError.server("no_credits")) { try await account.unlock(placed: photos(5)) }
+
+        await h.server.credit(.books1, walletID: try h.walletID())
+        _ = try await account.unlock(placed: photos(5))
+
+        #expect(Set(await h.server.unlockRequestIDs).count == 2)
+        #expect(try FileManager.default.contentsOfDirectory(
+            atPath: h.directory.appendingPathComponent("pending-unlocks").path).isEmpty)
+    }
+
+    @Test func aFailedArchiveWriteStillReturnsTheRecordAndKeepsTheRequest() async throws {
+        let h = Harness()
+        let blocked = h.root.appendingPathComponent("archive-is-a-file")
+        try FileManager.default.createDirectory(at: h.root, withIntermediateDirectories: true)
+        try Data().write(to: blocked)
+        _ = try await h.account(books: 3)
+        let account = h.account(archive: UnlockArchive(directory: blocked))
+
+        let record = try await account.unlock(placed: photos(5))
+        #expect(record.baseline == photos(5))
+
+        _ = try await account.unlock(placed: photos(5))
+        let ids = await h.server.unlockRequestIDs
+        #expect(ids.count == 2)
+        #expect(Set(ids).count == 1)
+        #expect(try await h.booksLeft() == 2)
+    }
+
+    @Test func aRequestThatCannotBeSavedIsNeverSent() async throws {
+        let h = Harness()
+        _ = try await h.account(books: 3)
+        let blocked = h.root.appendingPathComponent("state-is-a-file")
+        try Data().write(to: blocked)
+        let account = h.account(directory: blocked)
+
+        await #expect(throws: (any Error).self) { try await account.unlock(placed: photos(5)) }
+
+        #expect(await h.server.count(.unlock) == 0)
+        #expect(try await h.booksLeft() == 3)
+    }
+
+    @Test func refreshNeverResendsAPendingRequest() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 3)
+        await h.server.fail(.unlock, .before(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await account.unlock(placed: photos(5)) }
+
+        await account.refresh()
+        await h.account().refresh()
+
+        #expect(await h.server.count(.unlock) == 1)
+        #expect(try await h.booksLeft() == 3)
+    }
+
+    @Test func anAlreadyArchivedBookIsNotChargedAgain() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 3)
+        let first = try await account.unlock(placed: photos(10))
+        var changed = photos(10)
+        changed[0] = PhotoFingerprint(id: "other", capturedAt: nil, width: 10, height: 10)
+
+        let second = try await account.unlock(placed: changed)
+
+        #expect(second == first)
+        #expect(try await h.booksLeft() == 2)
+    }
+
+    // MARK: - Wallet
+
+    @Test func refreshAndBuyAtOnceCreateOneWallet() async throws {
+        let h = Harness()
+        let account = h.account(.direct)
+
+        async let refreshed: Void = account.refresh()
+        async let bought = account.buy(.books3)
+        _ = await refreshed
+        let url = try await bought
+
+        #expect(await h.server.count(.createWallet) == 1)
+        #expect(url != nil)
+        #expect(account.paymentPending)
+    }
+
+    @Test func paymentPendingClearsWhenCreditsArrive() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 0, .direct)
+        _ = try await account.buy(.books3)
+        await account.refresh()
+        #expect(account.paymentPending)
+
+        await h.server.credit(.books3, walletID: try h.walletID())
+        await account.refresh()
+        #expect(!account.paymentPending)
+        #expect(account.account?.booksLeft == 3)
+    }
+
+    @Test func anAppStorePurchaseIsCreditedAtOnce() async throws {
+        let h = Harness()
+        let account = h.account(.appStore)
+
+        let url = try await account.buy(.books10)
+
+        #expect(url == nil)
+        #expect(account.account?.booksLeft == 10)
+        #expect(!account.paymentPending)
+    }
+
+    @Test func appStoreObtainsTheWalletAgainOnceWhenUnauthorized() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 3)
+        let before = try #require(try h.wallets.wallet(in: .production))
+        await h.server.revokeSecrets(walletID: before.walletID)
+
+        await account.refresh()
+
+        #expect(!account.isUnreachable)
+        #expect(await h.server.count(.appleWallet) == 2)
+        let after = try #require(try h.wallets.wallet(in: .production))
+        #expect(after.walletID == before.walletID)
+        #expect(after.secret != before.secret)
+        #expect(account.account?.booksLeft == 3)
+    }
+
+    @Test func appStoreNeverLoopsOnUnauthorized() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 0)
+        let accountCalls = await h.server.count(.account)
+        await h.server.fail(.account, .before(.server("unauthorized")))
+        await h.server.fail(.account, .before(.server("unauthorized")))
+
+        await account.refresh()
+
+        #expect(account.isUnreachable)
+        #expect(await h.server.count(.appleWallet) == 2)
+        #expect(await h.server.count(.account) == accountCalls + 2)
+    }
+
+    @Test func theSideloadBuildKeepsItsWalletWhenUnauthorized() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 3, .direct)
+        let before = try #require(try h.wallets.wallet(in: .production))
+        await h.server.revokeSecrets(walletID: before.walletID)
+
+        await #expect(throws: CreditsError.server("unauthorized")) { try await account.restore() }
+        await account.refresh()
+
+        #expect(account.isUnreachable)
+        #expect(await h.server.count(.createWallet) == 1)
+        #expect(try h.wallets.wallet(in: .production) == before)
+    }
+
+    @Test func aProductionOnlyBuildIgnoresAStoredSandboxWallet() async throws {
+        let h = Harness()
+        try h.wallets.save(Wallet(walletID: "sandbox-wallet", secret: "sandbox-secret", environment: .sandbox))
+        let account = h.account()
+
+        await account.refresh()
+
+        #expect(await h.server.count(.appleWallet) == 1)
+        let production = try #require(try h.wallets.wallet(in: .production))
+        #expect(account.account?.walletID == production.walletID)
+        #expect(try h.wallets.wallet(in: .sandbox)?.walletID == "sandbox-wallet")
+    }
+
+    @Test func anUnreadableWalletStoreNeverLeadsToANewWallet() async throws {
+        struct Unreadable: WalletStoring {
+            func wallet(in environment: CreditsEnvironment) throws -> Wallet? { throw KeychainError(status: -25308) }
+            func save(_ wallet: Wallet) throws { Issue.record("saved over the stored wallet") }
+        }
+        let h = Harness()
+        let account = CreditsAccount(
+            api: h.server, storefront: FakeStorefront(server: h.server, kind: .direct), wallets: Unreadable(),
+            archive: h.archive, verifier: ReceiptVerifier(publicKey: FakeCreditsServer.testPublicKey, accepted: [.production]),
+            directory: h.directory)
+
+        await account.refresh()
+        await #expect(throws: KeychainError(status: -25308)) { try await account.buy(.books3) }
+
+        #expect(account.isUnreachable)
+        #expect(await h.server.requests.isEmpty)
+    }
+
+    @Test func aNewWalletIDAfterLinkingKeepsTheSecret() async throws {
+        let h = Harness()
+        let appStore = try await h.account(books: 2)
+        let appStoreWallet = try #require(try h.wallets.wallet(in: .production))
+        let otherStore = InMemoryWalletStore()
+        let direct = CreditsAccount(
+            api: h.server, storefront: FakeStorefront(server: h.server, kind: .direct), wallets: otherStore,
+            archive: h.archive, verifier: ReceiptVerifier(publicKey: FakeCreditsServer.testPublicKey, accepted: [.production]),
+            directory: h.root.appendingPathComponent("direct"))
+        await direct.refresh()
+        let directWallet = try #require(try otherStore.wallet(in: .production))
+
+        let code = try await h.server.createLinkCode(secret: appStoreWallet.secret)
+        _ = try await h.server.link(code: code.code, secret: directWallet.secret)
+        await direct.refresh()
+
+        let linked = try #require(try otherStore.wallet(in: .production))
+        #expect(linked.walletID == appStoreWallet.walletID)
+        #expect(linked.secret == directWallet.secret)
+        #expect(direct.account?.booksLeft == 2)
+        _ = appStore
+    }
+
+    @Test func theFakeSignsWithTheFixtureTestKey() throws {
+        let url = try #require(Bundle.module.url(forResource: "photobooks-unlock-vector", withExtension: "json",
+                                                 subdirectory: "Fixtures"))
+        struct Vector: Decodable { let publicKey: String }
+        let vector = try JSONDecoder().decode(Vector.self, from: Data(contentsOf: url))
+        #expect(FakeCreditsServer.testPublicKey == SignedToken.data(base64URL: vector.publicKey))
+        #expect(try Curve25519.Signing.PrivateKey(rawRepresentation: FakeCreditsServer.testPrivateKey)
+            .publicKey.rawRepresentation == FakeCreditsServer.testPublicKey)
+    }
+}
