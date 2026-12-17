@@ -1,0 +1,31 @@
+{
+  "note": "TEST KEY ONLY - never the production key. Shared with the PhotoBooks app: receipt and lifetime-pass tokens and the baseline digest, byte for byte.",
+  "publicKey": "HntplG-iIuET-Muj_zXCAFnMFLG--Y7NJzQclmga-ps",
+  "privateKeyDerBase64": "MC4CAQAwBQYDK2VwBCIEIPfgEtZWWI+nJDtSnPlOTWWW7fuUrfKEG/mMYfOfqOsI",
+  "fingerprints": [
+    {
+      "id": "IMG_0042.HEIC",
+      "capturedAt": 1797400000123,
+      "width": 4032,
+      "height": 3024
+    },
+    {
+      "id": "Šeima-ąžuolas.jpg",
+      "capturedAt": 1700000000000,
+      "width": 3000,
+      "height": 2000
+    },
+    {
+      "id": "9F2C1A7E-0B3D-4E5F-8A6B-7C8D9E0F1A2B/L0/001",
+      "capturedAt": null,
+      "width": 1080,
+      "height": 1920
+    }
+  ],
+  "digest": "5KklEoqLOM2wV1IRAsDLdOqBpuMhboQvetnJEmaI_nc",
+  "issuedAt": "2026-12-17T09:33:20.000Z",
+  "receipt": "v1.eyJ2IjoxLCJkaWdlc3QiOiI1S2tsRW9xTE9NMndWMUlSQXNETGRPcUJwdU1oYm9RdmV0bkpFbWFJX25jIiwiZW52IjoicHJvZHVjdGlvbiIsImlhdCI6MTc5NzUwMDAwMH0.JMYo-LEsDHAw9fm3zRT_nhSNzvxKJMqscpBi_XvirPmGfJaOk4OlMAltQNvZb2BwT-DhXjkzJCQeFlTzRkNgBg",
+  "walletID": "3f1c9a2e-7b4d-4c8a-9e21-5d6f0a1b2c3d",
+  "expiresAt": "2027-01-16T09:33:20.000Z",
+  "pass": "v1.eyJ2IjoxLCJ3YWxsZXQiOiIzZjFjOWEyZS03YjRkLTRjOGEtOWUyMS01ZDZmMGExYjJjM2QiLCJlbnYiOiJwcm9kdWN0aW9uIiwiZXhwIjoxODAwMDkyMDAwfQ.bhwUurWNIcoYu31s4ImwLu0fWucJOnrXIxQChwWxkfcO7AEuREjGq7GcmmKrk7bZ4AjDjyZK__oIAbihTjlaDQ"
+}

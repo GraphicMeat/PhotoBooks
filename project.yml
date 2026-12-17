@@ -42,6 +42,8 @@ packages:
     path: Packages/EditorFeature
   DocumentUI:
     path: Packages/DocumentUI
+  Credits:
+    path: Packages/Credits
   # Sparkle auto-updater — Developer ID (Direct) build only. Never a dependency
   # of the App Store target, so that build embeds no Sparkle framework.
   Sparkle:
