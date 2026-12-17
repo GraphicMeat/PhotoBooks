@@ -110,7 +110,8 @@ struct ProfilePage: Equatable {
     ///     is not this year.
     static func make(account: Account?, updatedAt: Date?, isUnreachable: Bool, refreshing: Bool,
                      refreshError: CreditsError?, paymentPending: Bool, paymentProblem: Bool,
-                     isBuyingElsewhere: Bool, storeKind: StoreKind, book: ProfileBook?,
+                     isBuyingElsewhere: Bool, mayChangeWallet: Bool = true, walletChanging: Bool = false,
+                     storeKind: StoreKind, book: ProfileBook?,
                      call: ProfileCall?, panel: ProfilePanel?,
                      locale: Locale, timeZone: TimeZone, now: Date) -> ProfilePage {
         let header: Header
@@ -132,7 +133,8 @@ struct ProfilePage: Equatable {
             if case .buy = call { running = true }
             // The book step's rules: one purchase in the whole app, never while
             // a payment is on its way or refused, never without the server.
-            let enabled = call == nil && !isBuyingElsewhere && !cannotBuy
+            // Nor while a call changes this device's wallet, from any page.
+            let enabled = call == nil && !isBuyingElsewhere && !walletChanging && !cannotBuy
             return ProfileActionState(action: .buyMore, enabled: enabled, running: running, isOpen: shown == .packs)
         }()
 
@@ -150,7 +152,7 @@ struct ProfilePage: Equatable {
             header: header, buyMore: buyMore, paymentNote: paymentNote, offline: offline,
             thisBook: book.map(Self.thisBook),
             history: Self.history(account?.history ?? [], locale: locale, timeZone: timeZone, now: now),
-            footer: footer(storeKind: storeKind, call: call, panel: shown),
+            footer: footer(storeKind: storeKind, call: call, panel: shown, mayChangeWallet: mayChangeWallet),
             panel: shown)
     }
 
@@ -159,12 +161,16 @@ struct ProfilePage: Equatable {
     /// App Store build: Restore purchases, Use on another device, and never
     /// any code entry (App Store rule 3.1.1). Sideload build: the three
     /// code actions. Every button waits while a call runs.
-    private static func footer(storeKind: StoreKind, call: ProfileCall?, panel: ProfilePanel?) -> [ProfileActionState] {
+    /// - Parameter mayChangeWallet: false while a purchase, an unlock or
+    ///   another call that changes the wallet runs anywhere in the app:
+    ///   Restore would be refused.
+    private static func footer(storeKind: StoreKind, call: ProfileCall?, panel: ProfilePanel?,
+                               mayChangeWallet: Bool) -> [ProfileActionState] {
         let free = call == nil
         switch storeKind {
         case .appStore:
             return [
-                ProfileActionState(action: .restore, enabled: free, running: call == .restore),
+                ProfileActionState(action: .restore, enabled: free && mayChangeWallet, running: call == .restore),
                 ProfileActionState(action: .useOnAnotherDevice, enabled: free,
                                    running: call == .createLinkCode, isOpen: panel == .linkCode)
             ]
@@ -270,13 +276,16 @@ final class ProfileModel {
     /// The result of the last call, shown in its panel (or alone, after
     /// a restore).
     private(set) var notice: ProfileNotice?
-    /// This Mac's own balance, which the recovery code would leave behind.
-    private(set) var ownBalance: Account?
+    /// The recovery the user is asked to agree to. Holds the code's wallet
+    /// until then; dropped with the code, the panel or the page.
+    private(set) var pendingRecovery: CreditsAccount.RecoveryConfirmation?
     private(set) var copied = false
     private var linkCode: (code: String, expiresAt: Date)?
 
     var linkCodeText = ""
-    var recoveryCodeText = ""
+    var recoveryCodeText = "" {
+        didSet { if recoveryCodeText != oldValue { pendingRecovery = nil } }
+    }
     var emailText = ""
 
     @ObservationIgnored private let now: @MainActor () -> Date
@@ -312,7 +321,8 @@ final class ProfileModel {
             account: credits.account, updatedAt: credits.updatedAt, isUnreachable: credits.isUnreachable,
             refreshing: refreshing, refreshError: credits.refreshError,
             paymentPending: credits.paymentPending, paymentProblem: credits.paymentProblem != nil,
-            isBuyingElsewhere: credits.isBuying && purchases.busy == nil, storeKind: storeKind,
+            isBuyingElsewhere: credits.isBuying && purchases.busy == nil,
+            mayChangeWallet: credits.mayChangeWallet, walletChanging: credits.isChangingWallet, storeKind: storeKind,
             book: book.map { ProfileBook(entitlement: $0.entitlement, placed: Set($0.book.placedFingerprints.map(\.id)).count) },
             call: running, panel: panel, locale: locale, timeZone: timeZone, now: now())
     }
@@ -320,12 +330,15 @@ final class ProfileModel {
     /// The main button of the open panel.
     var submit: ProfileActionState? {
         let free = running == nil
+        // Joining and recovering change this device's wallet: one such call,
+        // purchase or unlock at a time in the whole app.
+        let mayChange = free && credits.mayChangeWallet
         switch panel {
         case .enterLinkCode:
-            return ProfileActionState(action: .submit, enabled: free && !Self.trimmed(linkCodeText).isEmpty,
+            return ProfileActionState(action: .submit, enabled: mayChange && !Self.trimmed(linkCodeText).isEmpty,
                                       running: call == .link)
         case .recoveryCode:
-            return ProfileActionState(action: .submit, enabled: free && !Self.trimmed(recoveryCodeText).isEmpty,
+            return ProfileActionState(action: .submit, enabled: mayChange && !Self.trimmed(recoveryCodeText).isEmpty,
                                       running: call == .recover)
         case .resendCode:
             return ProfileActionState(action: .submit, enabled: free && Self.looksLikeEmail(emailText),
@@ -357,7 +370,7 @@ final class ProfileModel {
     func toggle(_ panel: ProfilePanel) async {
         guard running == nil, Self.panels(storeKind).contains(panel) else { return }
         notice = nil
-        ownBalance = nil
+        pendingRecovery = nil
         copied = false
         guard self.panel != panel else {
             self.panel = nil
@@ -413,6 +426,8 @@ final class ProfileModel {
             } catch StoreKitError.userCancelled {
                 // Cancelled at the password prompt: nothing to say.
             } catch is CancellationError {
+            } catch is CreditsBusy {
+                // Another call runs; its button was disabled. Nothing happened.
             } catch {
                 notice = Self.failure(error, otherwise: String(localized: "Couldn’t restore purchases. Try again in a moment.",
                                                                 bundle: .module))
@@ -463,6 +478,8 @@ final class ProfileModel {
             do {
                 try await credits.link(code: code)
                 joined()
+            } catch is CreditsBusy {
+                // Another call runs; nothing was sent.
             } catch CreditsError.server("invalid_code") {
                 // An earlier reply may have been lost after the server joined
                 // the balances: then this wallet now has the other one's ID.
@@ -488,33 +505,14 @@ final class ProfileModel {
     // MARK: Recovery (sideload build)
 
     func useRecoveryCode() async {
-        await recover(replacingOwnBalance: false)
-    }
-
-    /// The user agreed to leave this Mac's own books for the code's wallet.
-    func confirmRecovery() async {
-        guard ownBalance != nil else { return }
-        await recover(replacingOwnBalance: true)
-    }
-
-    func cancelRecovery() {
-        ownBalance = nil
-    }
-
-    private func recover(replacingOwnBalance: Bool) async {
         let code = Self.trimmed(recoveryCodeText)
         guard storeKind == .direct, !code.isEmpty else { return }
         await run(.recover) {
-            ownBalance = nil
+            pendingRecovery = nil
             do {
-                switch try await credits.recover(code: code, replacingOwnBalance: replacingOwnBalance) {
-                case .recovered:
-                    recoveryCodeText = ""
-                    notice = ProfileNotice(tone: .success, systemImage: "checkmark.circle",
-                                           text: String(localized: "Your books are back on this Mac.", bundle: .module))
-                case .needsConfirmation(let own):
-                    ownBalance = own
-                }
+                recovered(try await credits.recover(code: code))
+            } catch is CreditsBusy {
+                // Another call runs; nothing was sent.
             } catch CreditsError.server("invalid_code") {
                 notice = Self.warning(String(localized: "This code doesn’t work. Check it and try again.", bundle: .module))
             } catch {
@@ -523,15 +521,65 @@ final class ProfileModel {
         }
     }
 
-    /// What this Mac leaves behind when the recovery code's wallet replaces it.
-    var ownBalanceText: String? {
-        guard let ownBalance else { return nil }
-        if ownBalance.unlimited != nil {
-            return String(localized: "This Mac has lifetime of its own. The recovery code from its purchase email brings it back.",
-                          bundle: .module)
+    /// The user agreed to leave this Mac's own books for the code's wallet:
+    /// the wallet of the first call, asked again if this Mac changed since.
+    func confirmRecovery() async {
+        guard let asked = pendingRecovery, storeKind == .direct else { return }
+        await run(.recover) {
+            pendingRecovery = nil
+            do {
+                recovered(try credits.confirmRecovery(asked))
+            } catch is CreditsBusy {
+                // Another call runs: the question stays.
+                pendingRecovery = asked
+            } catch {
+                notice = Self.failure(error)
+            }
         }
-        return String(localized: "This Mac has \(ownBalance.booksLeft) books of its own. The recovery code from their purchase email brings them back.",
-                      bundle: .module)
+    }
+
+    /// "Keep this Mac's books".
+    func cancelRecovery() {
+        pendingRecovery = nil
+    }
+
+    /// The page went away: nothing of the code's wallet stays.
+    func disappear() {
+        pendingRecovery = nil
+    }
+
+    private func recovered(_ outcome: CreditsAccount.RecoveryOutcome) {
+        switch outcome {
+        case .recovered:
+            recoveryCodeText = ""
+            notice = ProfileNotice(tone: .success, systemImage: "checkmark.circle",
+                                   text: String(localized: "Your books are back on this Mac.", bundle: .module))
+        case .needsConfirmation(let asked):
+            pendingRecovery = asked
+        }
+    }
+
+    /// What this Mac may leave behind when the recovery code's wallet
+    /// replaces it.
+    var ownBalanceText: String? {
+        switch pendingRecovery?.ownBalance {
+        case nil:
+            nil
+        case .lifetime?:
+            String(localized: "This Mac has lifetime of its own. To get it back later, you need its recovery code or a new link code.",
+                   bundle: .module)
+        case .books(let count)?:
+            String(localized: "This Mac has \(count) books of its own. To get them back later, you need their recovery code or a new link code.",
+                   bundle: .module)
+        case .unknown?:
+            String(localized: "This Mac may have books of its own. To get them back later, you need their recovery code or a new link code.",
+                   bundle: .module)
+        }
+    }
+
+    /// "Use the code anyway" is refused while another call runs.
+    var mayConfirmRecovery: Bool {
+        pendingRecovery != nil && running == nil && credits.mayChangeWallet
     }
 
     // MARK: New recovery code (sideload build)

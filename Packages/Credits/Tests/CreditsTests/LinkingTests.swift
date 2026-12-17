@@ -13,16 +13,17 @@ private final class TwoDevices {
 
     deinit { try? FileManager.default.removeItem(at: root) }
 
-    private func make(_ kind: StoreKind, wallets: InMemoryWalletStore) -> CreditsAccount {
+    private func make(_ kind: StoreKind, wallets: InMemoryWalletStore,
+                      storefront: (any Storefront)? = nil) -> CreditsAccount {
         CreditsAccount(
-            api: server, storefront: FakeStorefront(server: server, kind: kind), wallets: wallets,
+            api: server, storefront: storefront ?? FakeStorefront(server: server, kind: kind), wallets: wallets,
             archive: UnlockArchive(directory: root.appendingPathComponent("\(kind.rawValue)-archive")),
             verifier: ReceiptVerifier(publicKey: FakeCreditsServer.testPublicKey, accepted: [.production]),
             directory: root.appendingPathComponent("\(kind.rawValue)-state"))
     }
 
-    func appStore(books: Int) async throws -> CreditsAccount {
-        let account = make(.appStore, wallets: appStoreWallets)
+    func appStore(books: Int, storefront: (any Storefront)? = nil) async throws -> CreditsAccount {
+        let account = make(.appStore, wallets: appStoreWallets, storefront: storefront)
         await account.refresh()
         let id = try #require(account.account?.walletID)
         for _ in 0..<books { await server.credit(.books1, walletID: id) }
@@ -30,15 +31,32 @@ private final class TwoDevices {
         return account
     }
 
+    /// Another sideload wallet with `books` credits, and its recovery code.
+    func otherWallet(books: Int) async throws -> (walletID: String, code: String) {
+        let other = try await server.createWallet()
+        for _ in 0..<books { await server.credit(.books1, walletID: other.walletID) }
+        return (other.walletID, await server.recoveryCode(walletID: other.walletID))
+    }
+
+    /// Waits until the server received `count` calls of this kind.
+    func waitForRequest(_ call: FakeCreditsServer.Call, count: Int) async {
+        for _ in 0..<2000 {
+            if await server.count(call) >= count { return }
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        Issue.record("\(call) never reached \(count)")
+    }
+
     /// A sideload wallet with `books` credits; nil books: no wallet yet.
-    func direct(books: Int?) async throws -> CreditsAccount {
+    func direct(books: Int?, storefront: (any Storefront)? = nil, refresh: Bool = true) async throws -> CreditsAccount {
         if let books {
             let grant = try await server.createWallet()
             try directWallets.save(Wallet(walletID: grant.walletID, secret: grant.secret, environment: grant.environment))
             for _ in 0..<books { await server.credit(.books1, walletID: grant.walletID) }
         }
-        let account = make(.direct, wallets: directWallets)
-        await account.refresh()
+        let account = make(.direct, wallets: directWallets, storefront: storefront)
+        if refresh { await account.refresh() }
         return account
     }
 }
@@ -125,29 +143,264 @@ private final class TwoDevices {
     }
 
     /// This Mac's own balance is never replaced without asking: the other
-    /// wallet is only adopted once the caller confirms.
+    /// wallet is only adopted once the caller confirms, with the grant of
+    /// the first call.
     @Test func anotherWalletAsksBeforeReplacingThisMacsBalance() async throws {
         let devices = TwoDevices()
         let direct = try await devices.direct(books: 2)
         let ownWallet = try devices.directWallets.wallet(in: .production)
-        let other = try await devices.server.createWallet()
-        await devices.server.credit(.books10, walletID: other.walletID)
-        let code = await devices.server.recoveryCode(walletID: other.walletID)
+        let (other, code) = try await devices.otherWallet(books: 10)
 
-        let first = try await direct.recover(code: code)
-        guard case .needsConfirmation(let own) = first else {
-            Issue.record("expected a confirmation, got \(first)")
-            return
-        }
-        #expect(own.booksLeft == 2)
+        let asked = try #require(try await direct.recover(code: code).confirmation)
+        #expect(asked.ownBalance == .books(2))
         #expect(direct.account?.booksLeft == 2)
         #expect(try devices.directWallets.wallet(in: .production) == ownWallet)
 
-        #expect(try await direct.recover(code: code, replacingOwnBalance: true) == .recovered)
+        #expect(try direct.confirmRecovery(asked) == .recovered)
         #expect(direct.account?.booksLeft == 10)
+        #expect(try devices.directWallets.wallet(in: .production)?.walletID == other)
+        // No second call: exactly the grant the user was asked about.
+        #expect(await devices.server.count(.recoverWallet) == 1)
         // The old balance is still on the server, reachable with its own code.
         #expect(await devices.server.booksLeft(walletID: try #require(ownWallet).walletID) == 2)
     }
+
+    @Test func keepingThisMacsBooksLeavesTheStoredSecret() async throws {
+        let devices = TwoDevices()
+        let direct = try await devices.direct(books: 2)
+        let ownWallet = try devices.directWallets.wallet(in: .production)
+        let (_, code) = try await devices.otherWallet(books: 1)
+        #expect(try await direct.recover(code: code).confirmation != nil)
+        // Keeping is not confirming: nothing was stored.
+        #expect(try devices.directWallets.wallet(in: .production) == ownWallet)
+        await direct.refresh()
+        #expect(direct.account?.booksLeft == 2)
+    }
+
+    @Test func lifetimeAsksWithItsOwnWords() async throws {
+        let devices = TwoDevices()
+        let direct = try await devices.direct(books: 0)
+        await devices.server.setUnlimited(.lifetime, walletID: try #require(direct.account?.walletID))
+        await direct.refresh()
+        let (_, code) = try await devices.otherWallet(books: 1)
+        #expect(try await direct.recover(code: code).confirmation?.ownBalance == .lifetime)
+    }
+
+    /// a) A wallet is stored but its balance was never read here.
+    @Test func aWalletWithoutAKnownBalanceAsks() async throws {
+        let devices = TwoDevices()
+        let direct = try await devices.direct(books: 0, refresh: false)
+        #expect(direct.account == nil)
+        let (_, code) = try await devices.otherWallet(books: 1)
+        #expect(try await direct.recover(code: code).confirmation?.ownBalance == .unknown)
+    }
+
+    /// b) A website checkout was opened and its payment not counted yet.
+    @Test func anOpenedCheckoutAsks() async throws {
+        let devices = TwoDevices()
+        let direct = try await devices.direct(books: 0)
+        _ = try await direct.buy(.books3)
+        let (_, code) = try await devices.otherWallet(books: 1)
+        #expect(try await direct.recover(code: code).confirmation?.ownBalance == .unknown)
+    }
+
+    /// b) A payment on its way (paid, not counted).
+    @Test func aPaymentOnItsWayAsks() async throws {
+        let devices = TwoDevices()
+        let direct = try await devices.direct(books: 0, storefront: DirectScripted(server: devices.server, result: .paid(transactionID: nil)))
+        _ = try await direct.buy(.books3)
+        #expect(direct.paymentPending)
+        let (_, code) = try await devices.otherWallet(books: 1)
+        let asked = try #require(try await direct.recover(code: code).confirmation)
+        #expect(asked.ownBalance == .unknown)
+
+        // After the switch, the old wallet's payment no longer shows.
+        #expect(try direct.confirmRecovery(asked) == .recovered)
+        #expect(!direct.paymentPending)
+        #expect(direct.account?.booksLeft == 1)
+    }
+
+    /// b) A payment being sent, or refused.
+    @Test func aPaymentBeingSentOrRefusedAsks() async throws {
+        for result in [BuyResult.paidBeingSent(transactionID: 7),
+                       .refused(.server("not_verified"), transactionID: 8)] {
+            let devices = TwoDevices()
+            let direct = try await devices.direct(books: 0, storefront: DirectScripted(server: devices.server, result: result))
+            _ = try await direct.buy(.books1)
+            let (_, code) = try await devices.otherWallet(books: 1)
+            #expect(try await direct.recover(code: code).confirmation?.ownBalance == .unknown)
+        }
+    }
+
+    /// c) An unlock that did not finish (its reply was lost).
+    @Test func anUnfinishedUnlockAsks() async throws {
+        let devices = TwoDevices()
+        let direct = try await devices.direct(books: 1)
+        await devices.server.fail(.unlock, .after(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await direct.unlock(placed: Self.photos) }
+        #expect(direct.hasPendingUnlock(for: Self.photos))
+        await direct.refresh()
+        #expect(direct.account?.booksLeft == 0)
+        let (_, code) = try await devices.otherWallet(books: 1)
+        #expect(try await direct.recover(code: code).confirmation?.ownBalance == .unknown)
+    }
+
+    /// The same wallet never asks, even refused and with an unfinished unlock.
+    @Test func theSameRefusedWalletWithAnUnfinishedUnlockRecoversAtOnce() async throws {
+        let devices = TwoDevices()
+        let direct = try await devices.direct(books: 1)
+        let walletID = try #require(direct.account?.walletID)
+        await devices.server.fail(.unlock, .after(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await direct.unlock(placed: Self.photos) }
+        await devices.server.revokeSecrets(walletID: walletID)
+        await direct.refresh()
+        #expect(direct.refreshError == .server("unauthorized"))
+
+        let code = await devices.server.recoveryCode(walletID: walletID)
+        #expect(try await direct.recover(code: code) == .recovered)
+        #expect(direct.refreshError == nil)
+    }
+
+    @Test func aChangedBalanceBeforeConfirmingAsksAgain() async throws {
+        let devices = TwoDevices()
+        let direct = try await devices.direct(books: 2)
+        let ownWallet = try devices.directWallets.wallet(in: .production)
+        let (_, code) = try await devices.otherWallet(books: 1)
+        let asked = try #require(try await direct.recover(code: code).confirmation)
+
+        await devices.server.credit(.books3, walletID: try #require(ownWallet).walletID)
+        await direct.refresh()
+        let again = try #require(try direct.confirmRecovery(asked).confirmation)
+        #expect(again.ownBalance == .books(5))
+        #expect(try devices.directWallets.wallet(in: .production) == ownWallet)
+        #expect(try direct.confirmRecovery(again) == .recovered)
+        #expect(direct.account?.booksLeft == 1)
+        #expect(await devices.server.count(.recoverWallet) == 1)
+    }
+
+    @Test func aConfirmationNeverShowsItsSecret() async throws {
+        let devices = TwoDevices()
+        let direct = try await devices.direct(books: 2)
+        let (other, code) = try await devices.otherWallet(books: 1)
+        let asked = try #require(try await direct.recover(code: code).confirmation)
+        let grantSecret = try #require(await devices.server.lastGrantSecret)
+        for text in [String(describing: asked), String(reflecting: asked), "\(asked)", String(describing: Mirror(reflecting: asked).children.map(\.value))] {
+            #expect(!text.contains(grantSecret))
+            #expect(!text.contains(other))
+        }
+    }
+
+    // MARK: - One wallet call at a time
+
+    @Test func aSecondLinkWaitsForNothingAndChangesNothing() async throws {
+        let devices = TwoDevices()
+        let appStore = try await devices.appStore(books: 1)
+        let direct = try await devices.direct(books: 1)
+        let code = try await appStore.createLinkCode()
+        await devices.server.pause(.link)
+        let first = Task { try await direct.link(code: code.code) }
+        await devices.waitForRequest(.link, count: 1)
+        #expect(direct.isChangingWallet)
+        #expect(!direct.mayChangeWallet)
+        // Another page, or the same one opened again, is refused at once.
+        await #expect(throws: CreditsBusy.self) { try await direct.link(code: code.code) }
+        await #expect(throws: CreditsBusy.self) { try await direct.recover(code: "any") }
+        #expect(await devices.server.count(.link) == 1)
+        #expect(await devices.server.count(.recoverWallet) == 0)
+        await devices.server.resume(.link)
+        try await first.value
+        #expect(!direct.isChangingWallet)
+        #expect(direct.mayChangeWallet)
+    }
+
+    @Test func anUnlockWaitsWhileALinkRuns() async throws {
+        let devices = TwoDevices()
+        let appStore = try await devices.appStore(books: 1)
+        let direct = try await devices.direct(books: 1)
+        let code = try await appStore.createLinkCode()
+        await devices.server.pause(.link)
+        let link = Task { try await direct.link(code: code.code) }
+        await devices.waitForRequest(.link, count: 1)
+        await #expect(throws: CreditsBusy.self) { try await direct.unlock(placed: Self.photos) }
+        await #expect(throws: CreditsBusy.self) { try await direct.buy(.books1) }
+        #expect(await devices.server.count(.unlock) == 0)
+        #expect(await devices.server.count(.checkout) == 0)
+        // Reading the balance is never blocked.
+        await direct.refresh()
+        #expect(direct.refreshError == nil)
+        await devices.server.resume(.link)
+        try await link.value
+        _ = try await direct.unlock(placed: Self.photos)
+    }
+
+    @Test func aRecoveryWaitsWhileAnUnlockRuns() async throws {
+        let devices = TwoDevices()
+        let direct = try await devices.direct(books: 1)
+        let (_, code) = try await devices.otherWallet(books: 1)
+        await devices.server.pause(.unlock)
+        let unlock = Task { try await direct.unlock(placed: Self.photos) }
+        await devices.waitForRequest(.unlock, count: 1)
+        #expect(direct.isUnlocking)
+        #expect(!direct.mayChangeWallet)
+        await #expect(throws: CreditsBusy.self) { try await direct.recover(code: code) }
+        await #expect(throws: CreditsBusy.self) { try await direct.restore() }
+        #expect(await devices.server.count(.recoverWallet) == 0)
+        await devices.server.resume(.unlock)
+        _ = try await unlock.value
+        #expect(!direct.isUnlocking)
+        #expect(try await direct.recover(code: code).confirmation == nil)
+    }
+
+    @Test func aRestoreWaitsWhileAPurchaseRuns() async throws {
+        let devices = TwoDevices()
+        let storefront = DirectScripted(server: devices.server, result: .paid(transactionID: nil), kind: .appStore,
+                                        waitsOnOffers: true)
+        let appStore = try await devices.appStore(books: 0, storefront: storefront)
+        await devices.server.pause(.offers)
+        let buy = Task { try await appStore.buy(.books1) }
+        await devices.waitForRequest(.offers, count: 1)
+        #expect(appStore.isBuying)
+        let wallets = await devices.server.count(.appleWallet)
+        await #expect(throws: CreditsBusy.self) { try await appStore.restore() }
+        #expect(await devices.server.count(.appleWallet) == wallets)
+        await devices.server.resume(.offers)
+        _ = try await buy.value
+        try await appStore.restore()
+        #expect(await devices.server.count(.appleWallet) == wallets + 1)
+    }
+
+    @Test func aPurchaseWaitsWhileARestoreRuns() async throws {
+        let devices = TwoDevices()
+        let appStore = try await devices.appStore(books: 0)
+        await devices.server.pause(.appleWallet)
+        let restore = Task { try await appStore.restore() }
+        await devices.waitForRequest(.appleWallet, count: 2)
+        await #expect(throws: CreditsBusy.self) { try await appStore.buy(.books1) }
+        #expect(!appStore.isBuying)
+        await devices.server.resume(.appleWallet)
+        try await restore.value
+        _ = try await appStore.buy(.books1)
+        #expect(appStore.account?.booksLeft == 1)
+    }
+
+    @Test func aConfirmationWaitsWhileAnUnlockRuns() async throws {
+        let devices = TwoDevices()
+        let direct = try await devices.direct(books: 2)
+        let ownWallet = try devices.directWallets.wallet(in: .production)
+        let (_, code) = try await devices.otherWallet(books: 1)
+        let asked = try #require(try await direct.recover(code: code).confirmation)
+        await devices.server.pause(.unlock)
+        let unlock = Task { try await direct.unlock(placed: Self.photos) }
+        await devices.waitForRequest(.unlock, count: 1)
+        #expect(throws: CreditsBusy.self) { try direct.confirmRecovery(asked) }
+        #expect(try devices.directWallets.wallet(in: .production) == ownWallet)
+        await devices.server.resume(.unlock)
+        _ = try await unlock.value
+        // The balance changed meanwhile (2 → 1): asked again.
+        #expect(try direct.confirmRecovery(asked).confirmation?.ownBalance == .books(1))
+    }
+
+    static let photos = (0..<4).map { PhotoFingerprint(id: "photo-\($0)", capturedAt: nil, width: 100, height: 100) }
 
     @Test func theSameWalletNeverAsks() async throws {
         let devices = TwoDevices()
@@ -174,5 +427,30 @@ private final class TwoDevices {
         try await direct.resendRecoveryCode(email: "someone@example.com")
         try await direct.resendRecoveryCode(email: "nobody@example.com")
         #expect(await devices.server.count(.resendRecoveryCode) == 2)
+    }
+}
+
+private extension CreditsAccount.RecoveryOutcome {
+    var confirmation: CreditsAccount.RecoveryConfirmation? {
+        if case .needsConfirmation(let asked) = self { return asked }
+        return nil
+    }
+}
+
+/// Answers every purchase with one fixed result; wallets come from the fake.
+private struct DirectScripted: Storefront {
+    let server: FakeCreditsServer
+    let result: BuyResult
+    var kind: StoreKind = .direct
+    /// `buy` waits on the fake's `offers` call, so a test can pause it.
+    var waitsOnOffers = false
+    func offers() async throws -> [PackOffer] { [] }
+    func obtainWallet() async throws -> WalletGrant {
+        kind == .appStore ? try await server.appleWallet(appTransaction: "scripted") : try await server.createWallet()
+    }
+    func restoreWallet() async throws -> WalletGrant { try await obtainWallet() }
+    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
+        if waitsOnOffers { _ = try await server.offers() }
+        return result
     }
 }

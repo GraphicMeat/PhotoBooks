@@ -151,6 +151,8 @@ final class BookStepController {
         } catch StoreKitError.userCancelled {
             // Cancelled: nothing to say.
         } catch is CancellationError {
+        } catch is CreditsBusy {
+            // A wallet call from "Books and purchases" runs: nothing was bought.
         } catch {
             fail(.other)
         }
@@ -202,6 +204,7 @@ struct BookStepView: View {
             offers: controller.offers, storeKind: storeKind, busy: controller.busy,
             footer: .make(state: state, busy: controller.busy, isUsingCredit: model.isUsingCredit,
                           isBuyingElsewhere: credits.isBuying && controller.busy == nil,
+                          walletChanging: credits.isChangingWallet,
                           canOpenProfile: onOpenProfile != nil),
             showsOpenedPage: controller.showsOpenedPage(account: credits.account),
             tracker: tracker,

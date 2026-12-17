@@ -58,6 +58,9 @@ public actor FakeCreditsServer: CreditsAPI {
 
     /// Every call received, in order, including failed ones.
     public private(set) var requests: [Call] = []
+    /// The secret of the last wallet granted, for tests that check it never
+    /// shows up in text.
+    public private(set) var lastGrantSecret: String?
     /// The `requestID` of every unlock call received.
     public private(set) var unlockRequestIDs: [String] = []
 
@@ -293,6 +296,7 @@ public actor FakeCreditsServer: CreditsAPI {
     private func grant(_ walletID: String) throws -> WalletGrant {
         let secret = UUID().uuidString + UUID().uuidString
         secrets[secret] = walletID
+        lastGrantSecret = secret
         let account = try account(walletID)
         return WalletGrant(walletID: walletID, secret: secret, environment: account.environment, account: account)
     }

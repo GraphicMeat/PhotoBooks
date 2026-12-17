@@ -115,6 +115,15 @@ public final class CreditsAccount {
     /// A purchase is running. Only one starts at a time in the whole app,
     /// whichever window asks: `buy` does nothing meanwhile.
     public private(set) var isBuying = false
+    /// A restore, a link or a recovery runs: it may change this device's
+    /// wallet. Purchases and unlocks wait (they throw `CreditsBusy`).
+    public private(set) var isChangingWallet = false
+    /// An unlock runs.
+    public private(set) var isUnlocking = false
+    /// Restore, link and recovery may start: nothing else that changes or
+    /// spends the wallet runs in the whole app. Refreshes and store
+    /// deliveries never count.
+    public var mayChangeWallet: Bool { !isChangingWallet && !isBuying && !isUnlocking }
 
     private let api: any CreditsAPI
     private let storefront: any Storefront
@@ -331,6 +340,8 @@ public final class CreditsAccount {
     /// the archive before this returns, unless writing the archive failed.
     public func unlock(placed: [PhotoFingerprint]) async throws -> UnlockRecord {
         guard !placed.isEmpty else { throw UnlockError.emptyBook }
+        // Never while a restore, link or recovery may change the wallet.
+        guard !isChangingWallet else { throw CreditsBusy() }
 
         // Everything up to starting the task runs without suspending, so two
         // calls can never both decide to send a new request.
@@ -351,7 +362,11 @@ public final class CreditsAccount {
         }
         let task = Task { try await self.send(pending, placed: placed, mayReplaceConflict: true) }
         inFlight[pending.requestID] = (pending.baseline, task)
-        defer { inFlight[pending.requestID] = nil }
+        isUnlocking = true
+        defer {
+            inFlight[pending.requestID] = nil
+            isUnlocking = !inFlight.isEmpty
+        }
         return try await task.value
     }
 
@@ -361,6 +376,7 @@ public final class CreditsAccount {
     /// Buy is not a payment.
     public func buy(_ pack: BookPack) async throws -> URL? {
         guard !isBuying else { return nil }
+        guard !isChangingWallet else { throw CreditsBusy() }
         isBuying = true
         defer { isBuying = false }
         let atStart = account
@@ -444,6 +460,10 @@ public final class CreditsAccount {
     /// secret). The sideload build never replaces its wallet, since a new one
     /// would be empty; it reads the balance instead.
     public func restore() async throws {
+        try await changingWallet { try await restoreAlone() }
+    }
+
+    private func restoreAlone() async throws {
         if storefront.kind == .appStore {
             _ = try await obtainWallet(restoring: true)
             // Payments the server refused earlier are sent again now.
@@ -462,11 +482,63 @@ public final class CreditsAccount {
     public enum RecoveryOutcome: Equatable, Sendable {
         /// This device uses the code's wallet now.
         case recovered
-        /// The code belongs to another wallet, and this device's own has
-        /// books or lifetime (the account here). Nothing changed: call again
-        /// with `replacingOwnBalance` once the user agrees. The own balance
-        /// stays on the server, reachable with its own recovery code.
-        case needsConfirmation(Account)
+        /// The code belongs to another wallet and this device may lose a
+        /// balance of its own. Nothing changed: pass it to
+        /// `confirmRecovery(_:)` once the user agrees.
+        case needsConfirmation(RecoveryConfirmation)
+    }
+
+    /// What this device may leave behind when a recovery code's wallet
+    /// replaces its own.
+    public enum OwnBalance: Equatable, Sendable {
+        case books(Int)
+        case lifetime
+        /// Not known for sure: no balance read yet, a payment not counted,
+        /// or an unlock not finished.
+        case unknown
+    }
+
+    /// A recovery the user still has to agree to. It holds the wallet the
+    /// server granted for the code, never shown in text.
+    public struct RecoveryConfirmation: Equatable, Sendable, CustomStringConvertible,
+                                        CustomDebugStringConvertible, CustomReflectable {
+        public let ownBalance: OwnBalance
+        fileprivate let grant: WalletGrant
+        fileprivate let askedSecret: String?
+
+        public var description: String { "RecoveryConfirmation(\(ownBalance))" }
+        public var debugDescription: String { description }
+        public var customMirror: Mirror { Mirror(self, children: ["ownBalance": ownBalance]) }
+    }
+
+    /// The user agreed: this device uses the wallet granted by the first
+    /// call, without asking the server again. If this device's wallet or
+    /// balance changed since the question, it asks again instead.
+    public func confirmRecovery(_ confirmation: RecoveryConfirmation) throws -> RecoveryOutcome {
+        try changingWallet {
+            let now = ownBalance(replacedBy: confirmation.grant.walletID)
+            guard now == confirmation.ownBalance, wallet?.secret == confirmation.askedSecret else {
+                guard let now else { return try recovered(with: confirmation.grant) }
+                return .needsConfirmation(RecoveryConfirmation(ownBalance: now, grant: confirmation.grant,
+                                                               askedSecret: wallet?.secret))
+            }
+            return try recovered(with: confirmation.grant)
+        }
+    }
+
+    /// Adopts a recovered wallet. Payment tracking of the wallet it
+    /// replaces never applies to the new one; store transactions not yet
+    /// delivered are still awaited and go to the new wallet.
+    private func recovered(with grant: WalletGrant) throws -> RecoveryOutcome {
+        if wallet?.walletID != grant.walletID {
+            balancePending = false
+            paymentBaseline = nil
+            openedCheckout = nil
+            countedUnreadAfter = nil
+            updatePaymentState()
+        }
+        _ = try adopt(grant)
+        return .recovered
     }
 
     /// App Store build: a code that joins another device's balance into
@@ -478,23 +550,26 @@ public final class CreditsAccount {
     /// Sideload build: joins this wallet into the one that made `code`, for
     /// good. The balance shown afterwards is the joined one.
     public func link(code: String) async throws {
-        let (reply, sent) = try await authorized { [api] wallet in
-            try await api.link(code: code, secret: wallet.secret)
+        try await changingWallet {
+            let (reply, sent) = try await authorized { [api] wallet in
+                try await api.link(code: code, secret: wallet.secret)
+            }
+            if apply(reply, from: sent) == .outOfOrder { _ = await readAccountAgain() }
         }
-        if apply(reply, from: sent) == .outOfOrder { _ = await readAccountAgain() }
     }
 
     /// Sideload build: uses the wallet of a recovery code on this device,
-    /// with a new secret. A wrong code throws and changes nothing.
-    /// - Parameter replacingOwnBalance: the user agreed to leave this
-    ///   device's own books for the code's wallet.
-    public func recover(code: String, replacingOwnBalance: Bool = false) async throws -> RecoveryOutcome {
-        let grant = try await api.recoverWallet(code: code)
-        if !replacingOwnBalance, let own = ownBalance(replacedBy: grant.walletID) {
-            return .needsConfirmation(own)
+    /// with a new secret. A wrong code throws and changes nothing. When the
+    /// code belongs to another wallet and this device may have a balance of
+    /// its own, nothing changes until `confirmRecovery(_:)`.
+    public func recover(code: String) async throws -> RecoveryOutcome {
+        try await changingWallet {
+            let grant = try await api.recoverWallet(code: code)
+            if let own = ownBalance(replacedBy: grant.walletID) {
+                return .needsConfirmation(RecoveryConfirmation(ownBalance: own, grant: grant, askedSecret: wallet?.secret))
+            }
+            return try recovered(with: grant)
         }
-        _ = try adopt(grant)
-        return .recovered
     }
 
     /// Asks the server to email a new recovery code. It answers the same
@@ -503,13 +578,48 @@ public final class CreditsAccount {
         try await api.resendRecoveryCode(email: email)
     }
 
-    /// This device's last known balance when another wallet would replace
-    /// it and it holds books or lifetime; nil when nothing would be left
-    /// behind. Receipts of paid books stay in the archive either way.
-    private func ownBalance(replacedBy walletID: String) -> Account? {
-        guard let wallet, wallet.walletID != walletID,
-              let account, account.booksLeft > 0 || account.unlimited != nil else { return nil }
-        return account
+    /// What this device may leave behind when another wallet replaces
+    /// it; nil when nothing would be (no wallet here, the same wallet, or
+    /// an empty balance with nothing on its way). Receipts of paid books
+    /// stay in the archive either way.
+    private func ownBalance(replacedBy walletID: String) -> OwnBalance? {
+        let current: Wallet?
+        do {
+            current = try wallet ?? Self.storedWallet(in: wallets, accepted: verifier.accepted)
+        } catch {
+            // The store cannot be read: it may hold a paid wallet.
+            return .unknown
+        }
+        guard let current, current.walletID != walletID else { return nil }
+        let unsure = account == nil || balancePending || openedCheckout != nil || countedUnreadAfter != nil
+            || !awaitedPayments.isEmpty || !refusedPayments.isEmpty
+            || !pendingRequests.isEmpty || !inFlight.isEmpty
+        if unsure { return .unknown }
+        guard let account else { return .unknown }
+        if account.unlimited != nil { return .lifetime }
+        return account.booksLeft > 0 ? .books(account.booksLeft) : nil
+    }
+
+    // MARK: - One wallet call at a time
+
+    /// Runs a call that can change this device's wallet: alone, never
+    /// together with another one, a purchase or an unlock. The check and
+    /// the claim happen before the first suspension.
+    private func changingWallet<T>(_ call: () async throws -> T) async throws -> T {
+        try claimWalletChange()
+        defer { isChangingWallet = false }
+        return try await call()
+    }
+
+    private func changingWallet<T>(_ call: () throws -> T) throws -> T {
+        try claimWalletChange()
+        defer { isChangingWallet = false }
+        return try call()
+    }
+
+    private func claimWalletChange() throws {
+        guard mayChangeWallet else { throw CreditsBusy() }
+        isChangingWallet = true
     }
 
     /// A payment without a transaction ID (the website's): pending unless
@@ -824,6 +934,12 @@ public final class CreditsAccount {
         try? CreditsJSON.encoder.encode(CachedAccount(account: cached, updatedAt: updatedAt))
             .write(to: cacheURL, options: .atomic)
     }
+}
+
+/// Another call that changes this device's wallet, a purchase or an unlock
+/// runs: nothing was sent. Not a success and not a failure to show.
+public struct CreditsBusy: Error, Equatable, Sendable {
+    public init() {}
 }
 
 /// The unlock call itself definitely refused the request.

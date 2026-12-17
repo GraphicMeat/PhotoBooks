@@ -155,9 +155,10 @@ public struct BookBrowserView: View {
     @AppStorage("editor-canvas-background-color") private var canvasBackgroundHex = "#D9D9D9"
     @State private var zoomMode: EditorZoomMode = .fitSpread
     @State private var effectiveZoomPercentage = 100.0
-    #if os(iOS)
-    /// "Books and purchases"; the Mac has it in the app menu.
+    /// "Books and purchases": the iOS Book menu; on the Mac, the app menu
+    /// reads it through the focused value below.
     @Environment(\.openProfile) private var openProfile
+    #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var zoomedPage: ZoomTarget?
     @State private var showReorderSheet = false
@@ -203,7 +204,10 @@ public struct BookBrowserView: View {
         .task { await editor.runMissingPhotoSweep() }
         .task { editor.runPreflightNow() }
         .onChange(of: document.book) { editor.schedulePreflight() }
-        .focusedSceneValue(\.exportModel, exportModel)
+        // With an editor sheet or "Books and purchases" open, Export… and
+        // "Books and Purchases…" would open behind it (or once it closes).
+        .focusedSceneValue(\.exportModel, editorSheetOpen || openProfile?.isPresented == true ? nil : exportModel)
+        .focusedSceneValue(\.editorSheetOpen, editorSheetOpen)
         .exportFlow(model: exportModel, editor: editor)
         .sheet(item: $editor.cropEditingContext) { context in
             CropEditorView(context: context, imageStore: imageStore)
@@ -222,6 +226,16 @@ public struct BookBrowserView: View {
             PresetPickerView()
                 .environment(editor)
         }
+    }
+
+    /// A sheet of the editor covers the window.
+    private var editorSheetOpen: Bool {
+        var open = editor.cropEditingContext != nil || editor.textEditingContext != nil
+            || showRelinkSheet || showPresetPicker
+        #if os(iOS)
+        open = open || showReorderSheet
+        #endif
+        return open
     }
 
     // MARK: Selection binding (sidebar/list selection lives on the model)

@@ -7,8 +7,9 @@ import XCTest
 /// hidden window-level Escape button. Escape must close the flow from the
 /// check step and from the book step, and once the flow is closed the
 /// editor's keyboard must work again without a click: the arrow keys move
-/// the page selection, Escape clears a selected photo. Text being edited in
-/// the text sheet when the export opens is kept.
+/// the page selection, Escape clears a selected photo. While an editor
+/// sheet is open, File > Export… is disabled, so the flow never opens behind
+/// it, and text being edited there is kept.
 ///
 /// `-creditsFakeServer YES`: the DEBUG in-memory credits server, so the book
 /// step needs no network.
@@ -153,8 +154,16 @@ final class ExportKeyboardUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(actions.waitForNonExistence(timeout: 5), "Escape did not clear the photo after the export")
 
-        // Text being edited when the export opens stays in its sheet, and
-        // Done still commits it.
+        app.terminate()
+    }
+
+    /// The text sheet is open with text typed: File > Export… is disabled,
+    /// so the flow cannot open behind the sheet. The text stays, Done
+    /// commits it, and Export… is enabled again once the sheet is closed.
+    @MainActor
+    func testExportIsDisabledWhileTheTextSheetIsOpen() throws {
+        let app = try launch()
+        let check = app.buttons["preflight-continue"]
         thumbnail(app, 0).click()
         let texts = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'slot-text-'"))
@@ -166,24 +175,45 @@ final class ExportKeyboardUITests: XCTestCase {
         field.click()
         app.typeKey(.rightArrow, modifierFlags: .command)
         field.typeText(" Kept words")
-        openExport(app)
-        XCTAssertTrue(check.waitForExistence(timeout: 10), "The check step did not open")
-        attachScreenshot(app, "export-over-text-sheet")
-        XCTAssertTrue(field.exists, "Opening the export closed the text sheet")
+
+        app.menuBars.menuBarItems["File"].click()
+        let export = app.menuBars.menuItems
+            .matching(NSPredicate(format: "title BEGINSWITH 'Export'")).firstMatch
+        XCTAssertTrue(export.waitForExistence(timeout: 5), "File > Export… missing")
+        attachScreenshot(app, "file-menu-over-text-sheet")
+        XCTAssertFalse(export.isEnabled, "File > Export… is enabled while the text sheet is open")
+        if export.isEnabled { export.click() } else { app.typeKey(.escape, modifierFlags: []) }
+        XCTAssertFalse(check.waitForExistence(timeout: 3), "The export flow opened behind the text sheet")
+        XCTAssertTrue(field.exists, "The text sheet closed")
         XCTAssertTrue((field.value as? String ?? "").hasSuffix(" Kept words"),
-                      "Opening the export lost the text: \(String(describing: field.value))")
+                      "The typed text was lost: \(String(describing: field.value))")
+        // "Books and Purchases…" in the app menu: not queued behind the sheet.
+        app.menuBars.menuBarItems.element(boundBy: 1).click()
+        let profile = app.menuBars.menuItems["Books and Purchases…"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 5), "Books and Purchases… missing")
+        XCTAssertFalse(profile.isEnabled, "Books and Purchases… is enabled while the text sheet is open")
+        if profile.isEnabled { profile.click() } else { app.typeKey(.escape, modifierFlags: []) }
+
         app.buttons["text-editor-done"].click()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Done did not close the text sheet")
-        app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(check.waitForNonExistence(timeout: 5), "Escape did not close the flow after the text sheet")
         // Done committed it: the slot's editor opens on the edited text.
         // (The canvas draws the text, so it has no label to query.)
-        attachScreenshot(app, "after-text-sheet")
         texts.firstMatch.doubleClick()
         XCTAssertTrue(field.waitForExistence(timeout: 5), "The text sheet did not open again")
         XCTAssertTrue((field.value as? String ?? "").hasSuffix(" Kept words"),
                       "The edited text was not committed: \(String(describing: field.value))")
         app.buttons["text-editor-cancel"].click()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Cancel did not close the text sheet")
+        XCTAssertFalse(app.buttons["profile-done"].waitForExistence(timeout: 2),
+                       "Books and Purchases opened by itself after the text sheet closed")
+
+        // Enabled again without the sheet.
+        app.menuBars.menuBarItems["File"].click()
+        XCTAssertTrue(export.waitForExistence(timeout: 5), "File > Export… missing")
+        XCTAssertTrue(export.isEnabled, "File > Export… stays disabled after the text sheet closed")
+        export.click()
+        XCTAssertTrue(check.waitForExistence(timeout: 10), "The check step did not open")
+        app.typeKey(.escape, modifierFlags: [])
         app.terminate()
     }
 }

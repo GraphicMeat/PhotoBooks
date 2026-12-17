@@ -29,6 +29,18 @@ private struct CancellingStorefront: Credits.Storefront {
     func restoreWallet() async throws -> WalletGrant { throw StoreKitError.userCancelled }
 }
 
+/// Purchases wait on the fake's `offers` call, so a test can pause them.
+private struct WaitingStorefront: Credits.Storefront {
+    let fake: FakeStorefront
+    var kind: StoreKind { .appStore }
+    func offers() async throws -> [PackOffer] { [] }
+    func obtainWallet() async throws -> WalletGrant { try await fake.obtainWallet() }
+    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
+        _ = try await fake.server.offers()
+        return try await fake.buy(pack, wallet: wallet)
+    }
+}
+
 /// A fake server shared by every device of a test, in-memory wallets and
 /// temporary folders. Never the network or the Keychain.
 @MainActor
@@ -563,13 +575,14 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         let direct = try await h.credits(.direct, books: 2)
         let other = try await h.server.createWallet()
         await h.server.credit(.books10, walletID: other.walletID)
+        let code = await h.server.recoveryCode(walletID: other.walletID)
         let model = h.model(direct, .direct)
         await model.toggle(.recoveryCode)
-        model.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
+        model.recoveryCodeText = code
 
         await model.useRecoveryCode()
         #expect(model.ownBalanceText
-                == "This Mac has 2 books of its own. The recovery code from their purchase email brings them back.")
+                == "This Mac has 2 books of its own. To get them back later, you need their recovery code or a new link code.")
         #expect(page(model).header == .books(2))
         #expect(model.notice == nil)
 
@@ -582,6 +595,190 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         #expect(model.ownBalanceText == nil)
         #expect(page(model).header == .books(10))
         #expect(model.notice?.text == "Your books are back on this Mac.")
+        // The grant of the first call, never a second one.
+        #expect(await h.server.count(.recoverWallet) == 2)
+    }
+
+    @Test func lifetimeAndAnUnknownBalanceGetTheirOwnWords() async throws {
+        let h = Harness()
+        let direct = try await h.credits(.direct, books: 0)
+        await h.server.setUnlimited(.lifetime, walletID: try #require(direct.account?.walletID))
+        await direct.refresh()
+        let other = try await h.server.createWallet()
+        let model = h.model(direct, .direct)
+        await model.toggle(.recoveryCode)
+        model.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
+        await model.useRecoveryCode()
+        #expect(model.ownBalanceText
+                == "This Mac has lifetime of its own. To get it back later, you need its recovery code or a new link code.")
+
+        // A website checkout opened and not counted: maybe books of its own.
+        let open = try await h.credits(.direct, books: 0)
+        _ = try await open.buy(.books3)
+        let asking = h.model(open, .direct)
+        await asking.toggle(.recoveryCode)
+        asking.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
+        await asking.useRecoveryCode()
+        #expect(asking.ownBalanceText
+                == "This Mac may have books of its own. To get them back later, you need their recovery code or a new link code.")
+    }
+
+    /// The question goes away with the code it was asked for.
+    @Test func theQuestionIsDroppedWithItsCode() async throws {
+        let h = Harness()
+        let direct = try await h.credits(.direct, books: 2)
+        let other = try await h.server.createWallet()
+        let code = await h.server.recoveryCode(walletID: other.walletID)
+        let model = h.model(direct, .direct)
+
+        func ask() async {
+            if model.panel != .recoveryCode { await model.toggle(.recoveryCode) }
+            model.recoveryCodeText = code
+            await model.useRecoveryCode()
+            #expect(model.ownBalanceText != nil)
+        }
+        await ask()
+        model.recoveryCodeText = code + " "
+        #expect(model.ownBalanceText == nil)
+        await model.confirmRecovery()
+        #expect(page(model).header == .books(2))
+
+        await ask()
+        await model.toggle(.recoveryCode)
+        #expect(model.ownBalanceText == nil)
+
+        await ask()
+        model.disappear()
+        #expect(model.ownBalanceText == nil)
+        await model.confirmRecovery()
+        #expect(page(model).header == .books(2))
+    }
+
+    // MARK: - One wallet call in the whole app
+
+    @Test func aPageOpenedAgainDuringALinkWaits() async throws {
+        let h = Harness()
+        let appStore = try await h.credits(.appStore, books: 3)
+        let code = try await appStore.createLinkCode().code
+        let direct = try await h.credits(.direct, books: 1)
+        let first = h.model(direct, .direct)
+        await first.toggle(.enterLinkCode)
+        first.linkCodeText = code
+        await h.server.pause(.link)
+        let joining = Task { await first.join() }
+        try await waitUntil { direct.isChangingWallet }
+
+        // The page closed and opened again: a new model on the same account.
+        let again = h.model(direct, .direct)
+        #expect(page(again).buyMore?.enabled == false)
+        await again.toggle(.enterLinkCode)
+        again.linkCodeText = code
+        #expect(again.submit?.enabled == false)
+        await again.join()
+        await again.toggle(.enterLinkCode)
+        await again.toggle(.recoveryCode)
+        again.recoveryCodeText = "any"
+        #expect(again.submit?.enabled == false)
+        await again.useRecoveryCode()
+        #expect(again.notice == nil)
+        #expect(await h.server.count(.link) == 1)
+        #expect(await h.server.count(.recoverWallet) == 0)
+
+        await h.server.resume(.link)
+        await joining.value
+        #expect(again.submit?.enabled == true)
+        #expect(page(again).buyMore?.enabled == true)
+    }
+
+    @Test func twoPagesRestoreOnce() async throws {
+        let h = Harness()
+        let credits = try await h.credits(.appStore, books: 1)
+        let one = h.model(credits, .appStore)
+        let two = h.model(credits, .appStore)
+        await h.server.pause(.appleWallet)
+        let restoring = Task { await one.restore() }
+        try await waitUntil { credits.isChangingWallet }
+        let wallets = await h.server.count(.appleWallet)
+        #expect(page(two).action(.restore)?.enabled == false)
+        #expect(page(two).buyMore?.enabled == false)
+        await two.restore()
+        #expect(two.notice == nil)
+        #expect(await h.server.count(.appleWallet) == wallets)
+        await h.server.resume(.appleWallet)
+        await restoring.value
+        #expect(page(two).action(.restore)?.enabled == true)
+    }
+
+    @Test func noRestoreWhileTheBookStepBuys() async throws {
+        let h = Harness()
+        let front = WaitingStorefront(fake: FakeStorefront(server: h.server, kind: .appStore))
+        let credits = try await h.credits(.appStore, books: 0, storefront: front)
+        let model = h.model(credits, .appStore)
+        await h.server.pause(.offers)
+        let buying = Task { try await credits.buy(.books1) }
+        try await waitUntil { credits.isBuying }
+        #expect(page(model).action(.restore)?.enabled == false)
+        let wallets = await h.server.count(.appleWallet)
+        await model.restore()
+        #expect(model.notice == nil)
+        #expect(await h.server.count(.appleWallet) == wallets)
+        await h.server.resume(.offers)
+        _ = try await buying.value
+        #expect(page(model).action(.restore)?.enabled == true)
+    }
+
+    @Test func noRecoveryWhileTheBookStepUsesACredit() async throws {
+        let h = Harness()
+        let direct = try await h.credits(.direct, books: 1)
+        let export = ExportModel(document: BookDocument(book: Self.book(photos: 6)), imageStore: NoImages(), credits: direct)
+        let other = try await h.server.createWallet()
+        let model = h.model(direct, .direct, book: export)
+        await model.toggle(.recoveryCode)
+        model.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
+        await h.server.pause(.unlock)
+        let unlocking = Task { await export.useCredit(undoManager: nil) }
+        try await waitUntil { direct.isUnlocking }
+        #expect(model.submit?.enabled == false)
+        await model.useRecoveryCode()
+        #expect(model.notice == nil)
+        #expect(await h.server.count(.recoverWallet) == 0)
+        await h.server.resume(.unlock)
+        await unlocking.value
+        #expect(model.submit?.enabled == true)
+    }
+
+    @Test func noCreditIsUsedWhileALinkRuns() async throws {
+        let h = Harness()
+        let appStore = try await h.credits(.appStore, books: 3)
+        let direct = try await h.credits(.direct, books: 1)
+        let export = ExportModel(document: BookDocument(book: Self.book(photos: 6)), imageStore: NoImages(), credits: direct)
+        export.begin()
+        export.continueFromPreflight()
+        let step = BookStepController(services: .live(model: export, credits: direct))
+        let model = h.model(direct, .direct, book: export)
+        await model.toggle(.enterLinkCode)
+        model.linkCodeText = try await appStore.createLinkCode().code
+        await h.server.pause(.link)
+        let joining = Task { await model.join() }
+        try await waitUntil { direct.isChangingWallet }
+
+        let state = BookStepState.current(model: export, credits: direct, storeKind: .direct, controller: step)
+        let footer = BookStepFooter.make(state: state, busy: step.busy, isUsingCredit: export.isUsingCredit,
+                                         isBuyingElsewhere: false, walletChanging: direct.isChangingWallet,
+                                         canOpenProfile: true)
+        #expect(footer.buttons.first { $0.role == .useCredit }?.enabled == false)
+        #expect(footer.buyEnabled == false)
+        // Pressed anyway (a key, a second window): nothing is sent, nothing is shown.
+        await step.useCredit(undoManager: nil, storeKind: .direct)
+        #expect(export.bookStepError == nil)
+        #expect(step.visibleFailure(updatedAt: direct.updatedAt, callRunning: false) == nil)
+        await step.buy(.books1)
+        #expect(step.visibleFailure(updatedAt: direct.updatedAt, callRunning: false) == nil)
+        #expect(await h.server.count(.unlock) == 0)
+        #expect(await h.server.count(.checkout) == 0)
+
+        await h.server.resume(.link)
+        await joining.value
     }
 
     // MARK: - New recovery code (sideload build)

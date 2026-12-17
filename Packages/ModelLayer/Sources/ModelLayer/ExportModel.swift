@@ -217,6 +217,9 @@ public final class ExportModel {
             // book changed during the call.
             let record = try await credits.unlock(placed: placed)
             document.addUnlock(record, undoManager: undoManager)
+        } catch is CreditsBusy {
+            // A wallet call from "Books and purchases" runs: nothing was
+            // sent, and there is nothing to show.
         } catch {
             bookStepError = Self.bookStepError(for: error)
         }

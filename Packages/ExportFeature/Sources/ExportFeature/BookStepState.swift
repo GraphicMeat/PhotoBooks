@@ -230,9 +230,12 @@ struct BookStepFooter: Equatable {
     var roles: [Role] { buttons.map(\.role) }
 
     static func make(state: BookStepState, busy: BookStepController.Busy?, isUsingCredit: Bool,
-                     isBuyingElsewhere: Bool, canOpenProfile: Bool) -> BookStepFooter {
+                     isBuyingElsewhere: Bool, walletChanging: Bool = false,
+                     canOpenProfile: Bool) -> BookStepFooter {
         let creditRunning = busy == .credit || isUsingCredit
-        let anyRunning = busy != nil || isUsingCredit
+        // A restore, link or recovery from "Books and purchases" changes the
+        // wallet: no credit is used and nothing is bought meanwhile.
+        let anyRunning = busy != nil || isUsingCredit || walletChanging
         // Never prominent, never the default action, and not while a credit
         // is being used: the export would start locked.
         let sponsorPages = Button(role: .continueWithSponsorPages, enabled: !creditRunning)

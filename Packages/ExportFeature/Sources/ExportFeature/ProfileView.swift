@@ -10,19 +10,28 @@ import UIKit
 #endif
 
 /// Opens "Books and purchases" over a window. Equal while it belongs to
-/// the same window, so views that read it are not redrawn for nothing.
+/// the same window in the same state, so views that read it are not
+/// redrawn for nothing.
 public struct OpenProfileAction: Equatable {
     private let id: AnyHashable
     private let open: @MainActor () -> Void
+    /// The page is open over this window now.
+    public let isPresented: Bool
 
-    public init(id: AnyHashable, _ open: @escaping @MainActor () -> Void) {
+    public init(id: AnyHashable, isPresented: Bool = false, _ open: @escaping @MainActor () -> Void) {
         self.id = id
+        self.isPresented = isPresented
         self.open = open
     }
 
-    @MainActor public func callAsFunction() { open() }
+    @MainActor public func callAsFunction() {
+        guard !isPresented else { return }
+        open()
+    }
 
-    public static func == (lhs: OpenProfileAction, rhs: OpenProfileAction) -> Bool { lhs.id == rhs.id }
+    public static func == (lhs: OpenProfileAction, rhs: OpenProfileAction) -> Bool {
+        lhs.id == rhs.id && lhs.isPresented == rhs.isPresented
+    }
 }
 
 extension EnvironmentValues {
@@ -33,6 +42,10 @@ extension EnvironmentValues {
 extension FocusedValues {
     /// The focused window's way to open "Books and purchases", for the app menu.
     @Entry public var openProfile: OpenProfileAction?
+    /// True while an editor sheet (text, crop, relink, preset) covers the
+    /// focused window: the page would open behind it, or only once it
+    /// closes, so the menu item is disabled.
+    @Entry public var editorSheetOpen: Bool?
 }
 
 // MARK: - Live page
@@ -71,6 +84,8 @@ public struct ProfileView: View {
                 model = ProfileModel(credits: credits, book: book, storeKind: storeKind, copy: Clipboard.copy)
             }
         }
+        // A recovery not agreed to is forgotten with the page.
+        .onDisappear { model?.disappear() }
         #if os(macOS)
         .frame(minWidth: 680, idealWidth: 700, minHeight: 600, idealHeight: 720)
         #endif
@@ -96,6 +111,7 @@ enum Clipboard {
 /// window, or its own window when no document window is open.
 public struct ProfileCommands: Commands {
     @FocusedValue(\.openProfile) private var openProfile
+    @FocusedValue(\.editorSheetOpen) private var editorSheetOpen
     @Environment(\.openWindow) private var openWindow
 
     public init() {}
@@ -109,6 +125,8 @@ public struct ProfileCommands: Commands {
                     openWindow(id: ProfileView.windowID)
                 }
             }
+            // Never behind another sheet, and never queued until it closes.
+            .disabled(editorSheetOpen == true || openProfile?.isPresented == true)
         }
     }
 }
@@ -437,8 +455,12 @@ struct ProfileScreen: View {
         Group {
             panelTitle(String(localized: "Use this balance on another device", bundle: .module))
             paragraph(String(localized: "Enter this code in PhotoBooks on your other device. It works once.", bundle: .module))
+            // Leading, like the rest of the panel: a TimelineView centres
+            // several views it is given.
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                linkCode(model.linkCodeDisplay(at: context.date))
+                VStack(alignment: .leading, spacing: 12) {
+                    linkCode(model.linkCodeDisplay(at: context.date))
+                }
             }
             panelNotice
         }

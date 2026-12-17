@@ -7147,38 +7147,6 @@
         }
       }
     },
-    "This Mac has lifetime of its own. The recovery code from its purchase email brings it back." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Mac has lifetime of its own. The recovery code from its purchase email brings it back."
-          }
-        }
-      }
-    },
-    "This Mac has %lld books of its own. The recovery code from their purchase email brings them back." : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "This Mac has %lld book of its own. The recovery code from its purchase email brings it back."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "This Mac has %lld books of its own. The recovery code from their purchase email brings them back."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "If we know this address, a new code is on its way." : {
       "localizations" : {
         "en" : {
@@ -7724,6 +7692,51 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "books left to export"
+          }
+        }
+      }
+    },
+    "This Mac has %lld books of its own. To get them back later, you need their recovery code or a new link code." : {
+      "comment" : "Before a recovery code replaces this Mac's balance. The number of books this Mac has.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This Mac has %lld book of its own. To get it back later, you need its recovery code or a new link code."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This Mac has %lld books of its own. To get them back later, you need their recovery code or a new link code."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This Mac has lifetime of its own. To get it back later, you need its recovery code or a new link code." : {
+      "comment" : "Before a recovery code replaces this Mac's lifetime pack.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac has lifetime of its own. To get it back later, you need its recovery code or a new link code."
+          }
+        }
+      }
+    },
+    "This Mac may have books of its own. To get them back later, you need their recovery code or a new link code." : {
+      "comment" : "Before a recovery code replaces this Mac's balance, when it is not known for sure (a payment or an export not finished).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac may have books of its own. To get them back later, you need their recovery code or a new link code."
           }
         }
       }

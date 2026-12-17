@@ -62,7 +62,7 @@ public struct ContentView: View {
     }
 
     private var openProfile: OpenProfileAction {
-        OpenProfileAction(id: ObjectIdentifier(session)) { showsProfile = true }
+        OpenProfileAction(id: ObjectIdentifier(session), isPresented: showsProfile) { showsProfile = true }
     }
 
     private var route: ContentRoute {
