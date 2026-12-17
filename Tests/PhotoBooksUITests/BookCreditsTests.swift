@@ -83,7 +83,7 @@ final class BookCreditsTests: XCTestCase {
         XCTAssertFalse(app.buttons["export-use-credit"].exists)
         picture("01-book-step-prices")
         app.buttons["export-book-continue"].click()
-        let free = try export(to: exports.appendingPathComponent("free.pdf"))
+        let free = try export(to: exports.appendingPathComponent("free.pdf"), checkingThankYou: true)
 
         // Buy 3: the step offers a credit.
         openBookStep()
@@ -107,7 +107,9 @@ final class BookCreditsTests: XCTestCase {
         let paid = try export(to: exports.appendingPathComponent("paid.pdf"))
 
         XCTAssertEqual(free.numberOfPages, paid.numberOfPages + 2, "A digital free export adds exactly two pages")
-        XCTAssertEqual(sponsorPages(free), 2, "The free export has no sponsor pages")
+        XCTAssertEqual(sponsorPages(free), 2, "The free export does not have 2 sponsor pages. They are "
+                       + "counted by link annotations to mailvaultapp.com: a sponsor page without that link "
+                       + "counts as none")
         XCTAssertEqual(sponsorPages(paid), 0, "The paid export still has sponsor pages")
         for pdf in [free, paid] {
             XCTAssertTrue(pdf.isEncrypted, "Exports must be locked against changes")
@@ -192,9 +194,12 @@ final class BookCreditsTests: XCTestCase {
     ///
     /// That it is then finished cannot be shown here: StoreKit Testing drops
     /// an unfinished consumable from `Transaction.unfinished` by itself about
-    /// a second after the purchase, finished or not. The same is why the
-    /// first launch quits right after the payment note: waiting there loses
-    /// the transaction before the relaunch.
+    /// 1 to 1.5 s after the purchase, finished or not.
+    ///
+    /// Sensitive to host load: the first launch must quit within that window,
+    /// so nothing runs between the payment note and the quit (outside picture
+    /// mode), and every other check waits until after it. On a busy Mac the
+    /// relaunch can find nothing to send; the failure message says so.
     @MainActor
     func testAPaymentMadeOfflineArrivesAfterARelaunch() throws {
         let photos = try fixtureFolder()
@@ -203,17 +208,23 @@ final class BookCreditsTests: XCTestCase {
         let one = app.buttons["export-buy-books1"]
         XCTAssertTrue(one.waitForExistence(timeout: 20), "The App Store prices never loaded")
         one.click()
-        XCTAssertTrue(text("Your payment went through. Your books will appear here in a moment.")
-                        .waitForExistence(timeout: 30), "The payment was not shown as on its way")
-        XCTAssertFalse(app.buttons["export-use-credit"].exists)
-        picture("05-payment-on-its-way")
-        XCTAssertEqual(session.allTransactions().map(\.productIdentifier), ["com.graphicMeat.PhotoBooks.books.1"])
+        let onItsWay = text("Your payment went through. Your books will appear here in a moment.")
+            .waitForExistence(timeout: 30)
+        if picturesMode {
+            // Costs time StoreKit Testing may not give: picture runs only.
+            XCTAssertFalse(app.buttons["export-use-credit"].exists)
+            picture("05-payment-on-its-way")
+        }
         app.terminate()
+        XCTAssertTrue(onItsWay, "The payment was not shown as on its way")
+        XCTAssertEqual(session.allTransactions().map(\.productIdentifier), ["com.graphicMeat.PhotoBooks.books.1"])
 
         // Online again: the unfinished transaction is sent at launch.
         launch(fixture: photos)
         openProfile()
-        waitForBalance(1, "The payment never arrived after the relaunch")
+        waitForBalance(1, "The payment never arrived after the relaunch. If the app is unchanged, "
+                       + "StoreKit Testing may have dropped the unfinished transaction before the "
+                       + "first launch quit (host under load)")
         XCTAssertTrue(historyRow("Bought 1 book").exists)
         app.buttons["profile-done"].click()
         XCTAssertEqual(session.allTransactions().count, 1)
@@ -282,8 +293,12 @@ final class BookCreditsTests: XCTestCase {
             app.typeKey("n", modifierFlags: .command)
         }
         waitForBook()
-        if ProcessInfo.processInfo.environment["BOOK_CREDITS_PICTURES"] == "1" { moveWindowAside() }
+        if picturesMode { moveWindowAside() }
     }
+
+    /// `BOOK_CREDITS_PICTURES=1`: the pictures run. Not yet run on the mini
+    /// (refused for disk space so far), so `moveWindowAside` is untried.
+    private var picturesMode: Bool { ProcessInfo.processInfo.environment["BOOK_CREDITS_PICTURES"] == "1" }
 
     /// Drags the book window by its title bar to the bottom left corner of
     /// the visible screen, grabbing it left of the middle of the screen.
@@ -368,17 +383,33 @@ final class BookCreditsTests: XCTestCase {
 
     /// The destination step (digital PDF, the default type), the save panel
     /// and the thank-you steps. Returns the PDF once it is on disk.
+    /// `checkingThankYou` also checks the three thank-you steps: they stay in
+    /// the main window, Share is offered, Done only on the last step.
     @MainActor
-    private func export(to url: URL) throws -> CGPDFDocument {
+    private func export(to url: URL, checkingThankYou: Bool = false) throws -> CGPDFDocument {
         let single = app.buttons["export-single-file"]
         XCTAssertTrue(single.waitForExistence(timeout: 10), "The destination step never appeared")
         single.click()
         save(in: url.deletingLastPathComponent(), name: url.deletingPathExtension().lastPathComponent)
         XCTAssertTrue(app.buttons["export-open-file"].waitForExistence(timeout: 30), "The export never finished")
-        for _ in 0..<5 where app.buttons["export-next"].exists {
-            app.buttons["export-next"].click()
-        }
         let done = app.buttons["export-done"]
+        if checkingThankYou {
+            XCTAssertTrue(app.buttons["export-share"].exists, "The thank-you step offers no Share")
+            XCTAssertFalse(app.windows["Export — PhotoBooks"].exists,
+                           "Thank-you content should stay inside the main window")
+            for _ in 0..<2 {
+                XCTAssertFalse(done.exists, "Done showed before the last thank-you step")
+                let next = app.buttons["export-next"]
+                XCTAssertTrue(next.waitForExistence(timeout: 5))
+                next.click()
+            }
+            XCTAssertTrue(done.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["export-next"].exists, "Next is still there at Done")
+        } else {
+            for _ in 0..<5 where app.buttons["export-next"].exists {
+                app.buttons["export-next"].click()
+            }
+        }
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         done.click()
         XCTAssertTrue(done.waitForNonExistence(timeout: 5))

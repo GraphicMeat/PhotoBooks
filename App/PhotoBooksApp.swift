@@ -115,12 +115,13 @@ enum AppCredits {
             publicKey = FakeCreditsServer.testPublicKey
             directory = FileManager.default.temporaryDirectory
                 .appending(path: "PhotoBooksCredits-\(UUID().uuidString)", directoryHint: .isDirectory)
+            let offlineMode = FakeOffline(defaults.string(forKey: "creditsFakeOffline"))
             #if !SPARKLE
-            if defaults.string(forKey: "creditsFakeOffline") == "atPurchase" {
+            if offlineMode == .atPurchase {
                 transactions = OfflineAtPurchase(base: transactions, server: server)
             }
             #endif
-            let offline = defaults.bool(forKey: "creditsFakeOffline")
+            let offline = offlineMode == .fromLaunch
             let unlimited = defaults.bool(forKey: "creditsFakeUnlimited")
             prepare = {
                 if unlimited, let grant = try? await server.createWallet() {
@@ -157,6 +158,23 @@ enum AppCredits {
         return CreditsLifecycle(account: account, kind: kind, appStore: appStore, debug: debug, prepare: prepare)
     }
 }
+
+#if DEBUG
+/// `-creditsFakeOffline`: YES (or any true value) from launch, `atPurchase`
+/// when a purchase starts, otherwise off. Read once, so "atPurchase" never
+/// goes through `UserDefaults.bool`.
+private enum FakeOffline: Equatable {
+    case off, fromLaunch, atPurchase
+
+    init(_ value: String?) {
+        switch value?.lowercased() {
+        case "atpurchase": self = .atPurchase
+        case "yes", "true", "1": self = .fromLaunch
+        default: self = .off
+        }
+    }
+}
+#endif
 
 #if DEBUG && !SPARKLE
 /// StoreKit as it is, except that the fake server goes offline the moment a
