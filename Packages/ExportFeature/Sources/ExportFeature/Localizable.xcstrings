@@ -7614,7 +7614,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les exports gratuits contiennent des pages de sponsor. Payez une fois pour ce livre pour les retirer, dans tous les formats."
+            "value" : "Les exportations gratuites contiennent des pages de sponsor. Payez une fois pour ce livre pour les retirer, dans tous les formats."
           }
         },
         "it" : {
@@ -8433,7 +8433,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Réessayez pour le terminer. Cela n’utilise jamais un deuxième crédit."
+            "value" : "Réessayez pour la terminer. Cela n’utilise jamais un deuxième crédit."
           }
         },
         "it" : {
@@ -8901,7 +8901,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous ne verrez ceci qu’une fois, après l’achat. Les exports suivants sautent cette étape."
+            "value" : "Vous ne verrez ceci qu’une fois, après l’achat. Les exportations suivantes sautent cette étape."
           }
         },
         "it" : {
@@ -9924,7 +9924,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Payé. %1$#@photos@ sur %2$lld %1$#@verb@. Export gratuit jusqu’à ce que plus de la moitié des photos soient nouvelles."
+            "value" : "Payé. %1$#@photos@ sur %2$lld %1$#@verb@. Exportation gratuite jusqu’à ce que plus de la moitié des photos soient nouvelles."
           },
           "substitutions" : {
             "photos" : {
@@ -12772,7 +12772,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App Store 버전 PhotoBooks에서 '책 및 구입'을 열고 그곳에서 코드를 만드세요. 두 잔액이 영구적으로 합쳐집니다."
+            "value" : "App Store 버전 PhotoBooks에서 “책 및 구입”을 열고 그곳에서 코드를 만드세요. 두 잔액이 영구적으로 합쳐집니다."
           }
         },
         "pt-BR" : {
@@ -14225,7 +14225,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "'책 및 구입' 닫기"
+            "value" : "“책 및 구입” 닫기"
           }
         },
         "pt-BR" : {
@@ -14238,65 +14238,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭“照片书与购买”"
-          }
-        }
-      }
-    },
-    "book left to export" : {
-      "comment" : "Shown beside a large 1: one book left.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buch zum Exportieren übrig"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "book left to export"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "libro por exportar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "livre restant à exporter"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "libro ancora da esportare"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "冊を書き出せます"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "권 내보내기 가능"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "livro restante para exportar"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本可导出"
           }
         }
       }
@@ -14501,7 +14442,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "这台 Mac 有属于自己的 %lld 本。以后若要找回它们，需要其购买邮件中的恢复码；如果是在 App Store 购买的，则需要新的关联码。"
+                  "value" : "这台 Mac 本身有 %lld 本照片书。以后若要找回它们，需要其购买邮件中的恢复码；如果是在 App Store 购买的，则需要新的关联码。"
                 }
               }
             }
@@ -14563,7 +14504,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这台 Mac 有属于自己的终身版。以后若要找回它，需要其购买邮件中的恢复码；如果是在 App Store 购买的，则需要新的关联码。"
+            "value" : "这台 Mac 本身已有终身版。以后若要找回它，需要其购买邮件中的恢复码；如果是在 App Store 购买的，则需要新的关联码。"
           }
         }
       }
@@ -14622,7 +14563,252 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这台 Mac 可能有属于自己的照片书。以后若要找回它们，需要其购买邮件中的恢复码；如果是在 App Store 购买的，则需要新的关联码。"
+            "value" : "这台 Mac 本身可能有照片书。以后若要找回它们，需要其购买邮件中的恢复码；如果是在 App Store 购买的，则需要新的关联码。"
+          }
+        }
+      }
+    },
+    "Caption: %lld books left to export" : {
+      "comment" : "Beside the large number of books left, which it does not repeat.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@books@"
+          },
+          "substitutions" : {
+            "books" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "Buch zum Exportieren übrig"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "Bücher zum Exportieren übrig"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@books@"
+          },
+          "substitutions" : {
+            "books" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "book left to export"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "books left to export"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@books@"
+          },
+          "substitutions" : {
+            "books" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "libro por exportar"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "libros por exportar"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@books@"
+          },
+          "substitutions" : {
+            "books" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "livre restant à exporter"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "livres restant à exporter"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@books@"
+          },
+          "substitutions" : {
+            "books" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "libro ancora da esportare"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "libri ancora da esportare"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@books@"
+          },
+          "substitutions" : {
+            "books" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "冊を書き出せます"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@books@"
+          },
+          "substitutions" : {
+            "books" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "권 내보내기 가능"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@books@"
+          },
+          "substitutions" : {
+            "books" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "livro restante para exportar"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "livros restantes para exportar"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "livros restantes para exportar"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@books@"
+          },
+          "substitutions" : {
+            "books" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "本可导出"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

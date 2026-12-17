@@ -248,6 +248,14 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
                 == "1 of 1 photos is new since you paid for this book.")
     }
 
+    /// The words beside the large number follow the plural rules, not
+    /// `count == 1`: French writes 0 in the singular.
+    @Test func balanceCaptionIsPluralForTheCount() {
+        #expect(ProfileScreen.caption(books: 0) == "books left to export")
+        #expect(ProfileScreen.caption(books: 1) == "book left to export")
+        #expect(ProfileScreen.caption(books: 2) == "books left to export")
+    }
+
     @Test func thisBookComesFromTheOpenBook() async throws {
         let h = Harness()
         let credits = try await h.credits(.appStore, books: 1)

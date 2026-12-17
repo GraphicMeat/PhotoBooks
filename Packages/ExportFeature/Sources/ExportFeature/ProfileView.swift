@@ -205,9 +205,7 @@ struct ProfileScreen: View {
     private func figure(_ header: ProfilePage.Header) -> some View {
         switch header {
         case .books(let count):
-            figure(Text(count, format: .number), caption: count == 1
-                   ? Text("book left to export", bundle: .module)
-                   : Text("books left to export", bundle: .module))
+            figure(Text(count, format: .number), caption: Text(verbatim: Self.caption(books: count)))
                 .accessibilityLabel(Text("\(count) books left to export", bundle: .module))
         case .unknown:
             figure(Text(verbatim: "–"), caption: Text("books left to export", bundle: .module))
@@ -224,6 +222,13 @@ struct ProfileScreen: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("profile-balance")
         }
+    }
+
+    /// The words beside the large number of books left, singular or plural
+    /// as the language counts it.
+    static func caption(books count: Int) -> String {
+        String(localized: "Caption: \(count) books left to export", bundle: .module,
+               comment: "Beside the large number of books left, which it does not repeat.")
     }
 
     /// The number large, its words beside it. Read as one by VoiceOver.
