@@ -250,7 +250,17 @@ import Credits
         }
     }
 
-    @Test func addedRecordsComeBackOnePerDigest() throws {
+    /// `<baseline digest>-<SHA-256 of the receipt text, lowercase hex>.json`.
+    private func fileName(_ record: UnlockRecord) -> String {
+        let hash = SHA256.hash(data: Data(record.receipt.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "\(BookUnlockRule.digest(of: record.baseline))-\(hash).json"
+    }
+
+    private func names(_ dir: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted()
+    }
+
+    @Test func addedRecordsComeBackOnePerReceipt() throws {
         try withDirectory { dir in
             let archive = UnlockArchive(directory: dir)
             try archive.add(record)
@@ -258,26 +268,51 @@ import Credits
             try archive.add(other)
             #expect(Set(archive.records()) == [record, other])
             #expect(archive.records() == UnlockArchive(directory: dir).records())
-            let names = try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted()
-            #expect(names == [vector.digest + ".json", BookUnlockRule.digest(of: [vector.fingerprints[0]]) + ".json"]
-                .sorted())
+            #expect(try names(dir) == [fileName(record), fileName(other)].sorted())
         }
     }
 
-    @Test func addingTheSameDigestReplacesTheFile() throws {
+    @Test(arguments: [true, false])
+    func anotherReceiptForTheSameBookKeepsBoth(goodFirst: Bool) throws {
         try withDirectory { dir in
             let archive = UnlockArchive(directory: dir)
-            try archive.add(UnlockRecord(receipt: "v1.old.x", baseline: vector.fingerprints))
-            try archive.add(UnlockRecord(receipt: vector.receipt, baseline: vector.fingerprints.reversed()))
-            #expect(archive.records().map(\.receipt) == [vector.receipt])
-            #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).count == 1)
+            let sandbox = UnlockRecord(receipt: try receipt(env: "sandbox"), baseline: vector.fingerprints.reversed())
+            let damaged = UnlockRecord(receipt: String(vector.receipt.dropLast(2)), baseline: vector.fingerprints)
+            for r in goodFirst ? [record, sandbox, damaged] : [sandbox, damaged, record] { try archive.add(r) }
+            let records = archive.records()
+            #expect(Set(records) == [record, sandbox, damaged])
+            #expect(records.filter { verifier([.production]).isValid($0) } == [record])
+            #expect(try names(dir).count == 3)
+        }
+    }
+
+    @Test func addingTheSameRecordTwiceLeavesOneFile() throws {
+        try withDirectory { dir in
+            let archive = UnlockArchive(directory: dir)
+            try archive.add(record)
+            try archive.add(record)
+            #expect(archive.records() == [record])
+            #expect(try names(dir) == [fileName(record)])
+        }
+    }
+
+    @Test func anEmptyBaselineIsNotArchived() {
+        withDirectory { dir in
+            let archive = UnlockArchive(directory: dir)
+            #expect(throws: UnlockArchiveError.emptyBaseline) {
+                try archive.add(UnlockRecord(receipt: vector.receipt, baseline: []))
+            }
+            #expect(!FileManager.default.fileExists(atPath: dir.path))
+            #expect(archive.records().isEmpty)
         }
     }
 
     @Test func theTokenNeverChoosesThePath() throws {
         try withDirectory { dir in
-            try UnlockArchive(directory: dir).add(UnlockRecord(receipt: "../../escape", baseline: vector.fingerprints))
-            #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == [vector.digest + ".json"])
+            let escaping = UnlockRecord(receipt: "../../escape", baseline: vector.fingerprints)
+            try UnlockArchive(directory: dir).add(escaping)
+            #expect(try names(dir) == [fileName(escaping)])
+            #expect(fileName(escaping).hasPrefix(vector.digest + "-"))
             #expect(!FileManager.default.fileExists(atPath: dir.deletingLastPathComponent()
                 .appendingPathComponent("escape").path))
         }
@@ -290,9 +325,12 @@ import Credits
             try Data("{not json".utf8).write(to: dir.appendingPathComponent("AAAA.json"))
             try Data(#"{"hello":"world"}"#.utf8).write(to: dir.appendingPathComponent("BBBB.json"))
             try Data([0, 1, 2]).write(to: dir.appendingPathComponent(".DS_Store"))
+            // A readable record under any other name is still read.
+            let legacy = UnlockRecord(receipt: "v1.legacy.x", baseline: [vector.fingerprints[1]])
+            try JSONEncoder().encode(legacy).write(to: dir.appendingPathComponent("legacy.json"))
             try FileManager.default.createDirectory(at: dir.appendingPathComponent("folder.json"),
                                                     withIntermediateDirectories: false)
-            #expect(archive.records() == [record])
+            #expect(Set(archive.records()) == [record, legacy])
         }
     }
 }

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A server receipt together with the baseline it was issued for. The
@@ -24,10 +25,17 @@ public struct UnlockFile: Codable, Equatable, Sendable {
     }
 }
 
-/// The Application Support copy of every receipt: one JSON file per baseline
-/// digest. It keeps a receipt when a book was closed unsaved or saved by an
-/// older app that dropped `unlock.json`. Records are not verified here; use
-/// `ReceiptVerifier`.
+public enum UnlockArchiveError: Error, Equatable {
+    /// A record with no baseline photos can never be valid.
+    case emptyBaseline
+}
+
+/// The Application Support copy of every receipt: one JSON file per receipt,
+/// named `<baseline digest>-<SHA-256 of the receipt, lowercase hex>.json`.
+/// Different receipts for one book each keep their own file, so a sandbox or
+/// damaged receipt never replaces a good one. It keeps a receipt when a book
+/// was closed unsaved or saved by an older app that dropped `unlock.json`.
+/// Records are not verified here; use `ReceiptVerifier`.
 public final class UnlockArchive: Sendable {
     public let directory: URL
 
@@ -35,8 +43,9 @@ public final class UnlockArchive: Sendable {
         self.directory = directory
     }
 
-    /// Every readable record, ordered by file name. Corrupt and foreign files
-    /// are skipped; a missing directory has no records.
+    /// Every readable record in any `.json` file, whatever its name, ordered
+    /// by file name. Corrupt and foreign files are skipped; a missing
+    /// directory has no records.
     public func records() -> [UnlockRecord] {
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
@@ -50,14 +59,23 @@ public final class UnlockArchive: Sendable {
             }
     }
 
-    /// Writes the record atomically, replacing any record with the same
-    /// baseline digest. The file name comes from the digest computed here,
-    /// never from the receipt, so no input can choose the path.
+    /// Writes the record atomically. Adding the same record again rewrites the
+    /// same file; another receipt for the same baseline gets a file of its
+    /// own. The name is built from two hashes computed here, so no input can
+    /// choose the path. Throws `emptyBaseline` and writes nothing for a record
+    /// with no baseline photos.
     public func add(_ record: UnlockRecord) throws {
+        guard !record.baseline.isEmpty else { throw UnlockArchiveError.emptyBaseline }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let url = directory.appendingPathComponent(BookUnlockRule.digest(of: record.baseline) + ".json")
-        try encoder.encode(record).write(to: url, options: .atomic)
+        try encoder.encode(record).write(to: directory.appendingPathComponent(Self.fileName(for: record)),
+                                         options: .atomic)
+    }
+
+    /// `<baseline digest>-<SHA-256 of the receipt text, lowercase hex>.json`.
+    static func fileName(for record: UnlockRecord) -> String {
+        let receiptHash = SHA256.hash(data: Data(record.receipt.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "\(BookUnlockRule.digest(of: record.baseline))-\(receiptHash).json"
     }
 }
