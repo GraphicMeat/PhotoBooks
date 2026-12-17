@@ -60,6 +60,17 @@ private final class FakeTransactions: AppStoreTransactions {
 
     func transaction(_ id: UInt64) -> StoreTransaction? { state.withLock { $0.unfinished[id] } }
 
+    /// The refund of an earlier transaction: the same ID, now revoked.
+    func makeRefund(of id: UInt64, productID: String) -> StoreTransaction {
+        let signed = "\(BookPack(appStoreProductID: productID)?.rawValue ?? "tip"):\(id)"
+        return StoreTransaction(id: id, productID: productID, signed: signed, isRevoked: true) { [weak self] in
+            self?.state.withLock { state in
+                state.finished.append(id)
+                state.unfinished[id] = nil
+            }
+        }
+    }
+
     func addEntitlement(_ transaction: StoreTransaction) { state.withLock { $0.entitlements.append(transaction) } }
 
     /// Delivers a transaction through `Transaction.updates`.
@@ -529,6 +540,143 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
 
         #expect(account.paymentProblem == .server("not_verified"))
         #expect(!account.paymentPending)
+    }
+
+    // MARK: - A counted purchase whose reply came after a newer one
+
+    /// The server counted the purchase, its reply came after a newer one
+    /// that did not include it, and reading again failed: the payment shows
+    /// as on its way until a reply that includes it is applied.
+    @Test func aCountedPurchaseShowsAsOnItsWayUntilTheBalanceIsRead() async throws {
+        let h = Harness()
+        let box = AccountBox()
+        let account = h.account(storefront: CountedOutOfOrder(server: h.server, box: box))
+        box.account = account
+        await account.refresh()
+
+        _ = try await account.buy(.books3)
+
+        #expect(account.account?.booksLeft == 0)
+        #expect(account.paymentPending)
+        await account.refresh()
+        #expect(account.account?.booksLeft == 3)
+        #expect(!account.paymentPending)
+    }
+
+    /// A credit spent elsewhere meanwhile makes the balance look unchanged:
+    /// the next applied reply still clears it.
+    @Test func aCountedPurchaseClearsEvenWhenTheBalanceLooksUnchanged() async throws {
+        let h = Harness()
+        let box = AccountBox()
+        let account = h.account(storefront: CountedOutOfOrder(server: h.server, box: box, spendElsewhere: true))
+        box.account = account
+        await account.refresh()
+        await h.server.credit(.books1, walletID: try h.walletID())
+        await account.refresh()
+
+        _ = try await account.buy(.books1)
+
+        #expect(account.account?.booksLeft == 1)
+        #expect(account.paymentPending)
+        await account.refresh()
+        #expect(account.account?.booksLeft == 1)
+        #expect(!account.paymentPending)
+    }
+
+    /// The same through the transaction listener.
+    @Test func aCountedUpdateShowsAsOnItsWayUntilTheBalanceIsRead() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await lifecycle.listenerStart?.value
+        await h.server.pause(.submitAppleTransaction)
+        h.store.pushUpdate(h.store.makeTransaction(BookPack.books3.appStoreProductID, unfinished: false))
+        await eventually { await h.server.count(.submitAppleTransaction) == 1 }
+        // A newer read, answered before the purchase is counted.
+        await account.refresh()
+        #expect(account.account?.booksLeft == 0)
+        await h.server.fail(.account, .before(.unreachable))
+        await h.server.resume(.submitAppleTransaction)
+        await eventually { h.store.finished == [1] }
+
+        #expect(h.store.finished == [1])
+        #expect(account.account?.booksLeft == 0)
+        #expect(account.paymentPending)
+        await account.refresh()
+        #expect(account.account?.booksLeft == 3)
+        #expect(!account.paymentPending)
+    }
+
+    // MARK: - A refused transaction awaited again
+
+    /// The listener's send was refused, then buy()'s own send failed for a
+    /// temporary reason: the next refresh sends it again.
+    @Test func aRefusalThenATemporaryFailureInBuyIsSentAtTheNextRefresh() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await h.server.fail(.submitAppleTransaction, .before(.server("not_verified")))
+        await h.server.fail(.submitAppleTransaction, .before(.unreachable))
+        let store = h.store
+        h.store.onPurchased.withLock {
+            $0 = { transaction in
+                store.pushUpdate(transaction)
+                for _ in 0..<200 {
+                    let refused = await MainActor.run { account.paymentProblem != nil }
+                    if refused { break }
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+        }
+
+        _ = try await account.buy(.books1)
+        #expect(account.paymentPending)
+        #expect(account.paymentProblem == nil)
+
+        await account.refresh()
+        #expect(h.store.finished == [1])
+        #expect(account.account?.booksLeft == 1)
+        #expect(!account.paymentPending)
+    }
+
+    /// Refused at launch, then a restore's send failed for a temporary
+    /// reason: the next refresh sends it again.
+    @Test func aRefusalThenATemporaryFailureInRestoreIsSentAtTheNextRefresh() async throws {
+        let h = Harness()
+        h.store.makeTransaction(BookPack.books3.appStoreProductID)
+        await h.server.fail(.submitAppleTransaction, .before(.server("not_verified")))
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await lifecycle.listenerStart?.value
+        #expect(account.paymentProblem == .server("not_verified"))
+
+        await h.server.fail(.submitAppleTransaction, .before(.unreachable))
+        try await account.restore()
+        #expect(account.paymentPending)
+        #expect(h.store.finished.isEmpty)
+
+        await account.refresh()
+        #expect(h.store.finished == [1])
+        #expect(account.account?.booksLeft == 3)
+        #expect(!account.paymentPending)
+        #expect(account.paymentProblem == nil)
+    }
+
+    /// A refund of a purchase counted earlier in this session is sent and finished.
+    @Test func aRefundOfAPurchaseCountedThisSessionIsSentAndFinished() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        _ = try await account.buy(.books3)
+        #expect(h.store.finished == [1])
+
+        h.store.pushUpdate(h.store.makeRefund(of: 1, productID: BookPack.books3.appStoreProductID))
+        await eventually { h.store.finished == [1, 1] }
+
+        #expect(h.store.finished == [1, 1])
+        #expect(await h.server.count(.submitAppleTransaction) == 2)
+        #expect(!account.paymentPending)
+        #expect(account.paymentProblem == nil)
     }
 
     @Test func anUnsentPaymentAtAnOfflineLaunchShowsAsPending() async throws {
@@ -1006,6 +1154,29 @@ private final class AccountBox {
 
 /// The listener's refusal of transaction 7 reaches the account while
 /// `buy()` is still returning "the listener is sending it".
+/// Buys while a newer read is answered first with the old balance, then
+/// the server counts the purchase and the next read of the account fails.
+private struct CountedOutOfOrder: Credits.Storefront {
+    let server: FakeCreditsServer
+    let box: AccountBox
+    /// A credit is spent on another device right after the purchase is counted.
+    var spendElsewhere = false
+    var kind: StoreKind { .appStore }
+    func offers() async throws -> [PackOffer] { [] }
+    func obtainWallet() async throws -> WalletGrant { try await server.appleWallet(appTransaction: "counted") }
+    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
+        let account = await MainActor.run { box.account }
+        await account?.refresh()
+        let reply = try await server.submitAppleTransaction("\(pack.rawValue):7", secret: wallet.secret)
+        if spendElsewhere {
+            _ = try await server.unlock(requestID: UUID().uuidString, digest: String(repeating: "A", count: 43),
+                                        secret: wallet.secret)
+        }
+        await server.fail(.account, .before(.unreachable))
+        return .credited(reply, transactionID: 7)
+    }
+}
+
 private struct RefusedWhileBuying: Credits.Storefront {
     let server: FakeCreditsServer
     let box: AccountBox

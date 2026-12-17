@@ -148,6 +148,11 @@ public final class CreditsAccount {
     /// Counted since launch; never awaited again, whatever order the
     /// purchase and `Transaction.updates` report it in.
     @ObservationIgnored private var countedPayments: Set<UInt64> = []
+    /// A store payment was counted, but the balance shown does not include
+    /// it yet: its reply came after a newer one and reading again failed.
+    /// Pending until a reply to a request sent after this serial is applied,
+    /// which always includes it.
+    @ObservationIgnored private var countedUnreadAfter: Int?
     /// The account when this app last opened a checkout page, until the
     /// `photobooks://purchased` link that follows it.
     @ObservationIgnored private var openedCheckout: OpenedCheckout?
@@ -363,10 +368,13 @@ public final class CreditsAccount {
             if let id { paymentCounted(id) }
             // A reply dropped only for its order is read again, so the call
             // ends with the paid balance. If that read fails the purchase
-            // still succeeded: without a transaction to track, show it as on
-            // its way until the balance shows it.
-            if apply(account, from: sent) == .outOfOrder, !(await readAccountAgain()), id == nil {
-                markPaid(since: atStart)
+            // still succeeded: show it as on its way until a reply that
+            // includes it, or without a transaction, until the balance shows it.
+            if apply(account, from: sent) == .outOfOrder {
+                let answered = lastSerial
+                if !(await readAccountAgain()) {
+                    if id == nil { markPaid(since: atStart) } else { countedUnread(after: answered) }
+                }
             }
             return nil
         case .paid(let id?):
@@ -394,13 +402,16 @@ public final class CreditsAccount {
     /// lifetime pack) with the wallet, renewing it once on `unauthorized`
     /// like every other call. Returns once the server counted it: only then
     /// may the caller finish the transaction.
+    /// - Parameter isPayment: false for a refund, which is never shown as
+    ///   a payment on its way.
     @discardableResult
-    public func submitAppStoreTransaction(_ signed: String) async throws -> Account {
+    public func submitAppStoreTransaction(_ signed: String, isPayment: Bool = true) async throws -> Account {
         let (reply, sent) = try await authorized { [api] wallet in
             try await api.submitAppleTransaction(signed, secret: wallet.secret)
         }
         if apply(reply, from: sent) == .outOfOrder {
-            _ = await readAccountAgain()
+            let answered = lastSerial
+            if !(await readAccountAgain()), isPayment { countedUnread(after: answered) }
         }
         return reply
     }
@@ -482,8 +493,18 @@ public final class CreditsAccount {
         updatePaymentState()
     }
 
+    /// A counted payment the balance shown may not include: pending until a
+    /// reply to a request sent after `serial` is applied. Never compares
+    /// balances, since a credit spent elsewhere would keep it on for good.
+    private func countedUnread(after serial: Int) {
+        // A newer reply arrived while reading again: it includes the payment.
+        guard lastAppliedSerial <= serial else { return }
+        countedUnreadAfter = max(countedUnreadAfter ?? serial, serial)
+        updatePaymentState()
+    }
+
     private func updatePaymentState() {
-        let pending = balancePending || !awaitedPayments.isEmpty
+        let pending = balancePending || !awaitedPayments.isEmpty || countedUnreadAfter != nil
         if paymentPending != pending { paymentPending = pending }
         let problem = refusedPayments.last?.error
         if paymentProblem != problem { paymentProblem = problem }
@@ -611,6 +632,10 @@ public final class CreditsAccount {
         if balancePending, Self.showsPayment(new, since: paymentBaseline ?? account) {
             balancePending = false
             paymentBaseline = nil
+            updatePaymentState()
+        }
+        if let after = countedUnreadAfter, sent.serial > after {
+            countedUnreadAfter = nil
             updatePaymentState()
         }
         account = new

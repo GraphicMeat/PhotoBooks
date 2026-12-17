@@ -211,6 +211,9 @@ public final class AppStoreStorefront: Storefront {
                 state.withLock { _ = $0.refused.insert(transaction.id) }
                 return .refused(error, transactionID: transaction.id)
             } catch {
+                // Awaited again: the next refresh sends it, even after an
+                // earlier refusal.
+                state.withLock { _ = $0.refused.remove(transaction.id) }
                 return .paid(transactionID: transaction.id)
             }
         }
@@ -270,7 +273,8 @@ public final class AppStoreStorefront: Storefront {
         }
         if !retryingRefused, state.withLock({ $0.refused.contains(transaction.id) }) { return }
         do {
-            _ = try await account.submitAppStoreTransaction(encode(transaction, pack))
+            _ = try await account.submitAppStoreTransaction(encode(transaction, pack),
+                                                            isPayment: !transaction.isRevoked)
             await transaction.finish()
             state.withLock { _ = $0.refused.remove(transaction.id) }
             account.paymentCounted(transaction.id)
@@ -285,6 +289,9 @@ public final class AppStoreStorefront: Storefront {
             } else if let refusal {
                 account.paymentRefused(transaction.id, refusal)
             } else if unfinished {
+                // Awaited again: the next refresh sends it, even after an
+                // earlier refusal.
+                state.withLock { _ = $0.refused.remove(transaction.id) }
                 account.paymentAwaited(transaction.id)
             }
         }
