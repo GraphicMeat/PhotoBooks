@@ -508,6 +508,59 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
         #expect(try await h.booksLeft() == 2)
     }
 
+    @Test func aLostUnlockIsFoundAgainAfterARestart() async throws {
+        let h = Harness()
+        let first = try await h.account(books: 1)
+        await h.server.fail(.unlock, .after(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await first.unlock(placed: photos(5)) }
+
+        let relaunched = h.account()
+        await relaunched.refresh()
+        #expect(relaunched.account?.booksLeft == 0)
+        #expect(relaunched.hasPendingUnlock(for: photos(5)))
+        #expect(!relaunched.hasPendingUnlock(for: photos(5, "n")))
+        #expect(await h.server.count(.unlock) == 1)
+
+        let record = try await relaunched.unlock(placed: photos(5))
+
+        #expect(relaunched.entitlement(placed: photos(5), records: [record]) == .unlocked(newPhotos: 0))
+        #expect(relaunched.account?.booksLeft == 0)
+        #expect(!relaunched.hasPendingUnlock(for: photos(5)))
+    }
+
+    @Test func aRequestThatNeverArrivedWithNoCreditsEndsInNoCredits() async throws {
+        let h = Harness()
+        let first = try await h.account(books: 0)
+        await h.server.fail(.unlock, .before(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await first.unlock(placed: photos(5)) }
+
+        let relaunched = h.account()
+        await #expect(throws: CreditsError.server("no_credits")) { try await relaunched.unlock(placed: photos(5)) }
+
+        #expect(!relaunched.hasPendingUnlock(for: photos(5)))
+    }
+
+    @Test func aRequestUsedByAnotherWalletIsReplacedOnce() async throws {
+        let h = Harness()
+        let first = try await h.account(books: 1)
+        let walletA = try h.walletID()
+        await h.server.fail(.unlock, .after(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await first.unlock(placed: photos(5)) }
+        // The device now holds another wallet with credits.
+        let b = try await h.server.createWallet()
+        for _ in 0..<3 { await h.server.credit(.books1, walletID: b.walletID) }
+        try h.wallets.save(Wallet(walletID: b.walletID, secret: b.secret, environment: .production))
+
+        let account = h.account()
+        let record = try await account.unlock(placed: photos(5))
+
+        #expect(record.baseline == photos(5))
+        #expect(await h.server.booksLeft(walletID: b.walletID) == 2)
+        #expect(await h.server.booksLeft(walletID: walletA) == 0)
+        #expect(Set(await h.server.unlockRequestIDs).count == 2)
+        #expect(!account.hasPendingUnlock(for: photos(5)))
+    }
+
     @Test func aFailedArchiveWriteStillReturnsTheRecordAndKeepsTheRequest() async throws {
         let h = Harness()
         let blocked = h.root.appendingPathComponent("archive-is-a-file")
@@ -588,6 +641,18 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
         let account = h.account(storefront: ScriptedStorefront(server: h.server, result: result))
         _ = try await account.buy(.books3)
         #expect(!account.paymentPending)
+    }
+
+    @Test func aPurchaseIsNeverRetried() async throws {
+        let h = Harness()
+        let store = CountingStorefront(server: h.server)
+        let account = h.account(storefront: store)
+        await account.refresh()
+
+        await #expect(throws: CreditsError.server("unauthorized")) { try await account.buy(.books3) }
+
+        #expect(store.purchases == 1)
+        #expect(await h.server.count(.appleWallet) == 1)
     }
 
     @Test func paymentPendingClearsWhenCreditsArrive() async throws {
@@ -742,5 +807,20 @@ private struct ScriptedStorefront: Storefront {
     func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
         if waitsOnOffers { _ = try await server.offers() }
         return result
+    }
+}
+
+/// Counts purchases, then answers each one with `unauthorized`.
+private final class CountingStorefront: Storefront {
+    let server: FakeCreditsServer
+    private let count = Mutex(0)
+    init(server: FakeCreditsServer) { self.server = server }
+    var purchases: Int { count.withLock { $0 } }
+    var kind: StoreKind { .appStore }
+    func offers() async throws -> [PackOffer] { [] }
+    func obtainWallet() async throws -> WalletGrant { try await server.appleWallet(appTransaction: "counting") }
+    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
+        count.withLock { $0 += 1 }
+        throw CreditsError.server("unauthorized")
     }
 }
