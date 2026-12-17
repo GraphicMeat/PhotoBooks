@@ -273,6 +273,18 @@ public final class CreditsAccount {
         pendingRequests.contains { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
     }
 
+    /// The archived receipt that covers these photos, the one with the fewest
+    /// new photos, or nil. Read-only: lets a book file that lost its receipt
+    /// get it back from the archive.
+    public func archivedRecord(covering placed: [PhotoFingerprint]) -> UnlockRecord? {
+        archivedRecords
+            .filter { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
+            .min {
+                BookUnlockRule.newPhotoCount(placed: placed, baseline: $0.baseline)
+                    < BookUnlockRule.newPhotoCount(placed: placed, baseline: $1.baseline)
+            }
+    }
+
     /// Spends a credit (or none, for an unlimited wallet) on these photos and
     /// returns the receipt with the baseline it was paid for. The record is in
     /// the archive before this returns, unless writing the archive failed.
