@@ -128,27 +128,81 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
 
     /// Never handed to callers: `addUnlock` registers its undo action on
     /// this token only to mark the document as changed, then removes it.
-    private final class UnlockChangeToken {}
+    private final class UnlockChangeToken: Sendable {}
     private let unlockChangeToken = UnlockChangeToken()
 
+    /// The one-shot observer that clears the token's undo action once the
+    /// event's undo group has closed. The observer removes itself; the box
+    /// lets it do so even after the document is gone.
+    private final class UnlockUndoCleanup: @unchecked Sendable {
+        var observation: NSObjectProtocol?
+        weak var undoManager: UndoManager?
+
+        func cancel() {
+            if let observation { NotificationCenter.default.removeObserver(observation) }
+            observation = nil
+        }
+    }
+    private var unlockUndoCleanup: UnlockUndoCleanup?
+
+    /// True while an unlock's undo action waits for its event to end.
+    var isWaitingToClearUnlockUndo: Bool { unlockUndoCleanup != nil }
+
+    deinit {
+        unlockUndoCleanup?.cancel()
+    }
+
     /// Adds a receipt, ignoring one that is already present. Marks the
-    /// document as changed without leaving an Undo step.
+    /// document as changed without leaving an Undo step. Like any newly
+    /// registered undo action, it clears the Redo stack; that is accepted.
     ///
-    /// The no-op action is registered in a group of its own when no group
-    /// is open, and removed after that group closes: closing the group is
-    /// what marks the document as changed. Removed inside a group that has
-    /// nothing else, the action would leave an empty group, an Undo press
-    /// that does nothing.
+    /// A no-op action is registered on a private token, which marks the
+    /// change when its undo group closes, and is removed after that close.
+    /// Removed while its group is still open, it would leave an empty
+    /// group: an Undo press that does nothing.
+    /// - Grouping by event (the app): removed by a one-shot observer of the
+    ///   top-level group's close at the end of the event.
+    /// - Otherwise: the action gets a group of its own when none is open,
+    ///   and is removed right after that group closes.
     @MainActor
     public func addUnlock(_ record: UnlockRecord, undoManager: UndoManager?) {
         guard !unlocks.records.contains(record) else { return }
         unlocks.records.append(record)
         guard let undoManager else { return }
+        if undoManager.groupsByEvent {
+            undoManager.registerUndo(withTarget: unlockChangeToken) { _ in }
+            clearUnlockUndoWhenEventEnds(in: undoManager)
+            return
+        }
         let ownsGroup = undoManager.groupingLevel == 0
         if ownsGroup { undoManager.beginUndoGrouping() }
         undoManager.registerUndo(withTarget: unlockChangeToken) { _ in }
         if ownsGroup { undoManager.endUndoGrouping() }
         undoManager.removeAllActions(withTarget: unlockChangeToken)
+    }
+
+    @MainActor
+    private func clearUnlockUndoWhenEventEnds(in undoManager: UndoManager) {
+        if let pending = unlockUndoCleanup {
+            if pending.undoManager === undoManager { return }
+            pending.cancel()
+            pending.undoManager?.removeAllActions(withTarget: unlockChangeToken)
+        }
+        let cleanup = UnlockUndoCleanup()
+        cleanup.undoManager = undoManager
+        let token = unlockChangeToken
+        cleanup.observation = NotificationCenter.default.addObserver(
+            forName: .NSUndoManagerDidCloseUndoGroup, object: undoManager, queue: nil
+        ) { [weak self, cleanup] notification in
+            // A nested group closing is not the end of the event.
+            guard let manager = notification.object as? UndoManager, manager.groupingLevel == 0 else { return }
+            cleanup.cancel()
+            manager.removeAllActions(withTarget: token)
+            MainActor.assumeIsolated {
+                if self?.unlockUndoCleanup === cleanup { self?.unlockUndoCleanup = nil }
+            }
+        }
+        unlockUndoCleanup = cleanup
     }
 
     // MARK: - Package layout (static, unit-testable without a document)

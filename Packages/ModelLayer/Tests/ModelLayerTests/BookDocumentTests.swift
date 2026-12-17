@@ -417,6 +417,107 @@ import Testing
         #expect(!undoManager.canUndo)
     }
 
+    // MARK: Unlock receipts, with undo grouped by event (the app's mode)
+
+    /// Lets the main run loop turn until the event's undo group has closed
+    /// by itself, as it does at the end of an event in the app.
+    @MainActor
+    private func waitForEventGroupToClose(_ undoManager: UndoManager) async throws {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while undoManager.groupingLevel > 0 {
+            try #require(ContinuousClock.now < deadline, "The event's undo group never closed")
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    @MainActor
+    @Test func eventUnlockLeavesNoUndoStep() async throws {
+        let document = BookDocument(book: sampleBook())
+        let undoManager = UndoManager()
+        #expect(undoManager.groupsByEvent)
+        document.addUnlock(record("r"), undoManager: undoManager)
+        try await waitForEventGroupToClose(undoManager)
+        #expect(document.unlocks.records == [record("r")])
+        #expect(!undoManager.canUndo)
+        #expect(!document.isWaitingToClearUnlockUndo)
+    }
+
+    @MainActor
+    @Test func eventUnlockAfterAnEarlierEditLeavesOneUndoForTheEdit() async throws {
+        let document = BookDocument(book: sampleBook(title: "Original"))
+        let undoManager = UndoManager()
+        document.mutate({ $0.title = "Edited" }, undoManager: undoManager)
+        try await waitForEventGroupToClose(undoManager)
+        document.addUnlock(record("r"), undoManager: undoManager)
+        try await waitForEventGroupToClose(undoManager)
+
+        undoManager.undo()
+        #expect(document.book.title == "Original")
+        #expect(!undoManager.canUndo)
+        #expect(document.unlocks.records == [record("r")])
+    }
+
+    @MainActor
+    @Test func eventUnlockInTheSameEventAsAnEditKeepsTheEditUndoable() async throws {
+        let document = BookDocument(book: sampleBook(title: "Original"))
+        let undoManager = UndoManager()
+        document.mutate({ $0.title = "Edited" }, undoManager: undoManager)
+        document.addUnlock(record("r"), undoManager: undoManager)
+        try await waitForEventGroupToClose(undoManager)
+
+        undoManager.undo()
+        #expect(document.book.title == "Original")
+        #expect(!undoManager.canUndo)
+        #expect(document.unlocks.records == [record("r")])
+    }
+
+    @MainActor
+    @Test func twoUnlocksInOneEventLeaveNoStepAndNoObserver() async throws {
+        let document = BookDocument(book: sampleBook())
+        let undoManager = UndoManager()
+        document.addUnlock(record("a"), undoManager: undoManager)
+        document.addUnlock(record("b", photo: "p2"), undoManager: undoManager)
+        #expect(document.isWaitingToClearUnlockUndo)
+        try await waitForEventGroupToClose(undoManager)
+        #expect(document.unlocks.records == [record("a"), record("b", photo: "p2")])
+        #expect(!undoManager.canUndo)
+        #expect(!document.isWaitingToClearUnlockUndo)
+    }
+
+    /// Document classes mark a change from this notification. Clearing the
+    /// unlock's undo action inside it must not keep it from anyone else.
+    @MainActor
+    @Test func eventUnlockStillPostsTheCloseToOtherObservers() async throws {
+        let document = BookDocument(book: sampleBook())
+        let undoManager = UndoManager()
+        let before = Mutex(0)
+        let after = Mutex(0)
+        let center = NotificationCenter.default
+        let first = center.addObserver(forName: .NSUndoManagerDidCloseUndoGroup, object: undoManager,
+                                       queue: nil) { _ in before.withLock { $0 += 1 } }
+        document.addUnlock(record("r"), undoManager: undoManager)
+        let second = center.addObserver(forName: .NSUndoManagerDidCloseUndoGroup, object: undoManager,
+                                        queue: nil) { _ in after.withLock { $0 += 1 } }
+        defer { center.removeObserver(first); center.removeObserver(second) }
+        try await waitForEventGroupToClose(undoManager)
+        #expect(before.withLock { $0 } >= 1)
+        #expect(after.withLock { $0 } >= 1)
+        #expect(!undoManager.canUndo)
+    }
+
+    @MainActor
+    @Test func documentClosedBeforeTheEventEndsLeavesNothingBehind() async throws {
+        let undoManager = UndoManager()
+        weak var closed: BookDocument?
+        do {
+            let document = BookDocument(book: sampleBook())
+            document.addUnlock(record("r"), undoManager: undoManager)
+            closed = document
+        }
+        #expect(closed == nil)
+        try await waitForEventGroupToClose(undoManager)
+    }
+
     @MainActor
     @Test func addUnlockLeavesNoUndoStep() {
         let document = BookDocument(book: sampleBook())
