@@ -239,6 +239,15 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
                 == "Not paid yet.")
     }
 
+    @Test func oneNewPhotoIsSingular() {
+        #expect(make(book: ProfileBook(entitlement: .unlocked(newPhotos: 1), placed: 48)).thisBook
+                == "Paid. 1 of 48 photos is new. Free to export until more than half are new.")
+        #expect(make(book: ProfileBook(entitlement: .unlocked(newPhotos: 0), placed: 48)).thisBook
+                == "Paid. 0 of 48 photos are new. Free to export until more than half are new.")
+        #expect(make(book: ProfileBook(entitlement: .locked(newPhotos: 1, placed: 1, wasPaid: true), placed: 1)).thisBook
+                == "1 of 1 photos is new since you paid for this book.")
+    }
+
     @Test func thisBookComesFromTheOpenBook() async throws {
         let h = Harness()
         let credits = try await h.credits(.appStore, books: 1)
