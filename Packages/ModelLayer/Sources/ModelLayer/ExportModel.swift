@@ -104,6 +104,9 @@ public final class ExportModel {
     public private(set) var showsBookStep = false
     /// Why the last `useCredit` failed; cleared at the next attempt and in `begin`.
     public private(set) var bookStepError: CreditsError?
+    /// A credit call runs, even one started before the flow was closed and
+    /// opened again: the step must not start a locked export meanwhile.
+    public private(set) var isUsingCredit = false
 
     /// May this book be exported without sponsor pages, from the photos
     /// placed now and the receipts in memory. No disk, no network.
@@ -199,8 +202,10 @@ public final class ExportModel {
         if let creditTask { return await creditTask.value }
         let task = Task { await spendCredit(undoManager: undoManager) }
         creditTask = task
+        isUsingCredit = true
         await task.value
         creditTask = nil
+        isUsingCredit = false
     }
 
     private func spendCredit(undoManager: UndoManager?) async {

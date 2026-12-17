@@ -6834,6 +6834,50 @@
           }
         }
       }
+    },
+    "Close without exporting" : {
+      "comment" : "Help for Cancel on the book step of the export.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close without exporting"
+          }
+        }
+      }
+    },
+    "In progress" : {
+      "comment" : "VoiceOver value of a book step button while its call runs.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In progress"
+          }
+        }
+      }
+    },
+    "Prices can’t be loaded right now." : {
+      "comment" : "Note on the book step when the pack prices cannot be loaded.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prices can’t be loaded right now."
+          }
+        }
+      }
+    },
+    "Finish paying in your browser. Your books appear here afterwards." : {
+      "comment" : "Note above the packs after a payment page was opened in the browser.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish paying in your browser. Your books appear here afterwards."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

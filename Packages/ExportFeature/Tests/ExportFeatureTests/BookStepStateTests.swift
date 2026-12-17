@@ -74,6 +74,23 @@ import Testing
                 == .needsCredits(newBook: nil))
     }
 
+    /// The balance of a wallet the server no longer accepts cannot be
+    /// spent: the sideload build asks for the code even with books left.
+    @Test func theRecoveryCodeWinsOverAnUnusableBalance() {
+        #expect(state(books: 2, refreshError: .server("unauthorized"), storeKind: .direct).kind
+                == .recoveryCodeNeeded)
+        #expect(state(books: 2, refreshError: .server("unauthorized"), storeKind: .appStore).kind
+                == .hasCredits(booksLeft: 2))
+        // Finishing an unlock needs the wallet too.
+        #expect(state(books: 0, hasPendingUnlock: true, refreshError: .server("unauthorized"),
+                      storeKind: .direct).kind == .recoveryCodeNeeded)
+        #expect(state(books: 0, hasPendingUnlock: true, refreshError: .server("unauthorized"),
+                      storeKind: .appStore).kind == .unfinishedUnlock)
+        // A payment on its way still comes first at balance 0.
+        #expect(state(books: 0, paymentPending: true, refreshError: .server("unauthorized"),
+                      storeKind: .direct).kind == .paymentOnItsWay)
+    }
+
     @Test func noCreditsShowsThePacks() {
         #expect(state(books: 0).kind == .needsCredits(newBook: nil))
         #expect(state(books: nil).kind == .needsCredits(newBook: nil))
@@ -84,8 +101,10 @@ import Testing
                 == .needsCredits(newBook: BookStepState.NewPhotos(new: 30, placed: 48)))
     }
 
-    @Test func packsThatCannotBeLoadedLookUnreachable() {
-        #expect(state(books: 0, offersUnavailable: true).kind == .unreachable)
+    @Test func packsThatCannotBeLoadedSaySo() {
+        #expect(state(books: 0, offersUnavailable: true).kind == .pricesUnavailable)
+        // Unreachable still says unreachable.
+        #expect(state(books: 0, isUnreachable: true, offersUnavailable: true).kind == .unreachable)
         // Not needed with credits left.
         #expect(state(books: 1, offersUnavailable: true).kind == .hasCredits(booksLeft: 1))
     }
@@ -127,11 +146,6 @@ import Testing
         #expect(state(books: 0, paymentPending: true, paymentProblem: true).kind == .paymentOnItsWay)
     }
 
-    @Test func creditsLeftComeBeforeTheRecoveryCode() {
-        #expect(state(books: 1, refreshError: .server("unauthorized"), storeKind: .direct).kind
-                == .hasCredits(booksLeft: 1))
-    }
-
     @Test func aPaymentProblemComesBeforeTheRecoveryCode() {
         #expect(state(books: 0, paymentProblem: true, refreshError: .server("unauthorized"),
                       storeKind: .direct).kind == .paymentProblem)
@@ -168,22 +182,25 @@ import Testing
     @Test func pricePerBookInEuros() {
         let locale = Locale(identifier: "de_DE")
         #expect(offer(.books3, Decimal(string: "9.99")!, "EUR").pricePerBook(locale: locale) == money("3.33", "EUR", locale))
-        // 2.499 rounds down to the cent.
-        #expect(offer(.books10, Decimal(string: "24.99")!, "EUR").pricePerBook(locale: locale) == money("2.49", "EUR", locale))
+        // 2.499 rounds up to the cent, as on the approved screen.
+        #expect(offer(.books10, Decimal(string: "24.99")!, "EUR").pricePerBook(locale: locale) == money("2.50", "EUR", locale))
     }
 
     @Test func pricePerBookInDollars() {
         let locale = Locale(identifier: "en_US")
         #expect(offer(.books3, Decimal(string: "9.99")!, "USD").pricePerBook(locale: locale) == "$3.33")
-        #expect(offer(.books10, Decimal(string: "24.99")!, "USD").pricePerBook(locale: locale) == "$2.49")
-        // 3.3333 rounds down, never up to 3.34.
-        #expect(offer(.books3, Decimal(string: "10.00")!, "USD").pricePerBook(locale: locale) == "$3.33")
+        #expect(offer(.books10, Decimal(string: "24.99")!, "USD").pricePerBook(locale: locale) == "$2.50")
+        // 3.3333 rounds up: never less than the real price.
+        #expect(offer(.books3, Decimal(string: "10.00")!, "USD").pricePerBook(locale: locale) == "$3.34")
+        // An exact division stays exact, never up to the next cent.
+        #expect(offer(.books10, Decimal(string: "25.00")!, "USD").pricePerBook(locale: locale) == "$2.50")
     }
 
     @Test func pricePerBookWithoutDecimals() {
         let locale = Locale(identifier: "ja_JP")
-        #expect(offer(.books3, 2000, "JPY").pricePerBook(locale: locale) == money("666", "JPY", locale))
-        #expect(offer(.books10, 3999, "JPY").pricePerBook(locale: locale) == money("399", "JPY", locale))
+        #expect(offer(.books3, 2000, "JPY").pricePerBook(locale: locale) == money("667", "JPY", locale))
+        #expect(offer(.books10, 3999, "JPY").pricePerBook(locale: locale) == money("400", "JPY", locale))
+        #expect(offer(.books3, 3000, "JPY").pricePerBook(locale: locale) == money("1000", "JPY", locale))
         // A yen amount is never shown with decimals.
         #expect(offer(.books3, 1000, "JPY").pricePerBook(locale: locale)?.contains("333.") == false)
     }
@@ -191,5 +208,98 @@ import Testing
     @Test func singleBooksAndLifetimeHaveNoPricePerBook() {
         #expect(offer(.books1, Decimal(string: "3.99")!, "EUR").pricePerBook(locale: Locale(identifier: "en_IE")) == nil)
         #expect(offer(.lifetime, Decimal(string: "99.99")!, "EUR").pricePerBook(locale: Locale(identifier: "en_IE")) == nil)
+    }
+
+    // MARK: - Footer
+
+    private static let allKinds: [BookStepState.Kind] = [
+        .justUnlocked(booksLeft: 1), .lifetime, .noPhotos, .unreachable, .pricesUnavailable, .unfinishedUnlock,
+        .hasCredits(booksLeft: 2), .newBook(.init(new: 30, placed: 48), booksLeft: 2), .paymentOnItsWay,
+        .paymentProblem, .recoveryCodeNeeded, .needsCredits(newBook: nil),
+    ]
+
+    private func footer(_ kind: BookStepState.Kind, busy: BookStepController.Busy? = nil, isUsingCredit: Bool = false,
+                        isBuyingElsewhere: Bool = false, canOpenProfile: Bool = true) -> BookStepFooter {
+        .make(state: BookStepState(kind: kind), busy: busy, isUsingCredit: isUsingCredit,
+              isBuyingElsewhere: isBuyingElsewhere, canOpenProfile: canOpenProfile)
+    }
+
+    @Test func theButtonsOfEveryStateInOrder() {
+        #expect(footer(.justUnlocked(booksLeft: 1)).roles == [.cancel, .continueExport])
+        #expect(footer(.lifetime).roles == [.cancel, .continueExport])
+        #expect(footer(.noPhotos).roles == [.cancel, .continueWithSponsorPages])
+        #expect(footer(.unreachable).roles == [.cancel, .continueWithSponsorPages, .tryAgain])
+        #expect(footer(.pricesUnavailable).roles == [.cancel, .continueWithSponsorPages, .tryAgain])
+        #expect(footer(.unfinishedUnlock).roles == [.cancel, .continueWithSponsorPages, .finishUnlock])
+        #expect(footer(.hasCredits(booksLeft: 2)).roles == [.cancel, .continueWithSponsorPages, .useCredit])
+        #expect(footer(.newBook(.init(new: 30, placed: 48), booksLeft: 2)).roles
+                == [.cancel, .continueWithSponsorPages, .useCredit])
+        #expect(footer(.paymentOnItsWay).roles == [.cancel, .continueWithSponsorPages])
+        #expect(footer(.paymentProblem).roles == [.cancel, .continueWithSponsorPages, .contactUs])
+        #expect(footer(.recoveryCodeNeeded).roles == [.cancel, .continueWithSponsorPages, .openProfile])
+        #expect(footer(.needsCredits(newBook: nil)).roles == [.cancel, .continueWithSponsorPages])
+    }
+
+    @Test(arguments: allKinds)
+    func sponsorPagesAndSpendingAreNeverTheDefault(_ kind: BookStepState.Kind) {
+        let buttons = footer(kind).buttons
+        for button in buttons where button.role == .continueWithSponsorPages || button.role == .cancel {
+            #expect(!button.prominent)
+            #expect(!button.isDefault)
+        }
+        for button in buttons where button.role == .useCredit || button.role == .finishUnlock {
+            #expect(!button.isDefault)
+        }
+        // At most one prominent and one default button.
+        #expect(buttons.filter(\.prominent).count <= 1)
+        #expect(buttons.filter(\.isDefault).count <= 1)
+        #expect(buttons.allSatisfy { $0.enabled && !$0.running })
+    }
+
+    @Test func theDefaultActionOnlyContinuesOrTriesAgain() {
+        for kind in Self.allKinds {
+            let defaults = footer(kind).buttons.filter(\.isDefault).map(\.role)
+            #expect(defaults.allSatisfy { $0 == .continueExport || $0 == .tryAgain })
+        }
+        #expect(footer(.lifetime).button(.continueExport)?.isDefault == true)
+        #expect(footer(.unreachable).button(.tryAgain)?.isDefault == true)
+    }
+
+    @Test(arguments: [BookStepState.Kind.hasCredits(booksLeft: 2), .unfinishedUnlock])
+    func aCreditCallDisablesContinueAndShowsProgress(_ kind: BookStepState.Kind) {
+        for (busy, usingCredit) in [(BookStepController.Busy.credit, false), (nil, true)] {
+            let footer = footer(kind, busy: busy, isUsingCredit: usingCredit)
+            #expect(footer.button(.continueWithSponsorPages)?.enabled == false)
+            let spend = footer.button(kind == .unfinishedUnlock ? .finishUnlock : .useCredit)
+            #expect(spend?.running == true)
+            #expect(spend?.enabled == false)
+            #expect(footer.button(.cancel)?.enabled == true, "a slow call never traps anyone")
+            #expect(!footer.buyEnabled)
+        }
+    }
+
+    @Test func aRefreshOrPurchaseLeavesContinueUsable() {
+        let refreshing = footer(.unreachable, busy: .refresh)
+        #expect(refreshing.button(.tryAgain)?.running == true)
+        #expect(refreshing.button(.tryAgain)?.enabled == false)
+        #expect(refreshing.button(.continueWithSponsorPages)?.enabled == true)
+        let buying = footer(.needsCredits(newBook: nil), busy: .buy(.books3))
+        #expect(!buying.buyEnabled)
+        #expect(buying.button(.continueWithSponsorPages)?.enabled == true)
+        let refreshingCredits = footer(.hasCredits(booksLeft: 1), busy: .refresh)
+        #expect(refreshingCredits.button(.useCredit)?.enabled == false)
+        #expect(refreshingCredits.button(.useCredit)?.running == false)
+    }
+
+    @Test func buyingIsEnabledOnlyWhenNothingRuns() {
+        #expect(footer(.needsCredits(newBook: nil)).buyEnabled)
+        #expect(!footer(.needsCredits(newBook: nil), isBuyingElsewhere: true).buyEnabled)
+        #expect(!footer(.needsCredits(newBook: nil), busy: .refresh).buyEnabled)
+        #expect(!footer(.needsCredits(newBook: nil), isUsingCredit: true).buyEnabled)
+    }
+
+    @Test func theRecoveryCodeButtonNeedsTheProfile() {
+        #expect(footer(.recoveryCodeNeeded, canOpenProfile: false).roles == [.cancel, .continueWithSponsorPages])
+        #expect(footer(.recoveryCodeNeeded, canOpenProfile: true).button(.openProfile)?.prominent == true)
     }
 }

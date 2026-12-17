@@ -239,6 +239,30 @@ private final class CreditsHarness {
         #expect(!pdf.allowsDocumentChanges, "paid PDFs stay locked too")
     }
 
+    /// Closing the flow does not stop a credit call. Opened again, the
+    /// model still says it runs, so the step keeps Continue disabled.
+    @Test func aCreditCallStillShowsAsRunningAfterTheFlowIsOpenedAgain() async throws {
+        let h = CreditsHarness()
+        let model = model(BookDocument(book: book()), credits: try await h.account(books: 1))
+        model.begin()
+        model.continueFromPreflight()
+        #expect(!model.isUsingCredit)
+        await h.server.pause(.unlock)
+        let press = Task { await model.useCredit(undoManager: undoManager()) }
+        try await waitUntil { await h.server.count(.unlock) == 1 }
+        #expect(model.isUsingCredit)
+        model.dismissFlow()
+        model.begin()
+        model.continueFromPreflight()
+        #expect(model.phase == .book)
+        #expect(model.isUsingCredit)
+        await h.server.resume(.unlock)
+        await press.value
+        #expect(!model.isUsingCredit)
+        #expect(model.entitlement == .unlocked(newPhotos: 0))
+        #expect(try await h.booksLeft() == 0)
+    }
+
     @Test func paidBookWithTheServerDownExportsCleanWithoutAnyNetworkCall() async throws {
         let h = CreditsHarness()
         let (document, credits) = try await paidDocument(h)

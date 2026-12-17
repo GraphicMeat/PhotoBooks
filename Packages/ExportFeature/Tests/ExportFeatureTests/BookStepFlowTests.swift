@@ -34,12 +34,15 @@ private final class Harness {
 
     deinit { try? FileManager.default.removeItem(at: root) }
 
-    func account(books: Int) async throws -> CreditsAccount {
+    func account(books: Int, kind: StoreKind = .appStore) async throws -> CreditsAccount {
         let account = CreditsAccount(
-            api: server, storefront: FakeStorefront(server: server, kind: .appStore), wallets: wallets,
+            api: server, storefront: FakeStorefront(server: server, kind: kind), wallets: wallets,
             archive: UnlockArchive(directory: root.appendingPathComponent("archive")),
             verifier: ReceiptVerifier(publicKey: FakeCreditsServer.testPublicKey, accepted: [.production]),
             directory: root.appendingPathComponent("state"))
+        await account.refresh()
+        // The sideload build gets its wallet with the first purchase.
+        if kind == .direct { _ = try await account.buy(.books1) }
         await account.refresh()
         let walletID = try #require(account.account?.walletID)
         for _ in 0..<books { await server.credit(.books1, walletID: walletID) }
@@ -96,8 +99,8 @@ private final class Gate {
     }
 
     private func state(_ model: ExportModel, _ credits: CreditsAccount,
-                       _ controller: BookStepController) -> BookStepState {
-        BookStepState.current(model: model, credits: credits, storeKind: .appStore, controller: controller)
+                       _ controller: BookStepController, storeKind: StoreKind = .appStore) -> BookStepState {
+        BookStepState.current(model: model, credits: credits, storeKind: storeKind, controller: controller)
     }
 
     private func waitUntil(_ condition: () async -> Bool) async throws {
@@ -120,7 +123,7 @@ private final class Gate {
         #expect(state(model, credits, controller).kind == .hasCredits(booksLeft: 2))
 
         await h.server.fail(.unlock, .after(.unreachable))
-        await controller.useCredit(undoManager: nil)
+        await controller.useCredit(undoManager: nil, storeKind: .appStore)
         #expect(model.bookStepError == .unreachable)
         #expect(state(model, credits, controller).kind == .unreachable)
         #expect(controller.busy == nil)
@@ -130,7 +133,7 @@ private final class Gate {
         #expect(state(model, credits, controller).kind == .unfinishedUnlock)
         #expect(try await h.booksLeft() == 1)
 
-        await controller.useCredit(undoManager: nil)
+        await controller.useCredit(undoManager: nil, storeKind: .appStore)
         #expect(state(model, credits, controller).kind == .justUnlocked(booksLeft: 1))
         #expect(try await h.booksLeft() == 1)
         #expect(await h.server.count(.unlock) == 2)
@@ -149,7 +152,7 @@ private final class Gate {
         model.continueFromPreflight()
         let controller = BookStepController(services: .live(model: model, credits: credits))
         await h.server.pause(.unlock)
-        let press = Task { await controller.useCredit(undoManager: nil) }
+        let press = Task { await controller.useCredit(undoManager: nil, storeKind: .appStore) }
         try await waitUntil { await h.server.count(.unlock) == 1 }
         #expect(controller.busy == .credit)
         document.mutate({ book in
@@ -168,6 +171,28 @@ private final class Gate {
         #expect(model.entitlement == .locked(newPhotos: 10, placed: 10, wasPaid: true))
     }
 
+    /// Sideload: the server no longer accepts this Mac's wallet. Using a
+    /// credit fails `unauthorized`, the account is read again, and the step
+    /// asks for the recovery code at once. No credit is spent.
+    @Test func anUnknownWalletAsksForTheRecoveryCodeInTheSideloadBuild() async throws {
+        let h = Harness()
+        let credits = try await h.account(books: 2, kind: .direct)
+        let model = ExportModel(document: BookDocument(book: book()), imageStore: GrayPhotosStore(), credits: credits)
+        model.begin()
+        model.continueFromPreflight()
+        let controller = BookStepController(services: .live(model: model, credits: credits))
+        #expect(state(model, credits, controller, storeKind: .direct).kind == .hasCredits(booksLeft: 2))
+
+        await h.server.revokeSecrets(walletID: try #require(credits.account?.walletID))
+        await controller.useCredit(undoManager: nil, storeKind: .direct)
+        #expect(model.bookStepError == .server("unauthorized"))
+        #expect(credits.refreshError == .server("unauthorized"))
+        let shown = state(model, credits, controller, storeKind: .direct)
+        #expect(shown.kind == .recoveryCodeNeeded)
+        #expect(!shown.showsFailure)
+        #expect(try await h.booksLeft() == 2)
+    }
+
     @Test func noCreditsLeftRefreshesAndShowsThePacks() async throws {
         let h = Harness()
         let credits = try await h.account(books: 1)
@@ -181,7 +206,7 @@ private final class Gate {
         #expect(other.account.booksLeft == 0)
         #expect(state(model, credits, controller).kind == .hasCredits(booksLeft: 1))
 
-        await controller.useCredit(undoManager: nil)
+        await controller.useCredit(undoManager: nil, storeKind: .appStore)
         #expect(model.bookStepError == .server("no_credits"))
         #expect(state(model, credits, controller).kind == .needsCredits(newBook: nil))
         #expect(!state(model, credits, controller).showsFailure)
@@ -192,8 +217,11 @@ private final class Gate {
     private func services(useCredit: @escaping @MainActor () async -> CreditsError? = { nil },
                           refresh: @escaping @MainActor () async -> Void = {},
                           offers: @escaping @MainActor () async throws -> [PackOffer] = { [] },
-                          buy: @escaping @MainActor (BookPack) async throws -> Void = { _ in }) -> BookStepController.Services {
-        BookStepController.Services(useCredit: { _ in await useCredit() }, refresh: refresh, offers: offers, buy: buy)
+                          buy: @escaping @MainActor (BookPack) async throws -> Bool = { _ in false },
+                          account: @escaping @MainActor () -> Account? = { nil },
+                          updatedAt: @escaping @MainActor () -> Date? = { nil }) -> BookStepController.Services {
+        BookStepController.Services(useCredit: { _ in await useCredit() }, refresh: refresh, offers: offers, buy: buy,
+                                    account: account, updatedAt: updatedAt)
     }
 
     @Test func aCreditCallDisablesEveryOtherCall() async {
@@ -204,10 +232,10 @@ private final class Gate {
             await gate.pass()
             return nil
         }))
-        let press = Task { await controller.useCredit(undoManager: nil) }
+        let press = Task { await controller.useCredit(undoManager: nil, storeKind: .appStore) }
         while gate.entered == 0 { await Task.yield() }
         #expect(controller.busy == .credit)
-        await controller.useCredit(undoManager: nil)
+        await controller.useCredit(undoManager: nil, storeKind: .appStore)
         await controller.buy(.books3)
         await controller.tryAgain()
         #expect(calls == 1)
@@ -223,7 +251,7 @@ private final class Gate {
             refreshes += 1
             await gate.pass()
         }))
-        await controller.useCredit(undoManager: nil)
+        await controller.useCredit(undoManager: nil, storeKind: .appStore)
         #expect(controller.failure == .unreachable)
         let retry = Task { await controller.tryAgain() }
         while gate.entered == 0 { await Task.yield() }
@@ -235,11 +263,33 @@ private final class Gate {
         #expect(controller.busy == nil)
     }
 
-    @Test(arguments: [CreditsError.server("local_error"), .server("not_verified"), .server("bad_request"),
-                      .server("unauthorized")])
+    /// Sideload: an `unauthorized` credit call reads the account, which
+    /// then shows the recovery-code state instead of a generic line.
+    @Test func unauthorizedRefreshesInTheSideloadBuild() async {
+        var refreshes = 0
+        let controller = BookStepController(services: services(useCredit: { .server("unauthorized") },
+                                                               refresh: { refreshes += 1 }))
+        await controller.useCredit(undoManager: nil, storeKind: .direct)
+        #expect(refreshes == 1)
+        #expect(controller.failure == nil)
+        #expect(controller.busy == nil)
+    }
+
+    /// App Store: the account already renewed its wallet once, so an
+    /// `unauthorized` that still arrives keeps the generic line.
+    @Test func unauthorizedShowsTheLineInTheAppStoreBuild() async {
+        var refreshes = 0
+        let controller = BookStepController(services: services(useCredit: { .server("unauthorized") },
+                                                               refresh: { refreshes += 1 }))
+        await controller.useCredit(undoManager: nil, storeKind: .appStore)
+        #expect(refreshes == 0)
+        #expect(controller.failure == .other)
+    }
+
+    @Test(arguments: [CreditsError.server("local_error"), .server("not_verified"), .server("bad_request")])
     func otherCreditErrorsShowALine(_ error: CreditsError) async {
         let controller = BookStepController(services: services(useCredit: { error }))
-        await controller.useCredit(undoManager: nil)
+        await controller.useCredit(undoManager: nil, storeKind: .appStore)
         #expect(controller.failure == .other)
         #expect(controller.busy == nil)
     }
@@ -285,7 +335,7 @@ private final class Gate {
 
     @Test func aPurchaseShowsProgressOnItsPack() async {
         let gate = Gate()
-        let controller = BookStepController(services: services(buy: { _ in await gate.pass() }))
+        let controller = BookStepController(services: services(buy: { _ in await gate.pass(); return false }))
         let buying = Task { await controller.buy(.books10) }
         while gate.entered == 0 { await Task.yield() }
         #expect(controller.busy == .buy(.books10))
@@ -293,4 +343,142 @@ private final class Gate {
         await buying.value
         #expect(controller.busy == nil)
     }
+
+    // MARK: - A failure goes with a newer account reply
+
+    @Test func aFailureGoesWhenANewerReplyArrives() async {
+        var updatedAt: Date? = Date(timeIntervalSince1970: 1)
+        let controller = BookStepController(services: services(useCredit: { .unreachable },
+                                                               updatedAt: { updatedAt }))
+        await controller.useCredit(undoManager: nil, storeKind: .appStore)
+        #expect(controller.visibleFailure(updatedAt: updatedAt, callRunning: false) == .unreachable)
+        // The app became active and the account was read again.
+        updatedAt = Date(timeIntervalSince1970: 2)
+        #expect(controller.visibleFailure(updatedAt: updatedAt, callRunning: false) == nil)
+        // Not while a credit call still runs.
+        #expect(controller.visibleFailure(updatedAt: updatedAt, callRunning: true) == .unreachable)
+    }
+
+    @Test func theFailureLineGoesWhenANewerReplyArrives() async {
+        var updatedAt: Date? = nil
+        let controller = BookStepController(services: services(useCredit: { .server("local_error") },
+                                                               updatedAt: { updatedAt }))
+        await controller.useCredit(undoManager: nil, storeKind: .appStore)
+        #expect(controller.visibleFailure(updatedAt: nil, callRunning: false) == .other)
+        updatedAt = Date(timeIntervalSince1970: 5)
+        #expect(controller.visibleFailure(updatedAt: updatedAt, callRunning: false) == nil)
+    }
+
+    /// The whole path: the credit call is lost, then the account refreshes
+    /// on its own (the app became active), and the step no longer says it
+    /// cannot connect.
+    @Test func aRefreshFromOutsideTheStepClearsUnreachable() async throws {
+        let h = Harness()
+        let credits = try await h.account(books: 2)
+        let model = ExportModel(document: BookDocument(book: book()), imageStore: GrayPhotosStore(), credits: credits)
+        model.begin()
+        model.continueFromPreflight()
+        let controller = BookStepController(services: .live(model: model, credits: credits))
+        await h.server.fail(.unlock, .before(.unreachable))
+        await controller.useCredit(undoManager: nil, storeKind: .appStore)
+        #expect(state(model, credits, controller).kind == .unreachable)
+        try await Task.sleep(for: .milliseconds(5))
+        await credits.refresh()
+        let after = state(model, credits, controller)
+        #expect(after.kind != .unreachable)
+        #expect([.unfinishedUnlock, .hasCredits(booksLeft: 2)].contains(after.kind))
+    }
+
+    // MARK: - A credit call that outlives the flow
+
+    @Test func aCreditCallStartedBeforeTheFlowClosedKeepsContinueDisabled() async throws {
+        let h = Harness()
+        let credits = try await h.account(books: 2)
+        let model = ExportModel(document: BookDocument(book: book()), imageStore: GrayPhotosStore(), credits: credits)
+        model.begin()
+        model.continueFromPreflight()
+        let first = BookStepController(services: .live(model: model, credits: credits))
+        await h.server.pause(.unlock)
+        let press = Task { await first.useCredit(undoManager: nil, storeKind: .appStore) }
+        try await waitUntil { await h.server.count(.unlock) == 1 }
+
+        // Closed and opened again: a new step, a new controller.
+        model.dismissFlow()
+        model.begin()
+        model.continueFromPreflight()
+        let second = BookStepController(services: .live(model: model, credits: credits))
+        let reopened = footer(model, credits, second)
+        #expect(reopened.button(.continueWithSponsorPages)?.enabled == false)
+        #expect(reopened.button(.useCredit)?.running == true)
+        #expect(reopened.button(.useCredit)?.enabled == false)
+        #expect(!reopened.buyEnabled)
+
+        await h.server.resume(.unlock)
+        await press.value
+        #expect(state(model, credits, second).kind == .justUnlocked(booksLeft: 1))
+        #expect(footer(model, credits, second).button(.continueExport)?.enabled == true)
+        #expect(try await h.booksLeft() == 1)
+        #expect(await h.server.count(.unlock) == 1)
+    }
+
+    private func footer(_ model: ExportModel, _ credits: CreditsAccount,
+                        _ controller: BookStepController) -> BookStepFooter {
+        .make(state: state(model, credits, controller), busy: controller.busy, isUsingCredit: model.isUsingCredit,
+              isBuyingElsewhere: false, canOpenProfile: false)
+    }
+
+    // MARK: - An opened payment page
+
+    @Test func anOpenedPageIsShownUntilMoreCreditsArrive() async {
+        var account = Self.account(booksLeft: 0)
+        let controller = BookStepController(services: services(buy: { _ in true }, account: { account }))
+        #expect(!controller.showsOpenedPage(account: account))
+        await controller.buy(.books3)
+        #expect(controller.showsOpenedPage(account: account))
+        // A reply with the same balance keeps it.
+        #expect(controller.showsOpenedPage(account: Self.account(booksLeft: 0)))
+        account = Self.account(booksLeft: 3)
+        #expect(!controller.showsOpenedPage(account: account))
+    }
+
+    @Test func anOpenedPageGoesWithLifetime() async {
+        let controller = BookStepController(services: services(buy: { _ in true },
+                                                               account: { Self.account(booksLeft: 0) }))
+        await controller.buy(.lifetime)
+        #expect(!controller.showsOpenedPage(account: Self.account(booksLeft: 0, unlimited: .lifetime)))
+    }
+
+    @Test func anotherPurchaseRemovesTheOpenedPageNote() async {
+        let gate = Gate()
+        var calls = 0
+        let controller = BookStepController(services: services(buy: { _ in
+            calls += 1
+            if calls == 2 { await gate.pass() }
+            return calls == 1
+        }, account: { Self.account(booksLeft: 0) }))
+        await controller.buy(.books3)
+        #expect(controller.showsOpenedPage(account: Self.account(booksLeft: 0)))
+        let second = Task { await controller.buy(.books10) }
+        while gate.entered == 0 { await Task.yield() }
+        #expect(!controller.showsOpenedPage(account: Self.account(booksLeft: 0)))
+        gate.open()
+        await second.value
+        // The App Store opens no page.
+        #expect(!controller.showsOpenedPage(account: Self.account(booksLeft: 0)))
+    }
+
+    @Test func anAppStorePurchaseShowsNoPageNote() async {
+        let controller = BookStepController(services: services(buy: { _ in false }))
+        await controller.buy(.books3)
+        #expect(!controller.showsOpenedPage(account: nil))
+    }
+
+    private static func account(booksLeft: Int, unlimited: Account.Unlimited? = nil) -> Account {
+        Account(walletID: "w", environment: .production, booksLeft: booksLeft, unlimited: unlimited,
+                pass: nil, history: [])
+    }
+}
+
+extension BookStepFooter {
+    func button(_ role: Role) -> Button? { buttons.first { $0.role == role } }
 }

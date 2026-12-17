@@ -65,6 +65,7 @@ struct ExportStepLayout<Content: View, Actions: View>: View {
             Text(title)
                 .font(.title2.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 24)
             ScrollView {
                 content

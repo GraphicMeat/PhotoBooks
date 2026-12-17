@@ -26,8 +26,12 @@ final class BookStepController {
         var useCredit: @MainActor (UndoManager?) async -> CreditsError?
         var refresh: @MainActor () async -> Void
         var offers: @MainActor () async throws -> [PackOffer]
-        /// Buys a pack. A checkout page is already open when it returns.
-        var buy: @MainActor (BookPack) async throws -> Void
+        /// Buys a pack; true when a payment page was opened (sideload). The
+        /// page is already open when it returns.
+        var buy: @MainActor (BookPack) async throws -> Bool
+        /// The last account reply and when it was applied.
+        var account: @MainActor () -> Account? = { nil }
+        var updatedAt: @MainActor () -> Date? = { nil }
 
         static func live(model: ExportModel, credits: CreditsAccount) -> Services {
             Services(useCredit: { undoManager in
@@ -36,14 +40,24 @@ final class BookStepController {
                      },
                      refresh: { await credits.refresh() },
                      offers: { try await credits.offers() },
-                     buy: { pack in _ = try await credits.buy(pack) })
+                     buy: { pack in try await credits.buy(pack) != nil },
+                     account: { credits.account },
+                     updatedAt: { credits.updatedAt })
         }
     }
 
     private(set) var busy: Busy?
     private(set) var offers: Offers = .loading
     private(set) var failure: BookStepFailure?
+    /// The account reply the failure was shown against.
+    @ObservationIgnored private var failureReply: Date?
+    /// A payment page was opened, and the balance it was opened against.
+    private(set) var openedPage: PageBaseline?
     @ObservationIgnored private let services: Services
+
+    struct PageBaseline: Equatable {
+        var booksLeft: Int
+    }
 
     init(services: Services) {
         self.services = services
@@ -60,7 +74,28 @@ final class BookStepController {
         }
     }
 
-    func useCredit(undoManager: UndoManager?) async {
+    /// The failure, unless a newer account reply arrived since, for
+    /// example a refresh when the app became active.
+    func visibleFailure(updatedAt: Date?, callRunning: Bool) -> BookStepFailure? {
+        guard let failure else { return nil }
+        if busy == nil, !callRunning, updatedAt != failureReply { return nil }
+        return failure
+    }
+
+    /// The "Finish paying in your browser" note: until a reply shows more
+    /// credits or lifetime.
+    func showsOpenedPage(account: Account?) -> Bool {
+        guard let openedPage else { return false }
+        guard let account else { return true }
+        return account.unlimited == nil && account.booksLeft <= openedPage.booksLeft
+    }
+
+    private func fail(_ failure: BookStepFailure) {
+        self.failure = failure
+        failureReply = services.updatedAt()
+    }
+
+    func useCredit(undoManager: UndoManager?, storeKind: StoreKind) async {
         guard busy == nil else { return }
         busy = .credit
         defer { busy = nil }
@@ -69,12 +104,17 @@ final class BookStepController {
         case nil:
             break
         case .unreachable?:
-            failure = .unreachable
+            fail(.unreachable)
         case .server("no_credits")?:
             // The balance shown was old: the refreshed one shows the packs.
             await services.refresh()
+        case .server("unauthorized")? where storeKind == .direct:
+            // This Mac's wallet is not known: the refresh shows the
+            // recovery-code state. The App Store build renews its wallet by
+            // itself, so an `unauthorized` there keeps the generic line.
+            await services.refresh()
         default:
-            failure = .other
+            fail(.other)
         }
     }
 
@@ -93,15 +133,18 @@ final class BookStepController {
         busy = .buy(pack)
         defer { busy = nil }
         failure = nil
+        openedPage = nil
         do {
-            try await services.buy(pack)
+            if try await services.buy(pack) {
+                openedPage = PageBaseline(booksLeft: services.account()?.booksLeft ?? 0)
+            }
         } catch CreditsError.unreachable {
-            failure = .unreachable
+            fail(.unreachable)
         } catch StoreKitError.userCancelled {
             // Cancelled: nothing to say.
         } catch is CancellationError {
         } catch {
-            failure = .other
+            fail(.other)
         }
     }
 }
@@ -118,32 +161,45 @@ struct BookStepView: View {
 
     @Environment(\.storeKind) private var storeKind
     @Environment(\.undoManager) private var undoManager
-    @State private var controller: BookStepController
-
-    init(model: ExportModel, credits: CreditsAccount, tracker: ExportStepTracker, onOpenProfile: (() -> Void)?) {
-        self.model = model
-        self.credits = credits
-        self.tracker = tracker
-        self.onOpenProfile = onOpenProfile
-        _controller = State(initialValue: BookStepController(services: .live(model: model, credits: credits)))
-    }
+    /// Made once, when the step appears, not at every init of this view.
+    @State private var controller: BookStepController?
 
     var body: some View {
-        BookStepScreen(
-            state: BookStepState.current(model: model, credits: credits, storeKind: storeKind, controller: controller),
-            offers: controller.offers, storeKind: storeKind, busy: controller.busy,
-            isBuyingElsewhere: credits.isBuying && controller.busy == nil, tracker: tracker,
-            actions: actions)
-            .task { await controller.loadOffers() }
+        Group {
+            if let controller {
+                screen(controller)
+                    .task { await controller.loadOffers() }
+            } else {
+                Color.clear
+            }
+        }
+        .onAppear {
+            if controller == nil {
+                controller = BookStepController(services: .live(model: model, credits: credits))
+            }
+        }
     }
 
-    private var actions: BookStepScreen.Actions {
-        let controller = controller
+    private func screen(_ controller: BookStepController) -> some View {
+        let state = BookStepState.current(model: model, credits: credits, storeKind: storeKind, controller: controller)
+        return BookStepScreen(
+            state: state,
+            offers: controller.offers, storeKind: storeKind, busy: controller.busy,
+            footer: .make(state: state, busy: controller.busy, isUsingCredit: model.isUsingCredit,
+                          isBuyingElsewhere: credits.isBuying && controller.busy == nil,
+                          canOpenProfile: onOpenProfile != nil),
+            showsOpenedPage: controller.showsOpenedPage(account: credits.account),
+            tracker: tracker,
+            actions: actions(controller))
+    }
+
+    private func actions(_ controller: BookStepController) -> BookStepScreen.Actions {
         let undoManager = undoManager
+        let storeKind = storeKind
         return BookStepScreen.Actions(
             cancel: { model.dismissFlow() },
             continueExport: { model.continueFromBook() },
-            useCredit: { Task { await controller.useCredit(undoManager: undoManager) } },
+            useCredit: { Task { await controller.useCredit(undoManager: undoManager, storeKind: storeKind) } },
             tryAgain: { Task { await controller.tryAgain() } },
             buy: { pack in Task { await controller.buy(pack) } },
             openProfile: onOpenProfile)
@@ -168,9 +224,11 @@ struct BookStepScreen: View {
     let state: BookStepState
     let offers: BookStepController.Offers
     let storeKind: StoreKind
+    /// Which call of this step runs: shows progress on its pack.
     let busy: BookStepController.Busy?
-    /// Another window is buying: no purchase may start here.
-    let isBuyingElsewhere: Bool
+    let footer: BookStepFooter
+    /// Sideload: a payment page was opened in the browser.
+    let showsOpenedPage: Bool
     let tracker: ExportStepTracker
     let actions: Actions
 
@@ -185,7 +243,7 @@ struct BookStepScreen: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("export-book-step")
         } actions: {
-            footer
+            footerButtons
         }
         .defaultFocus($focus, .cancel)
     }
@@ -200,7 +258,8 @@ struct BookStepScreen: View {
             String(localized: "Remove the sponsor pages", bundle: .module)
         case .newBook, .needsCredits(newBook: .some):
             String(localized: "This looks like a new book", bundle: .module)
-        case .unreachable, .recoveryCodeNeeded: String(localized: "Can’t check your books", bundle: .module)
+        case .unreachable, .pricesUnavailable, .recoveryCodeNeeded:
+            String(localized: "Can’t check your books", bundle: .module)
         case .unfinishedUnlock: String(localized: "Finish paying for this book", bundle: .module)
         case .paymentOnItsWay: String(localized: "Payment received", bundle: .module)
         case .paymentProblem: String(localized: "Your payment needs a check", bundle: .module)
@@ -239,6 +298,10 @@ struct BookStepScreen: View {
                              text: String(localized: "That didn’t work. Try again in a moment.", bundle: .module))
             }
             if case .needsCredits = state.kind {
+                if showsOpenedPage {
+                    BookStepNote(tone: .info, systemImage: "safari",
+                                 text: String(localized: "Finish paying in your browser. Your books appear here afterwards.", bundle: .module))
+                }
                 packList
             }
         }
@@ -277,6 +340,9 @@ struct BookStepScreen: View {
             BookStepNote(tone: .warning, systemImage: "wifi.slash",
                          text: String(localized: "Connect to the internet to use a credit.", bundle: .module))
             paragraph(String(localized: "Books you already paid for still export without sponsor pages.", bundle: .module))
+        case .pricesUnavailable:
+            BookStepNote(tone: .warning, systemImage: "wifi.slash",
+                         text: String(localized: "Prices can’t be loaded right now.", bundle: .module))
         case .unfinishedUnlock:
             BookStepNote(tone: .warning, systemImage: "arrow.clockwise",
                          text: String(localized: "The last try was interrupted.", bundle: .module))
@@ -362,7 +428,8 @@ struct BookStepScreen: View {
                     }
             }
             .buttonStyle(.bordered)
-            .disabled(busy != nil || isBuyingElsewhere)
+            .accessibilityValue(buying ? Text("In progress", bundle: .module) : Text(verbatim: ""))
+            .disabled(!footer.buyEnabled)
             .accessibilityLabel(Text("\(name), \(offer.displayPrice)", bundle: .module))
             .help(Text("Buy \(name)", bundle: .module))
             .accessibilityIdentifier("export-buy-\(offer.pack.rawValue)")
@@ -372,76 +439,92 @@ struct BookStepScreen: View {
 
     // MARK: Footer
 
+    private var footerButtons: some View {
+        ForEach(footer.buttons, id: \.role) { button in
+            footerButton(button)
+        }
+    }
+
     @ViewBuilder
-    private var footer: some View {
-        Button(String(localized: "Cancel", bundle: .module), role: .cancel, action: actions.cancel)
-            .keyboardShortcut(.cancelAction)
-            .focused($focus, equals: .cancel)
-        switch state.kind {
-        case .justUnlocked, .lifetime:
-            Button(String(localized: "Continue", bundle: .module), action: actions.continueExport)
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .help(Text("Choose an export type and where to save it", bundle: .module))
-                .accessibilityIdentifier("export-book-continue")
-        case .hasCredits, .newBook:
-            continueWithSponsorPages
-            progressButton(String(localized: "Use 1 credit for this book", bundle: .module),
-                           running: busy == .credit, action: actions.useCredit)
-                .help(Text("Remove the sponsor pages from this book", bundle: .module))
-                .accessibilityIdentifier("export-use-credit")
-        case .unreachable:
-            continueWithSponsorPages
-            progressButton(String(localized: "Try again", bundle: .module),
-                           running: busy == .refresh, action: actions.tryAgain)
-                .keyboardShortcut(.defaultAction)
-                .help(Text("Check your books again", bundle: .module))
-                .accessibilityIdentifier("export-book-retry")
-        case .unfinishedUnlock:
-            continueWithSponsorPages
-            progressButton(String(localized: "Try again", bundle: .module),
-                           running: busy == .credit, action: actions.useCredit)
-                .help(Text("Finish paying for this book", bundle: .module))
-                .accessibilityIdentifier("export-finish-unlock")
-        case .paymentProblem:
-            continueWithSponsorPages
+    private func footerButton(_ button: BookStepFooter.Button) -> some View {
+        switch button.role {
+        case .cancel:
+            Button(String(localized: "Cancel", bundle: .module), role: .cancel, action: actions.cancel)
+                .keyboardShortcut(.cancelAction)
+                .focused($focus, equals: .cancel)
+                .help(Text("Close without exporting", bundle: .module))
+                .accessibilityIdentifier("export-book-cancel")
+        case .contactUs:
             Link(String(localized: "Contact us", bundle: .module), destination: GraphicMeatBrand.feedbackEmailURL)
-                .buttonStyle(.borderedProminent)
+                .styled(button)
                 .help(Text("Write to us about your payment", bundle: .module))
                 .accessibilityIdentifier("export-contact-us")
-        case .recoveryCodeNeeded:
-            continueWithSponsorPages
-            if let openProfile = actions.openProfile {
-                Button(String(localized: "Books and purchases", bundle: .module), action: openProfile)
-                    .buttonStyle(.borderedProminent)
-                    .help(Text("Enter your recovery code", bundle: .module))
-                    .accessibilityIdentifier("export-open-profile")
+        default:
+            let (title, help, id, action) = details(button.role)
+            Button(action: action) {
+                Text(verbatim: title)
+                    .opacity(button.running ? 0 : 1)
+                    .overlay {
+                        if button.running { ProgressView().controlSize(.small) }
+                    }
             }
-        case .noPhotos, .needsCredits, .paymentOnItsWay:
-            continueWithSponsorPages
+            .styled(button)
+            .disabled(!button.enabled)
+            .accessibilityLabel(Text(verbatim: title))
+            .accessibilityValue(button.running ? Text("In progress", bundle: .module) : Text(verbatim: ""))
+            .help(Text(verbatim: help))
+            .accessibilityIdentifier(id)
         }
     }
 
-    /// Never the prominent button, never the default action.
-    private var continueWithSponsorPages: some View {
-        Button(String(localized: "Continue with sponsor pages", bundle: .module), action: actions.continueExport)
-            // Not while a credit is being used: the export would start locked.
-            .disabled(busy == .credit)
-            .help(Text("Export with sponsor pages", bundle: .module))
-            .accessibilityIdentifier("export-book-continue")
-    }
-
-    private func progressButton(_ title: String, running: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(verbatim: title)
-                .opacity(running ? 0 : 1)
-                .overlay {
-                    if running { ProgressView().controlSize(.small) }
-                }
+    private func details(_ role: BookStepFooter.Role) -> (title: String, help: String, id: String, action: () -> Void) {
+        switch role {
+        case .continueExport:
+            (String(localized: "Continue", bundle: .module),
+             String(localized: "Choose an export type and where to save it", bundle: .module),
+             "export-book-continue", actions.continueExport)
+        case .continueWithSponsorPages:
+            (String(localized: "Continue with sponsor pages", bundle: .module),
+             String(localized: "Export with sponsor pages", bundle: .module),
+             "export-book-continue", actions.continueExport)
+        case .useCredit:
+            (String(localized: "Use 1 credit for this book", bundle: .module),
+             String(localized: "Remove the sponsor pages from this book", bundle: .module),
+             "export-use-credit", actions.useCredit)
+        case .tryAgain:
+            (String(localized: "Try again", bundle: .module),
+             String(localized: "Check your books again", bundle: .module),
+             "export-book-retry", actions.tryAgain)
+        case .finishUnlock:
+            (String(localized: "Try again", bundle: .module),
+             String(localized: "Finish paying for this book", bundle: .module),
+             "export-finish-unlock", actions.useCredit)
+        case .openProfile:
+            (String(localized: "Books and purchases", bundle: .module),
+             String(localized: "Enter your recovery code", bundle: .module),
+             "export-open-profile", actions.openProfile ?? {})
+        case .cancel, .contactUs:
+            ("", "", "", {})
         }
-        .buttonStyle(.borderedProminent)
-        .disabled(busy != nil)
-        .accessibilityLabel(Text(verbatim: title))
+    }
+}
+
+private extension View {
+    /// Prominent and default action as the footer decided.
+    @ViewBuilder
+    func styled(_ button: BookStepFooter.Button) -> some View {
+        let styled = Group {
+            if button.prominent {
+                self.buttonStyle(.borderedProminent)
+            } else {
+                self
+            }
+        }
+        if button.isDefault {
+            styled.keyboardShortcut(.defaultAction)
+        } else {
+            styled
+        }
     }
 }
 

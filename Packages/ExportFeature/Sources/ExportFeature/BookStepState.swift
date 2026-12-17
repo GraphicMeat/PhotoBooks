@@ -24,6 +24,8 @@ struct BookStepState: Equatable {
         case lifetime
         case noPhotos
         case unreachable
+        /// The account was read, but the prices could not be loaded.
+        case pricesUnavailable
         /// An unlock was sent but its answer never came.
         case unfinishedUnlock
         case hasCredits(booksLeft: Int)
@@ -41,9 +43,11 @@ struct BookStepState: Equatable {
     /// "That didn’t work. Try again in a moment." in the note area.
     var showsFailure = false
 
-    /// First match wins: success, no photos, unreachable, an unfinished
-    /// unlock, credits left, a payment on its way, a payment problem, the
-    /// recovery code, the pack list.
+    /// First match wins: success, no photos, unreachable, the recovery code
+    /// when an unlock or a balance needs the wallet the server refused
+    /// (sideload), an unfinished unlock, credits left, a payment on its way,
+    /// a payment problem, the recovery code, prices that cannot be loaded,
+    /// the pack list.
     static func make(entitlement: BookEntitlement, account: Account?, isUnreachable: Bool,
                      paymentPending: Bool, placed: Int, hasPendingUnlock: Bool, paymentProblem: Bool,
                      refreshError: CreditsError?, storeKind: StoreKind, failure: BookStepFailure?,
@@ -63,18 +67,22 @@ struct BookStepState: Equatable {
         if (isUnreachable || failure == .unreachable) && !paymentPending {
             return BookStepState(kind: .unreachable)
         }
-        if hasPendingUnlock { return BookStepState(kind: .unfinishedUnlock, showsFailure: failed) }
         let left = account?.booksLeft ?? 0
+        // Sideload: the server no longer accepts this Mac's wallet, so
+        // neither finishing an unlock nor a known balance can be used.
+        let walletRefused = storeKind == .direct && refreshError == .server("unauthorized")
+        if walletRefused, hasPendingUnlock || left > 0 {
+            return BookStepState(kind: .recoveryCodeNeeded, showsFailure: failed)
+        }
+        if hasPendingUnlock { return BookStepState(kind: .unfinishedUnlock, showsFailure: failed) }
         if left > 0 {
             let kind: Kind = wasPaid.map { .newBook($0, booksLeft: left) } ?? .hasCredits(booksLeft: left)
             return BookStepState(kind: kind, showsFailure: failed)
         }
         if paymentPending { return BookStepState(kind: .paymentOnItsWay, showsFailure: failed) }
         if paymentProblem { return BookStepState(kind: .paymentProblem, showsFailure: failed) }
-        if storeKind == .direct, refreshError == .server("unauthorized") {
-            return BookStepState(kind: .recoveryCodeNeeded, showsFailure: failed)
-        }
-        if offersUnavailable { return BookStepState(kind: .unreachable) }
+        if walletRefused { return BookStepState(kind: .recoveryCodeNeeded, showsFailure: failed) }
+        if offersUnavailable { return BookStepState(kind: .pricesUnavailable) }
         return BookStepState(kind: .needsCredits(newBook: wasPaid), showsFailure: failed)
     }
 
@@ -84,8 +92,10 @@ struct BookStepState: Equatable {
                         controller: BookStepController) -> BookStepState {
         make(entitlement: model.entitlement, account: credits.account, isUnreachable: credits.isUnreachable,
              paymentPending: credits.paymentPending, placed: model.book.placedFingerprints.count,
-             hasPendingUnlock: model.hasPendingUnlock, paymentProblem: credits.paymentProblem != nil,
-             refreshError: credits.refreshError, storeKind: storeKind, failure: controller.failure,
+             // The call that runs is the pending one: not "interrupted".
+             hasPendingUnlock: model.hasPendingUnlock && !model.isUsingCredit, paymentProblem: credits.paymentProblem != nil,
+             refreshError: credits.refreshError, storeKind: storeKind,
+             failure: controller.visibleFailure(updatedAt: credits.updatedAt, callRunning: model.isUsingCredit),
              offersUnavailable: controller.offers == .unavailable)
     }
 }
@@ -103,14 +113,15 @@ extension BookPack {
 }
 
 extension PackOffer {
-    /// The price of one book in a pack of several, rounded down to the
+    /// The price of one book in a pack of several, rounded up to the
     /// currency's smallest unit (the cent, or the yen), in the same
-    /// currency. Nil for one book and for lifetime.
+    /// currency: never less than people pay. Exact divisions stay exact
+    /// (9.99 / 3 = 3.33). Nil for one book and for lifetime.
     func pricePerBook(locale: Locale = .current) -> String? {
         guard let count = pack.bookCount, count > 1 else { return nil }
         var exact = price / Decimal(count)
         var rounded = Decimal()
-        NSDecimalRound(&rounded, &exact, Self.fractionDigits(currencyCode), .down)
+        NSDecimalRound(&rounded, &exact, Self.fractionDigits(currencyCode), .up)
         return rounded.formatted(.currency(code: currencyCode).locale(locale))
     }
 
@@ -119,5 +130,69 @@ extension PackOffer {
         formatter.numberStyle = .currency
         formatter.currencyCode = currencyCode
         return formatter.maximumFractionDigits
+    }
+}
+
+/// The book step's buttons, decided from the state and the calls that run.
+/// The view only draws them.
+struct BookStepFooter: Equatable {
+    enum Role: Equatable {
+        case cancel
+        /// "Continue" after unlocking or with lifetime.
+        case continueExport
+        case continueWithSponsorPages
+        case useCredit
+        /// "Try again" when the books cannot be checked: reads the account again.
+        case tryAgain
+        /// "Try again" for an unfinished unlock: uses the credit call.
+        case finishUnlock
+        case contactUs
+        case openProfile
+    }
+
+    struct Button: Equatable {
+        var role: Role
+        var prominent = false
+        var isDefault = false
+        var enabled = true
+        var running = false
+    }
+
+    var buttons: [Button]
+    /// May a pack be bought now.
+    var buyEnabled: Bool
+
+    var roles: [Role] { buttons.map(\.role) }
+
+    static func make(state: BookStepState, busy: BookStepController.Busy?, isUsingCredit: Bool,
+                     isBuyingElsewhere: Bool, canOpenProfile: Bool) -> BookStepFooter {
+        let creditRunning = busy == .credit || isUsingCredit
+        let anyRunning = busy != nil || isUsingCredit
+        // Never prominent, never the default action, and not while a credit
+        // is being used: the export would start locked.
+        let sponsorPages = Button(role: .continueWithSponsorPages, enabled: !creditRunning)
+        var buttons = [Button(role: .cancel)]
+        switch state.kind {
+        case .justUnlocked, .lifetime:
+            buttons.append(Button(role: .continueExport, prominent: true, isDefault: true, enabled: !creditRunning))
+        case .hasCredits, .newBook:
+            buttons += [sponsorPages,
+                        Button(role: .useCredit, prominent: true, enabled: !anyRunning, running: creditRunning)]
+        case .unreachable, .pricesUnavailable:
+            buttons += [sponsorPages,
+                        Button(role: .tryAgain, prominent: true, isDefault: true, enabled: !anyRunning,
+                               running: busy == .refresh)]
+        case .unfinishedUnlock:
+            buttons += [sponsorPages,
+                        Button(role: .finishUnlock, prominent: true, enabled: !anyRunning, running: creditRunning)]
+        case .paymentProblem:
+            buttons += [sponsorPages, Button(role: .contactUs, prominent: true)]
+        case .recoveryCodeNeeded:
+            buttons.append(sponsorPages)
+            if canOpenProfile { buttons.append(Button(role: .openProfile, prominent: true)) }
+        case .noPhotos, .needsCredits, .paymentOnItsWay:
+            buttons.append(sponsorPages)
+        }
+        return BookStepFooter(buttons: buttons, buyEnabled: !anyRunning && !isBuyingElsewhere)
     }
 }
