@@ -46,7 +46,9 @@ extension Book {
             guard let id, let ref = library[id], seen.insert(id).inserted else { return nil }
             return PhotoFingerprint(
                 id: id.rawValue,
-                capturedAt: ref.captureDate.map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) },
+                // A damaged book can hold any Double as a date (NaN, infinity,
+                // huge); one that does not fit in Int64 counts as unknown.
+                capturedAt: ref.captureDate.flatMap { Int64(exactly: ($0.timeIntervalSince1970 * 1000).rounded()) },
                 width: ref.pixelWidth,
                 height: ref.pixelHeight
             )

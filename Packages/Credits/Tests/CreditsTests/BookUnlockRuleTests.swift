@@ -82,6 +82,20 @@ import PhotoBookCore
         #expect(BookUnlockRule.isSameBook(placed: placed, baseline: photos(0..<10)))
     }
 
+    @Test func duplicatesDoNotInflateThePlacedCount() {
+        let old = photos(0..<1)
+        // 3 distinct photos, 2 new: not the same book. A raw count of 5 would say it is.
+        let placed = old + old + old + photos(100..<102)
+        #expect(BookUnlockRule.newPhotoCount(placed: placed, baseline: photos(0..<10)) == 2)
+        #expect(!BookUnlockRule.isSameBook(placed: placed, baseline: photos(0..<10)))
+    }
+
+    @Test(arguments: [(new: 2, same: true), (3, false)])
+    func oddCountsRoundDown(_ c: (new: Int, same: Bool)) {
+        let placed = photos(0..<(5 - c.new)) + photos(100..<(100 + c.new))
+        #expect(BookUnlockRule.isSameBook(placed: placed, baseline: photos(0..<10)) == c.same)
+    }
+
     // MARK: - Digest
 
     @Test func digestMatchesTheServer() { #expect(BookUnlockRule.digest(of: vector.fingerprints.shuffled()) == vector.digest) }
@@ -176,6 +190,14 @@ import PhotoBookCore
         p.photoSlots.append(PhotoSlot(frame: .full))
         b.pages = [p]
         #expect(b.placedFingerprints.map(\.id) == ["a"])
+    }
+
+    @Test(arguments: [1e300, Double.infinity, -Double.infinity, Double.nan])
+    func aDateThatDoesNotFitIsUnknown(_ seconds: Double) {
+        var b = book()
+        b.photoLibrary = [ref("x", Date(timeIntervalSince1970: seconds))]
+        b.pages = [page(["x"])]
+        #expect(b.placedFingerprints == [PhotoFingerprint(id: "x", capturedAt: nil, width: 4000, height: 3000)])
     }
 
     @Test func capturedAtIsRoundedToWholeMillisecondsAndSurvivesEncoding() throws {
