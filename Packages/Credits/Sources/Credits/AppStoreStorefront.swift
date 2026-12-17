@@ -102,11 +102,6 @@ public final class AppStoreStorefront: Storefront {
     /// What the real server reads: the signed transaction.
     public static let signedTransaction: Encode = { transaction, _ in transaction.signed }
 
-    #if DEBUG
-    /// What `FakeCreditsServer` reads: `<pack>:<transaction id>`.
-    public static let fakeServerFormat: Encode = { transaction, pack in "\(pack.rawValue):\(transaction.id)" }
-    #endif
-
     public var kind: StoreKind { .appStore }
 
     private let api: any CreditsAPI

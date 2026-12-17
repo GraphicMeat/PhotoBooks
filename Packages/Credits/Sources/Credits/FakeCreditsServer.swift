@@ -163,10 +163,17 @@ public actor FakeCreditsServer: CreditsAPI {
         return try await end(started, grant(id))
     }
 
+    /// One wallet per Apple account, like the real server. A signed app
+    /// transaction is read (never verified) for its `appTransactionId`, any
+    /// other string is the account itself. The wallet ID is derived from it,
+    /// so a relaunched app with a new, empty fake finds the same wallet that
+    /// its earlier purchases name in their `appAccountToken`.
     public func appleWallet(appTransaction: String) async throws -> WalletGrant {
         let started = try await begin(.appleWallet)
-        let id = appleWallets[appTransaction] ?? UUID().uuidString.lowercased()
-        appleWallets[appTransaction] = id
+        let appleAccount = (Self.signedPayload(appTransaction)?["appTransactionId"] as? String)
+            .map { "appTransactionId:\($0)" } ?? appTransaction
+        let id = appleWallets[appleAccount] ?? Self.walletID(appleAccount: appleAccount)
+        appleWallets[appleAccount] = id
         if wallets[id] == nil { wallets[id] = WalletState(environment: environment) }
         return try await end(started, grant(resolve(id)))
     }
@@ -188,14 +195,23 @@ public actor FakeCreditsServer: CreditsAPI {
         return try await end(started, account(id))
     }
 
-    /// `transaction` is `<pack>:<unique id>` here; each one counts once.
+    /// `transaction` is StoreKit's signed transaction, read but never
+    /// verified, or `<pack>:<unique id>` in the package's tests. Each one
+    /// counts once (per `originalTransactionId` when signed). Like the real
+    /// server, it credits the wallet named in `appAccountToken`, else the
+    /// caller's. A token naming a wallet this fake does not know is refused:
+    /// the real server would credit that wallet from an earlier launch, never
+    /// the caller's.
     public func submitAppleTransaction(_ transaction: String, secret: String) async throws -> Account {
         let started = try await begin(.submitAppleTransaction)
         let id = try authenticate(secret)
-        guard let pack = transaction.split(separator: ":").first.flatMap({ BookPack(rawValue: String($0)) }) else {
-            throw CreditsError.server("not_verified")
+        guard let purchase = Self.applePurchase(transaction) else { throw CreditsError.server("not_verified") }
+        var wallet = id
+        if let named = purchase.walletID {
+            guard wallets[resolve(named)] != nil else { throw CreditsError.server("not_verified") }
+            wallet = resolve(named)
         }
-        if transactions.insert(transaction).inserted { credit(pack, walletID: id) }
+        if transactions.insert(purchase.key).inserted { credit(purchase.pack, walletID: wallet) }
         return try await end(started, account(id))
     }
 
@@ -325,6 +341,38 @@ public actor FakeCreditsServer: CreditsAPI {
                 return
             }
         }
+    }
+
+    /// The payload of a signed StoreKit form (`header.payload.signature`),
+    /// unverified; nil for anything else.
+    static func signedPayload(_ jws: String) -> [String: Any]? {
+        let parts = jws.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3, let data = SignedToken.data(base64URL: String(parts[1])) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    /// The pack, the key it counts once under, and the wallet it names.
+    static func applePurchase(_ transaction: String) -> (pack: BookPack, key: String, walletID: String?)? {
+        if let payload = signedPayload(transaction) {
+            guard let pack = (payload["productId"] as? String).flatMap(BookPack.init(appStoreProductID:)),
+                  let original = payload["originalTransactionId"] as? String, !original.isEmpty
+            else { return nil }
+            return (pack, "apple:\(original)", (payload["appAccountToken"] as? String)?.lowercased())
+        }
+        guard let pack = transaction.split(separator: ":").first.flatMap({ BookPack(rawValue: String($0)) }) else {
+            return nil
+        }
+        return (pack, transaction, nil)
+    }
+
+    /// A UUID derived from the Apple account, the same on every launch.
+    static func walletID(appleAccount: String) -> String {
+        var bytes = Array(SHA256.hash(data: Data("fake-apple-wallet:\(appleAccount)".utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        let uuid = UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                               bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+        return uuid.uuidString.lowercased()
     }
 
     private func resolve(_ walletID: String) -> String {

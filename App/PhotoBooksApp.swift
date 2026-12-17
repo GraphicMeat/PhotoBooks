@@ -95,13 +95,16 @@ enum AppCredits {
         var directory = URL.applicationSupportDirectory.appending(path: "Credits", directoryHint: .isDirectory)
         var prepare: (@MainActor () async -> Void)?
         #if !SPARKLE
-        var encode = AppStoreStorefront.signedTransaction
+        var transactions: any AppStoreTransactions = StoreKitTransactions()
         #endif
 
         #if DEBUG
         // -creditsFakeServer YES: an in-memory server signing with the public
         // test key, wallets in memory, state in a fresh temporary folder.
         // -creditsFakeOffline YES: that server is unreachable.
+        // -creditsFakeOffline atPurchase: it becomes unreachable when a
+        // purchase starts, so StoreKit takes the payment but its transaction
+        // cannot be sent.
         // -creditsFakeUnlimited YES: the wallet starts with a lifetime pass.
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "creditsFakeServer") {
@@ -113,8 +116,9 @@ enum AppCredits {
             directory = FileManager.default.temporaryDirectory
                 .appending(path: "PhotoBooksCredits-\(UUID().uuidString)", directoryHint: .isDirectory)
             #if !SPARKLE
-            // The local StoreKit file's transactions, in the fake's own format.
-            encode = AppStoreStorefront.fakeServerFormat
+            if defaults.string(forKey: "creditsFakeOffline") == "atPurchase" {
+                transactions = OfflineAtPurchase(base: transactions, server: server)
+            }
             #endif
             let offline = defaults.bool(forKey: "creditsFakeOffline")
             let unlimited = defaults.bool(forKey: "creditsFakeUnlimited")
@@ -138,7 +142,7 @@ enum AppCredits {
         }
         appStore = nil
         #else
-        let front = AppStoreStorefront(api: api, transactions: StoreKitTransactions(), encode: encode)
+        let front = AppStoreStorefront(api: api, transactions: transactions)
         storefront = front
         appStore = front
         #endif
@@ -153,6 +157,30 @@ enum AppCredits {
         return CreditsLifecycle(account: account, kind: kind, appStore: appStore, debug: debug, prepare: prepare)
     }
 }
+
+#if DEBUG && !SPARKLE
+/// StoreKit as it is, except that the fake server goes offline the moment a
+/// purchase starts (`-creditsFakeOffline atPurchase`).
+private struct OfflineAtPurchase: AppStoreTransactions {
+    let base: any AppStoreTransactions
+    let server: FakeCreditsServer
+
+    func products(_ ids: [String]) async throws -> [StoreProduct] { try await base.products(ids) }
+
+    func purchase(_ productID: String, appAccountToken: UUID) async throws -> StorePurchase {
+        await server.setOffline(true)
+        return try await base.purchase(productID, appAccountToken: appAccountToken)
+    }
+
+    func appTransaction(refresh: Bool) async throws -> AppTransactionInfo {
+        try await base.appTransaction(refresh: refresh)
+    }
+
+    func unfinished() async -> [StoreTransaction] { await base.unfinished() }
+    func currentEntitlements() async -> [StoreTransaction] { await base.currentEntitlements() }
+    func updates() -> AsyncStream<StoreTransaction> { base.updates() }
+}
+#endif
 
 #if SPARKLE
 /// Reflects `SPUUpdater.canCheckForUpdates` so the "Check for Updates…" menu
