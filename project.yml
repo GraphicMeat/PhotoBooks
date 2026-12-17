@@ -243,7 +243,7 @@ targets:
         # photobooks://purchased after buying books (the app then refreshes
         # its balance).
         CFBundleURLTypes:
-          - CFBundleURLName: com.graphicMeat.PhotoBooks.donation
+          - CFBundleURLName: com.graphicMeat.PhotoBooks.purchase
             CFBundleURLSchemes: [photobooks]
 
   PhotoBooksUITests:
@@ -289,8 +289,8 @@ schemes:
         PhotoBooks: all
     run:
       config: Debug
-      # Local StoreKit testing (book packs and the old tips) without App
-      # Store Connect products.
+      # Local StoreKit testing (book packs) without App Store Connect
+      # products.
       storeKitConfiguration: App/PhotoBooks.storekit
     test:
       config: Debug

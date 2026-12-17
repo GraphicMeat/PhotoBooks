@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  macOS 15+ · iOS 18+ · No account · Local files · SwiftUI<br>
+  macOS 15+ · iOS 18+ · No sign-up · Local files · SwiftUI<br>
   <a href="https://graphicmeat.com/photobooks">graphicmeat.com/photobooks</a>
 </p>
 
@@ -18,7 +18,7 @@
 
 ![PhotoBooks editor](.github/images/app-workspace.webp)
 
-PhotoBooks turns albums from Apple Photos or folders on your Mac into finished photo books. A smart layout engine builds a polished first draft in moments, so you begin with a book — not a blank canvas. Your books are ordinary document files that live wherever you keep them; nothing leaves your machine.
+PhotoBooks turns albums from Apple Photos or folders on your Mac into finished photo books. A smart layout engine builds a polished first draft in moments, so you begin with a book, not a blank canvas. Your books are ordinary document files that live wherever you keep them, and your photos never leave your device.
 
 ## Features
 
@@ -78,6 +78,7 @@ Square, portrait, and landscape presets with sizes in centimeters and inches. Sw
 - **Print-ready PDF with bleed** for any other print service.
 - **Digital PDF** — lightweight, for sharing and on-device viewing.
 - **WYSIWYG** — screen and PDF renderers share the same layout math, so the print matches the preview.
+- **Free to export, pay once per book**: every export is free, in every format, and includes sponsor pages. Paying once for a book removes them from all its exports. Buy 1, 3 or 10 books, or lifetime for every book.
 
 ### Localized
 
@@ -125,7 +126,7 @@ swift test --package-path Packages/PhotoBookRender
 <p align="center">Made by <a href="https://graphicmeat.com">Graphic Meat</a></p>
 
 
-### Feedback and donation preferences
+### Feedback
 
 The second completion screen asks for an in-app star rating first. The App Store
 action always reads “Write a review.” It uses StoreKit only when the current
@@ -139,14 +140,33 @@ confirm actual submission. Website feedback remains available for every rating,
 including after an App Store invitation or an earlier website submission.
 This five-star routing risks rejection under Apple's filtered-review rules.
 
-Every exported PDF opens without a password but refuses edits. Free exports also
-carry a sponsor page after the cover and before the last page (print adds a blank
-beside each, so facing pages and spreads stay aligned, and the Blurb spine counts
-them). One donation removes them for good: a verified tip in the App Store build
-(a full refund brings them back), or in the Developer ID build a supporter code
-that graphicmeat.com signs once Stripe confirms the payment. The thank-you page
-opens `photobooks://donated?code=…` and shows the code, which the donation step
-also accepts after a reinstall.
+### Sponsor pages and book credits
+
+Every exported PDF opens without a password but refuses edits. Exporting is
+always free, in every format, and saving or opening a book is never blocked.
+Free exports carry a sponsor page after the cover and before the last page
+(print adds a blank beside each, so facing pages and spreads stay aligned, and
+the Blurb spine counts them).
+
+Paying once for a book removes them. One credit pays for one book; packs hold
+1, 3 or 10 credits, and lifetime covers every book. The App Store build sells
+them through StoreKit, the Developer ID build through a payment page on
+graphicmeat.com that opens in the browser and returns through
+`photobooks://purchased`. The balance lives on the graphicmeat.com credits
+server. The App Store build finds it again through the Apple account (Restore
+purchases), the Developer ID build through the recovery code in the purchase
+email. A link code shown in the App Store build joins its balance with the
+Developer ID build's; codes are entered only in the Developer ID build.
+
+The app contacts the server only to buy, use and check credits. Using a credit
+sends a digest of the book's placed photos: a SHA-256 over one line per photo
+with its ID, capture date and pixel size. Photos, titles, file names and photo
+lists never leave the device. The server answers with a signed receipt that the
+app checks offline, so a paid book exports again without a network, in every
+format, until more than half of its photos are new. A photo counts as already
+in the book when its ID, or its capture date and pixel size, match the photos
+the book was paid with. Removing photos never locks a book. With lifetime, no
+book gets sponsor pages.
 
 Website feedback is disabled until `PHOTOBOOKS_REVIEW_ENDPOINT` is configured with
 an HTTPS URL. The client proposes a JSON POST contract with `id` (UUID), `rating`

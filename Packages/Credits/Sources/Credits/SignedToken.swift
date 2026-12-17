@@ -11,8 +11,8 @@ public enum CreditsEnvironment: String, Codable, Sendable {
 /// `v1.<base64url(JSON payload)>.<base64url(Ed25519 signature)>`, and the
 /// signature covers `context + <base64url payload>` as received.
 public struct ReceiptVerifier: Sendable {
-    /// Public half of the site's PHOTOBOOKS_SUPPORTER_SIGNING_KEY, which also
-    /// signs receipts and passes.
+    /// Public half of the site's signing key for receipts and passes. The
+    /// server still names it PHOTOBOOKS_SUPPORTER_SIGNING_KEY.
     public static let productionPublicKey = SignedToken.data(base64URL: "xhFzt9erzKPyWXaYrHbCp2B9HGqPE5fAfkejm4BlQGY")!
 
     private static let receiptContext = "photobooks-unlock-v1:"
