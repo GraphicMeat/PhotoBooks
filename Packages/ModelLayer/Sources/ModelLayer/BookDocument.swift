@@ -34,10 +34,14 @@ enum BookDocumentError: LocalizedError {
 public struct BookSnapshot: Sendable {
     public var book: Book
     public var unlocks: UnlockFile
+    /// The original bytes of an `unlock.json` newer than this version
+    /// writes, kept so a save never rewrites or drops it.
+    public var newerUnlockFile: Data?
 
-    public init(book: Book, unlocks: UnlockFile) {
+    public init(book: Book, unlocks: UnlockFile, newerUnlockFile: Data? = nil) {
         self.book = book
         self.unlocks = unlocks
+        self.newerUnlockFile = newerUnlockFile
     }
 }
 
@@ -80,6 +84,10 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
     /// removes them and `book.json` stays the same with or without them.
     @Published public private(set) var unlocks: UnlockFile
 
+    /// The original `unlock.json` when the book was opened with a version
+    /// newer than 1, readable or not. Written back unchanged on every save.
+    private var newerUnlockFile: Data?
+
     public init(book: Book, unlocks: UnlockFile = UnlockFile()) {
         self.book = book
         self.unlocks = unlocks
@@ -96,14 +104,15 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
 
     convenience init(package: FileWrapper) throws {
         self.init(book: try Self.book(fromPackage: package), unlocks: Self.unlocks(fromPackage: package))
+        newerUnlockFile = Self.newerUnlockFile(fromPackage: package)
     }
 
     public func snapshot(contentType: UTType) throws -> BookSnapshot {
-        BookSnapshot(book: book, unlocks: unlocks)
+        BookSnapshot(book: book, unlocks: unlocks, newerUnlockFile: newerUnlockFile)
     }
 
     public func fileWrapper(snapshot: BookSnapshot, configuration: WriteConfiguration) throws -> FileWrapper {
-        try Self.makePackage(book: snapshot.book, unlocks: snapshot.unlocks, existing: configuration.existingFile)
+        try Self.makePackage(snapshot: snapshot, existing: configuration.existingFile)
     }
 
     // MARK: - Mutation + undo
@@ -155,6 +164,12 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
     /// Adds a receipt, ignoring one that is already present. Marks the
     /// document as changed without leaving an Undo step. Like any newly
     /// registered undo action, it clears the Redo stack; that is accepted.
+    /// With a nil undo manager, as with `mutate`, the document is not marked
+    /// as changed, but the receipt is in the next save's snapshot.
+    ///
+    /// A book opened with a newer `unlock.json` keeps that file unchanged,
+    /// so a receipt added here is not written into the book; the
+    /// Application Support archive holds it.
     ///
     /// A no-op action is registered on a private token, which marks the
     /// change when its undo group closes, and is removed after that close.
@@ -245,8 +260,22 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
         return UnlockFile()
     }
 
+    /// The bytes of an `unlock.json` whose version is newer than 1, or nil.
+    static func newerUnlockFile(fromPackage package: FileWrapper?) -> Data? {
+        guard let data = package?.fileWrappers?["unlock.json"]?.regularFileContents,
+              let header = try? JSONDecoder().decode(UnlockFileVersion.self, from: data),
+              header.version > 1
+        else { return nil }
+        return data
+    }
+
     private struct UnlockFileVersion: Decodable {
         let version: Int
+    }
+
+    static func makePackage(snapshot: BookSnapshot, existing: FileWrapper?) throws -> FileWrapper {
+        try makePackage(book: snapshot.book, unlocks: snapshot.unlocks,
+                        newerUnlockFile: snapshot.newerUnlockFile, existing: existing)
     }
 
     /// Builds the package wrapper for a save: fresh `book.json`, the
@@ -255,10 +284,15 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
     /// through untouched (created empty on first save), `unlock.json`, and
     /// any other file already in the package, as it is.
     ///
-    /// `unlock.json`: a newer-version or (without records) unreadable file
-    /// already on disk is kept byte for byte; otherwise the records are
-    /// written with sorted keys, and no records means no file.
-    static func makePackage(book: Book, unlocks: UnlockFile, existing: FileWrapper?) throws -> FileWrapper {
+    /// `unlock.json`:
+    /// - A newer file (`newerUnlockFile`) is written unchanged, even with
+    ///   records added since; a newer file already on disk wins over it.
+    /// - Otherwise records are written as version 1 with sorted keys.
+    /// - No records: the file on disk, if any, is kept as it is (a corrupt
+    ///   one included). Without one on disk (Save As or Duplicate of a book
+    ///   whose file was corrupt) no file is written.
+    static func makePackage(book: Book, unlocks: UnlockFile, newerUnlockFile: Data? = nil,
+                            existing: FileWrapper?) throws -> FileWrapper {
         let package = FileWrapper(directoryWithFileWrappers: [:])
 
         let bookWrapper = FileWrapper(regularFileWithContents: try BookSerializer.encode(book))
@@ -279,19 +313,21 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
             package.addFileWrapper(thumbnails)
         }
 
-        if let existingUnlock = existing?.fileWrappers?["unlock.json"],
-           unlocks.version > 1 || unlocks.records.isEmpty {
+        let existingUnlock = existing?.fileWrappers?["unlock.json"]
+        if let existingUnlock, Self.newerUnlockFile(fromPackage: existing) != nil {
             carry(existingUnlock, named: "unlock.json", into: package)
-        } else if !unlocks.records.isEmpty {
-            // Written as version 1. That includes a newer-version file whose
-            // original is not on disk (Save As without the old file): its
-            // readable records are kept rather than dropped.
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
-            let current = UnlockFile(records: unlocks.records)
-            let unlockWrapper = FileWrapper(regularFileWithContents: try encoder.encode(current))
+        } else if let newerUnlockFile {
+            let unlockWrapper = FileWrapper(regularFileWithContents: newerUnlockFile)
             unlockWrapper.preferredFilename = "unlock.json"
             package.addFileWrapper(unlockWrapper)
+        } else if !unlocks.records.isEmpty, unlocks.version <= 1 {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let unlockWrapper = FileWrapper(regularFileWithContents: try encoder.encode(unlocks))
+            unlockWrapper.preferredFilename = "unlock.json"
+            package.addFileWrapper(unlockWrapper)
+        } else if unlocks.records.isEmpty, let existingUnlock {
+            carry(existingUnlock, named: "unlock.json", into: package)
         }
 
         let known: Set<String> = ["book.json", "book.json.backup", "thumbnails", "unlock.json"]

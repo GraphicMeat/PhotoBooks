@@ -328,13 +328,59 @@ import Testing
         #expect(saved.fileWrappers?["unlock.json"]?.regularFileContents == bytes)
     }
 
-    /// Save As or Duplicate without the original file: the readable records
-    /// are kept rather than dropped.
-    @Test func newerUnlockFileWithoutOriginalKeepsItsRecords() throws {
-        let unlocks = UnlockFile(version: 2, records: [record("receipt-v2")])
-        let package = try BookDocument.makePackage(book: sampleBook(), unlocks: unlocks, existing: nil)
-        let bytes = try #require(package.fileWrappers?["unlock.json"]?.regularFileContents)
-        #expect(try JSONDecoder().decode(UnlockFile.self, from: bytes).records == unlocks.records)
+    /// Saves the document the way `fileWrapper(snapshot:configuration:)`
+    /// does. `existing: nil` is Save As or Duplicate without the old file.
+    @MainActor
+    private func save(_ document: BookDocument, existing: FileWrapper?) throws -> FileWrapper {
+        try BookDocument.makePackage(snapshot: document.snapshot(contentType: .photoBook), existing: existing)
+    }
+
+    private let unreadableVersionThreeBytes = Data("""
+    { "version": 3, "records": { "shape": "unknown to version 1" } }
+    """.utf8)
+
+    @MainActor
+    @Test func newerUnreadableUnlockFileSurvivesSaveWithoutTheOriginal() throws {
+        let document = try BookDocument(package: package(book: sampleBook(),
+                                                         extra: ["unlock.json": unreadableVersionThreeBytes]))
+        let saved = try save(document, existing: nil)
+        #expect(saved.fileWrappers?["unlock.json"]?.regularFileContents == unreadableVersionThreeBytes)
+    }
+
+    @MainActor
+    @Test func newerReadableUnlockFileSurvivesSaveWithoutTheOriginal() throws {
+        let document = try BookDocument(package: package(book: sampleBook(), extra: ["unlock.json": versionTwoBytes]))
+        let saved = try save(document, existing: nil)
+        #expect(saved.fileWrappers?["unlock.json"]?.regularFileContents == versionTwoBytes)
+    }
+
+    @MainActor
+    @Test func newerUnlockFileSurvivesSaveWithoutTheOriginalAfterAddUnlock() throws {
+        for bytes in [versionTwoBytes, unreadableVersionThreeBytes] {
+            let document = try BookDocument(package: package(book: sampleBook(), extra: ["unlock.json": bytes]))
+            let undoManager = UndoManager()
+            undoManager.groupsByEvent = false
+            addUnlockOutsideGroup(record("receipt-new"), to: document, undoManager: undoManager)
+            let saved = try save(document, existing: nil)
+            #expect(saved.fileWrappers?["unlock.json"]?.regularFileContents == bytes)
+        }
+    }
+
+    /// No readable version: nothing to keep once the original is not there.
+    @MainActor
+    @Test func corruptUnlockFileIsNotWrittenWithoutTheOriginal() throws {
+        let document = try BookDocument(package: package(book: sampleBook(), extra: ["unlock.json": corruptBytes]))
+        let saved = try save(document, existing: nil)
+        #expect(saved.fileWrappers?["unlock.json"] == nil)
+    }
+
+    @MainActor
+    @Test func addUnlockWithoutAnUndoManagerStillReachesTheNextSave() throws {
+        let document = BookDocument(book: sampleBook())
+        document.addUnlock(record("r"), undoManager: nil)
+        #expect(try document.snapshot(contentType: .photoBook).unlocks.records == [record("r")])
+        let reopened = try BookDocument(package: save(document, existing: nil))
+        #expect(reopened.unlocks.records == [record("r")])
     }
 
     @Test func unknownPackageFilesAreCarriedOver() throws {
