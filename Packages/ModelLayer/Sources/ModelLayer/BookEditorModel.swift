@@ -294,7 +294,10 @@ public final class BookEditorModel {
     /// no longer placed.
     private func reselectPhoto(_ photoID: PhotoID?) {
         guard let photoID else { return }
-        for page in document.book.pages {
+        // Interior pages first: the cover photo also has an interior copy, and
+        // a reflowed interior slot must not jump to the cover.
+        let pages = document.book.pages
+        for page in pages.filter({ $0.role != .cover }) + pages.filter({ $0.role == .cover }) {
             if let slot = page.photoSlots.first(where: { $0.photoID == photoID }) {
                 selectedSlotID = slot.id
                 selectedPageID = page.id
@@ -562,6 +565,21 @@ public final class BookEditorModel {
     /// The book-wide default edge style (applied to any page without its own
     /// `edgeStyleOverride`).
     public var bookEdgeStyle: EdgeStyle { document.book.style.edgeStyle }
+
+    /// The book-wide capture-date direction of the photo sequence.
+    public var bookPhotoOrder: PhotoOrder { document.book.style.photoOrder }
+
+    /// Re-sequences every unlocked, non-spread interior page by capture date.
+    public func setBookPhotoOrder(_ order: PhotoOrder, seed: UInt64 = UInt64.random(in: .min ... .max)) {
+        guard order != document.book.style.photoOrder else { return }
+        let preset = preset
+        let selectedPhoto = selectedSlotPhotoID
+        let onBackCover = selectedSlotIsOnBackCover
+        apply { $0 = self.engine.resequence($0, order: order, preset: preset, seed: seed) }
+        // resequence repaginates, which mints new slot IDs — re-point selection.
+        // The back cover is never resequenced, so its selection stays valid.
+        if !onBackCover { reselectPhoto(selectedPhoto) }
+    }
 
     public func setSelectedPageBackground(_ hex: String?) {
         guard let pageID = selectedPageID else { return }

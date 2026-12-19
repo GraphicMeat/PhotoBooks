@@ -63,4 +63,28 @@ import PhotoBookCore
         let decoded = try JSONDecoder().decode(BookStyle.self, from: json)
         #expect(decoded.edgeStyle == .framed)
     }
+
+    // photoOrder field
+    @Test func standardPhotoOrderIsOldestFirst() {
+        #expect(BookStyle.standard.photoOrder == .oldestFirst)
+    }
+
+    @Test func jsonWithoutPhotoOrderKeyDecodesOldestFirst() throws {
+        let json = """
+        {"pageMargin":0.05,"gutter":0.02,"cornerRadius":0,
+         "backgroundColorHex":"#FFFFFF","defaultFontName":"HelveticaNeue"}
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(BookStyle.self, from: json)
+        #expect(decoded.photoOrder == .oldestFirst)
+    }
+
+    @Test func photoOrderRoundTripsAndIsAlwaysEncoded() throws {
+        for order in PhotoOrder.allCases {
+            var style = BookStyle.standard
+            style.photoOrder = order
+            let data = try JSONEncoder().encode(style)
+            #expect(String(decoding: data, as: UTF8.self).contains("\"photoOrder\""))
+            #expect(try JSONDecoder().decode(BookStyle.self, from: data).photoOrder == order)
+        }
+    }
 }

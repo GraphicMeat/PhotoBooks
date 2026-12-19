@@ -422,6 +422,7 @@ public struct NewBookSetupView: View {
     // MARK: Step 2 — preset
 
     @State private var edgeStyleDefault: EdgeStyle = .framed
+    @State private var photoOrder: PhotoOrder = .oldestFirst
 
     private var bookShapeStep: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -528,6 +529,7 @@ public struct NewBookSetupView: View {
                     edgeStylePicker
                         .help(Text("Framed: photos sit inside a page margin with gaps. Tiled: photos fill to the page edge but keep gaps between them. Borderless: photos tile edge-to-edge with no gaps.", bundle: .module))
                         .accessibilityIdentifier("setup-edge-style-picker")
+                    photoOrderPicker
                 }
                 .padding(.bottom, 8)
             }
@@ -576,6 +578,22 @@ public struct NewBookSetupView: View {
                                         : Text("Not selected", bundle: .module))
                 }
             }
+        }
+    }
+
+    private var photoOrderPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Photo order", bundle: .module).font(.headline)
+            Text("Sorted by when each photo was taken.", bundle: .module)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Picker(String(localized: "Photo order", bundle: .module), selection: $photoOrder) {
+                Text("Oldest first", bundle: .module).tag(PhotoOrder.oldestFirst)
+                Text("Newest first", bundle: .module).tag(PhotoOrder.newestFirst)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityIdentifier("setup-photo-order-picker")
         }
     }
 
@@ -628,6 +646,7 @@ public struct NewBookSetupView: View {
         let title = bookTitle
         var style = BookStyle.standard
         style.edgeStyle = edgeStyleDefault
+        style.photoOrder = photoOrder
         let chosenStyle = style
         // The curation step already ran this same Vision pre-pass (its refs
         // come back importance-stamped); re-running it here would double the

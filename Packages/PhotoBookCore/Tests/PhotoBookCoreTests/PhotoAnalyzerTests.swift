@@ -112,4 +112,53 @@ import Testing
         #expect(byID[PhotoID(rawValue: "hero")]!.weight == ImportanceWeight.maxWeight)
         #expect(byID[PhotoID(rawValue: "plain")]!.weight == 1)
     }
+
+    // MARK: Order
+
+    @Test func newestFirstSortsDescendingWithUndatedLastInInputOrder() {
+        let photos = [
+            ref("undated-1"),
+            ref("b", date: date(hours: 2)),
+            ref("c", date: date(hours: 3)),
+            ref("undated-2"),
+            ref("a", date: date(hours: 1))
+        ]
+        let analyzed = PhotoAnalyzer.analyze(photos, order: .newestFirst)
+        #expect(analyzed.map(\.id.rawValue) == ["c", "b", "a", "undated-1", "undated-2"])
+    }
+
+    @Test func newestFirstEqualDatesKeepInputOrder() {
+        let same = date(hours: 5)
+        let photos = [ref("first", date: same), ref("second", date: same), ref("third", date: same)]
+        let analyzed = PhotoAnalyzer.analyze(photos, order: .newestFirst)
+        #expect(analyzed.map(\.id.rawValue) == ["first", "second", "third"])
+    }
+
+    @Test func clusterMembershipIsIndependentOfOrder() {
+        let photos = [
+            ref("a", date: date(hours: 0)),
+            ref("b", date: date(hours: 1)),
+            ref("c", date: date(hours: 4.5)),    // +3.5h gap → new cluster
+            ref("d", date: date(hours: 5)),
+            ref("e", date: date(hours: 9)),      // +4h gap → new cluster
+            ref("u")
+        ]
+        func clusters(_ order: PhotoOrder) -> Set<Set<String>> {
+            let analyzed = PhotoAnalyzer.analyze(photos, order: order)
+            return Set(Dictionary(grouping: analyzed, by: \.clusterIndex)
+                .values.map { Set($0.map(\.id.rawValue)) })
+        }
+        let oldest = clusters(.oldestFirst)
+        #expect(oldest == [["a", "b"], ["c", "d"], ["e"], ["u"]])
+        #expect(clusters(.newestFirst) == oldest)
+        // Descending cluster indices are still consecutive, starting at 0.
+        let indices = PhotoAnalyzer.analyze(photos, order: .newestFirst).map(\.clusterIndex)
+        #expect(indices == [0, 1, 1, 2, 2, 3])
+    }
+
+    @Test func defaultOrderIsOldestFirst() {
+        let photos = [ref("b", date: date(hours: 2)), ref("a", date: date(hours: 1))]
+        #expect(PhotoAnalyzer.analyze(photos).map(\.id) == PhotoAnalyzer.analyze(photos, order: .oldestFirst).map(\.id))
+        #expect(PhotoAnalyzer.analyze(photos).map(\.id.rawValue) == ["a", "b"])
+    }
 }

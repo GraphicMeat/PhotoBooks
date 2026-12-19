@@ -742,6 +742,15 @@ public struct BookBrowserView: View {
                 }
                 .accessibilityIdentifier("toolbar-edge-style-book")
 
+                Picker(String(localized: "Photo Order", bundle: .module), selection: Binding(
+                    get: { editor.bookPhotoOrder },
+                    set: { editor.setBookPhotoOrder($0) }
+                )) {
+                    Text("Oldest First", bundle: .module).tag(PhotoOrder.oldestFirst)
+                    Text("Newest First", bundle: .module).tag(PhotoOrder.newestFirst)
+                }
+                .accessibilityIdentifier("toolbar-photo-order-book")
+
                 Divider()
                 Button(String(localized: "Book Size and Format…", bundle: .module), systemImage: "aspectratio") {
                     showPresetPicker = true

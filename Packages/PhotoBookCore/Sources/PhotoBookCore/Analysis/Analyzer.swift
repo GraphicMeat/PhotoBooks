@@ -12,17 +12,18 @@ public enum PhotoAnalyzer {
     /// |aspectRatio − 1| < 0.05 → square. Matches `PrintPreset.aspectClass`.
     static let squareTolerance = 0.05
 
-    /// Sorts chronologically by `captureDate` (stable: equal dates keep their
-    /// library order). Photos with nil dates keep their library order and go
+    /// Sorts by `captureDate` in `order`'s direction (equal dates keep their
+    /// library order in both directions). Photos with nil dates keep their library order and go
     /// to the END of the sequence, forming their own trailing cluster.
-    public static func analyze(_ photos: [PhotoRef]) -> [AnalyzedPhoto] {
+    public static func analyze(_ photos: [PhotoRef],
+                               order: PhotoOrder = .oldestFirst) -> [AnalyzedPhoto] {
         let indexed = Array(photos.enumerated())
         let dated = indexed
             .filter { $0.element.captureDate != nil }
             .sorted { a, b in
                 let dateA = a.element.captureDate!
                 let dateB = b.element.captureDate!
-                if dateA != dateB { return dateA < dateB }
+                if dateA != dateB { return order == .oldestFirst ? dateA < dateB : dateA > dateB }
                 return a.offset < b.offset             // stable tie-break: library order
             }
         let undated = indexed.filter { $0.element.captureDate == nil }
@@ -34,7 +35,7 @@ public enum PhotoAnalyzer {
         for (position, ref) in ordered.enumerated() {
             if position > 0 {
                 if let previous = previousDate, let current = ref.captureDate {
-                    if current.timeIntervalSince(previous) > clusterGapSeconds {
+                    if abs(current.timeIntervalSince(previous)) > clusterGapSeconds {
                         clusterIndex += 1
                     }
                 } else if previousDate != nil && ref.captureDate == nil {

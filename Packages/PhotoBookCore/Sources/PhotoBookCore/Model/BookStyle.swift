@@ -7,6 +7,7 @@ public struct BookStyle: Equatable, Sendable {
     public var backgroundColorHex: String
     public var defaultFontName: String
     public var edgeStyle: EdgeStyle        // whole-book edge mode; default .framed
+    public var photoOrder: PhotoOrder      // capture-date direction; default .oldestFirst
 
     public init(
         pageMargin: Double,
@@ -14,7 +15,8 @@ public struct BookStyle: Equatable, Sendable {
         cornerRadius: Double,
         backgroundColorHex: String,
         defaultFontName: String,
-        edgeStyle: EdgeStyle = .framed
+        edgeStyle: EdgeStyle = .framed,
+        photoOrder: PhotoOrder = .oldestFirst
     ) {
         self.pageMargin = pageMargin
         self.gutter = gutter
@@ -22,6 +24,7 @@ public struct BookStyle: Equatable, Sendable {
         self.backgroundColorHex = backgroundColorHex
         self.defaultFontName = defaultFontName
         self.edgeStyle = edgeStyle
+        self.photoOrder = photoOrder
     }
 
     public static let standard = BookStyle(
@@ -38,7 +41,7 @@ public struct BookStyle: Equatable, Sendable {
 extension BookStyle: Codable {
     enum CodingKeys: String, CodingKey {
         case pageMargin, gutter, cornerRadius, backgroundColorHex, defaultFontName
-        case edgeStyle
+        case edgeStyle, photoOrder
         case borderless   // legacy, decode-only
     }
 
@@ -49,6 +52,7 @@ extension BookStyle: Codable {
         cornerRadius         = try c.decode(Double.self,  forKey: .cornerRadius)
         backgroundColorHex   = try c.decode(String.self,  forKey: .backgroundColorHex)
         defaultFontName      = try c.decode(String.self,  forKey: .defaultFontName)
+        photoOrder = try c.decodeIfPresent(PhotoOrder.self, forKey: .photoOrder) ?? .oldestFirst
         if let style = try c.decodeIfPresent(EdgeStyle.self, forKey: .edgeStyle) {
             edgeStyle = style
         } else {
@@ -66,6 +70,7 @@ extension BookStyle: Codable {
         try c.encode(backgroundColorHex, forKey: .backgroundColorHex)
         try c.encode(defaultFontName,    forKey: .defaultFontName)
         try c.encode(edgeStyle,          forKey: .edgeStyle)
+        try c.encode(photoOrder,         forKey: .photoOrder)
         // legacy "borderless" key intentionally not re-emitted.
     }
 }

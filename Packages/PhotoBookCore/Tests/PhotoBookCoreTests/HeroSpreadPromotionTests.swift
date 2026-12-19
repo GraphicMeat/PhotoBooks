@@ -128,10 +128,10 @@ import Testing
         let data = try BookSerializer.encode(makeBook(noHeroFixture(), seed: 99))
         let hex = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         // Baseline hash from pre-B4 code (see test doc), re-captured for the
-        // schema v5 → v6 stamp (spine text style — the only byte that moved).
-        // If you intentionally changed engine or serialization output,
+        // schema v5 → v6 stamp (spine text style), then for the new
+        // `style.photoOrder` key (always encoded). If you intentionally changed engine or serialization output,
         // re-capture this hash from the new baseline; an UNEXPECTED change here
         // is a determinism regression.
-        #expect(hex == "b30e4cc66c2d1a08ab068e3261be93646d65c9280ce576c9becba336cbd99990")
+        #expect(hex == "89dc1383224f4d99f342f043f8ebc722a05857cb20cd7560cfc52fe40beef040")
     }
 }

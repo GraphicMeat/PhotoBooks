@@ -255,6 +255,60 @@ import PhotoBookCore
         }
     }
 
+    // MARK: photo order
+
+    /// 12 dated, non-panorama photos in shuffled input order; id "d<N>" is
+    /// taken N hours after the reference date, so a higher N is newer.
+    private func orderPhotos() -> [PhotoRef] {
+        [5, 0, 9, 2, 11, 7, 1, 10, 4, 8, 3, 6].map { n in
+            PhotoRef(id: PhotoID(rawValue: "d\(n)"), source: .file(bookmark: Data()),
+                     // One orientation: the packer regroups mixed orientations
+                     // inside an event by fit, which would blur the order check.
+                     pixelWidth: 4000, pixelHeight: 3000,
+                     captureDate: Date(timeIntervalSinceReferenceDate: Double(n) * 0.5 * 3600))
+        }
+    }
+
+    private func hourIndex(_ id: PhotoID) -> Int { Int(id.rawValue.dropFirst())! }
+
+    private func interiorPhotoIDs(_ book: Book) -> [PhotoID] {
+        book.pages.filter { $0.role == .standard && $0.spreadID == nil }
+            .flatMap { $0.photoSlots.compactMap(\.photoID) }
+    }
+
+    @Test func makeBookNewestFirstPlacesDescendingAndCoversNewest() throws {
+        var style = BookStyle.standard
+        style.photoOrder = .newestFirst
+        let book = BookEngine().makeBook(title: "T", photos: orderPhotos(), preset: preset,
+                                         style: style, seed: 5)
+        let cover = try #require(book.pages.first)
+        #expect(cover.photoSlots[0].photoID == PhotoID(rawValue: "d11"))
+        // Pages run newest first; slot order inside a page follows layout
+        // geometry, not date, so compare page by page.
+        let pages = book.pages.filter { $0.role == .standard && $0.spreadID == nil }
+            .map { $0.photoSlots.compactMap(\.photoID).map(hourIndex).sorted(by: >) }
+        let placed = pages.flatMap { $0 }
+        #expect(placed == placed.sorted(by: >))
+        #expect(Set(placed).count == 12)   // cover photo repeats on the interior, none lost
+    }
+
+    @Test func placeRemainingNewestFirstAppendsNewestFirst() {
+        var style = BookStyle.standard
+        style.photoOrder = .newestFirst
+        var book = BookEngine().makeBook(title: "T", photos: orderPhotos(), preset: preset,
+                                         style: style, seed: 5)
+        let originalPageCount = book.pages.count
+        let extras = [3, 0, 2, 1].map { n in
+            PhotoRef(id: PhotoID(rawValue: "x\(n)"), source: .file(bookmark: Data()),
+                     pixelWidth: 4000, pixelHeight: 3000,
+                     captureDate: Date(timeIntervalSinceReferenceDate: Double(100 + n) * 3600))
+        }
+        book.photoLibrary.append(contentsOf: extras)
+        let placed = BookEngine().placeRemaining(book, preset: preset, seed: 55)
+        let tail = placed.pages[originalPageCount...].flatMap { $0.photoSlots.compactMap(\.photoID) }
+        #expect(tail.map(\.rawValue) == ["x3", "x2", "x1", "x0"])
+    }
+
     // MARK: repaginate
 
     /// Returns every placed photo ID across all standard pages.
