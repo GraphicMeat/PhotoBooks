@@ -69,7 +69,9 @@ enum FixtureFactory {
         orientation: UInt32? = nil,
         exifDateTimeOriginal: String? = nil,
         captureDate: Date? = nil,
-        tiffDateTime: String? = nil
+        tiffDateTime: String? = nil,
+        exifDateTimeDigitized: String? = nil,
+        xmpDates: [String: String] = [:]
     ) throws -> URL {
         let image = try render(pixelWidth: pixelWidth, pixelHeight: pixelHeight)
 
@@ -77,9 +79,15 @@ enum FixtureFactory {
         if let orientation {
             properties[kCGImagePropertyOrientation] = orientation
         }
+        var exifProperties: [CFString: Any] = [:]
         if let exifDateTimeOriginal {
-            properties[kCGImagePropertyExifDictionary] =
-                [kCGImagePropertyExifDateTimeOriginal: exifDateTimeOriginal]
+            exifProperties[kCGImagePropertyExifDateTimeOriginal] = exifDateTimeOriginal
+        }
+        if let exifDateTimeDigitized {
+            exifProperties[kCGImagePropertyExifDateTimeDigitized] = exifDateTimeDigitized
+        }
+        if !exifProperties.isEmpty {
+            properties[kCGImagePropertyExifDictionary] = exifProperties
         }
         if let captureDate {
             let formatter = DateFormatter()
@@ -99,7 +107,34 @@ enum FixtureFactory {
         ) else { throw FixtureError.writeFailed(url) }
         CGImageDestinationAddImage(destination, image, properties.isEmpty ? nil : properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw FixtureError.writeFailed(url) }
+        if !xmpDates.isEmpty { try addXMP(xmpDates, to: url, type: type) }
         return url
+    }
+
+    /// Losslessly merges XMP properties (path → value, e.g.
+    /// `"photoshop:DateCreated"`) into an already-written file, leaving its
+    /// EXIF/TIFF dictionaries as written.
+    private static func addXMP(_ values: [String: String], to url: URL, type: UTType) throws {
+        let metadata = CGImageMetadataCreateMutable()
+        for (path, value) in values {
+            guard CGImageMetadataSetValueWithPath(metadata, nil, path as CFString, value as CFString)
+            else { throw FixtureError.writeFailed(url) }
+        }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            throw FixtureError.writeFailed(url)
+        }
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            output, type.identifier as CFString, 1, nil)
+        else { throw FixtureError.writeFailed(url) }
+        let options: [CFString: Any] = [
+            kCGImageDestinationMetadata: metadata,
+            kCGImageDestinationMergeMetadata: true
+        ]
+        var error: Unmanaged<CFError>?
+        guard CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, &error)
+        else { throw FixtureError.writeFailed(url) }
+        try (output as Data).write(to: url)
     }
 }
 
