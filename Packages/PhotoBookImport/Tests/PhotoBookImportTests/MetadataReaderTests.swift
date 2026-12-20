@@ -117,6 +117,92 @@ import Testing
         #expect(ref.captureDate == utcDate(year: 2020, month: 1, day: 2, hour: 3, minute: 4, second: 5))
     }
 
+    // MARK: - Capture date: Digitized + XMP
+
+    @Test func photoshopDateCreatedIsHonouredOverTiffDate() throws {
+        let folder = try FixtureFactory.makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // Regression guard: ImageIO syncs XMP photoshop:DateCreated into EXIF
+        // DateTimeOriginal on read, so this already works; the TIFF DateTime is
+        // a later export/modification time.
+        let url = try FixtureFactory.writeImage(
+            at: folder.appendingPathComponent("xmp.jpg"), pixelWidth: 8, pixelHeight: 8,
+            type: .jpeg,
+            tiffDateTime: "2023:01:01 00:00:00",
+            xmpDates: ["photoshop:DateCreated": "2019-06-01T10:00:00"])
+
+        let ref = try MetadataReader.photoRef(forFileAt: url, bookmark: Data())
+        #expect(ref.captureDate == utcDate(year: 2019, month: 6, day: 1, hour: 10, minute: 0, second: 0))
+    }
+
+    @Test func exifDigitizedBeatsTiffDate() throws {
+        let folder = try FixtureFactory.makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try FixtureFactory.writeImage(
+            at: folder.appendingPathComponent("digitized.tif"), pixelWidth: 8, pixelHeight: 8,
+            tiffDateTime: "2023:01:01 00:00:00",
+            exifDateTimeDigitized: "2019:06:01 10:00:00")
+
+        let ref = try MetadataReader.photoRef(forFileAt: url, bookmark: Data())
+        #expect(ref.captureDate == utcDate(year: 2019, month: 6, day: 1, hour: 10, minute: 0, second: 0))
+    }
+
+    @Test func exifOriginalBeatsDigitizedAndXMP() throws {
+        let folder = try FixtureFactory.makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try FixtureFactory.writeImage(
+            at: folder.appendingPathComponent("all.jpg"), pixelWidth: 8, pixelHeight: 8,
+            type: .jpeg,
+            exifDateTimeOriginal: "2024:07:15 14:30:05",
+            tiffDateTime: "2023:01:01 00:00:00",
+            exifDateTimeDigitized: "2022:02:02 02:02:02",
+            xmpDates: ["xmp:CreateDate": "2019-06-01T10:00:00"])
+
+        let ref = try MetadataReader.photoRef(forFileAt: url, bookmark: Data())
+        #expect(ref.captureDate == utcDate(year: 2024, month: 7, day: 15, hour: 14, minute: 30, second: 5))
+    }
+
+    @Test func xmpOffsetIsIgnoredAsWallClock() throws {
+        let folder = try FixtureFactory.makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try FixtureFactory.writeImage(
+            at: folder.appendingPathComponent("offset.jpg"), pixelWidth: 8, pixelHeight: 8,
+            type: .jpeg,
+            tiffDateTime: "2023:01:01 00:00:00",
+            xmpDates: ["xmp:CreateDate": "2019-06-01T10:00:00+02:00"])
+
+        let ref = try MetadataReader.photoRef(forFileAt: url, bookmark: Data())
+        #expect(ref.captureDate == utcDate(year: 2019, month: 6, day: 1, hour: 10, minute: 0, second: 0))
+    }
+
+    /// XMP allows minute precision ("2019-06-01T10:30+02:00"); it must not
+    /// degrade to midnight of that day.
+    @Test func xmpMinutePrecisionKeepsTime() throws {
+        let folder = try FixtureFactory.makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try FixtureFactory.writeImage(
+            at: folder.appendingPathComponent("minutes.jpg"), pixelWidth: 8, pixelHeight: 8,
+            type: .jpeg,
+            tiffDateTime: "2023:01:01 00:00:00",
+            xmpDates: ["xmp:CreateDate": "2019-06-01T10:30+02:00"])
+
+        let ref = try MetadataReader.photoRef(forFileAt: url, bookmark: Data())
+        #expect(ref.captureDate == utcDate(year: 2019, month: 6, day: 1, hour: 10, minute: 30, second: 0))
+    }
+
+    @Test func xmpDateOnlyIsMidnightUTC() throws {
+        let folder = try FixtureFactory.makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try FixtureFactory.writeImage(
+            at: folder.appendingPathComponent("dateonly.jpg"), pixelWidth: 8, pixelHeight: 8,
+            type: .jpeg,
+            tiffDateTime: "2023:01:01 00:00:00",
+            xmpDates: ["xmp:CreateDate": "2019-06-01"])
+
+        let ref = try MetadataReader.photoRef(forFileAt: url, bookmark: Data())
+        #expect(ref.captureDate == utcDate(year: 2019, month: 6, day: 1, hour: 0, minute: 0, second: 0))
+    }
+
     // MARK: - PhotoID derivation
 
     @Test func photoIDKnownAnswer() {

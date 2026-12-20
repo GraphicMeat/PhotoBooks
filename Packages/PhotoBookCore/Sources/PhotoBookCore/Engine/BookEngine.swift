@@ -53,7 +53,7 @@ public struct BookEngine: Sendable {
                          style: BookStyle, seed: UInt64) -> Book {
         var book = Book(title: title, presetID: preset.id, style: style)
         book.photoLibrary = photos
-        let analyzed = PhotoAnalyzer.analyze(photos)
+        let analyzed = PhotoAnalyzer.analyze(photos, order: style.photoOrder)
         guard !analyzed.isEmpty else { return book }
 
         var master = SplitMix64(seed: seed)
@@ -522,18 +522,10 @@ public struct BookEngine: Sendable {
         var index = 0
         while index < pages.count {
             let page = pages[index]
-            guard page.role == .standard, page.spreadID == nil, isReshuffleable(page) else {
+            guard let end = reflowableRunEnd(in: pages, from: index) else {
                 newPages.append(page)                     // cover / locked / spread member: pinned
                 index += 1
                 continue
-            }
-            // Extend the maximal reflowable run [index, end).
-            var end = index
-            while end < pages.count,
-                  pages[end].role == .standard,
-                  pages[end].spreadID == nil,
-                  isReshuffleable(pages[end]) {
-                end += 1
             }
             let runPages = Array(pages[index..<end])
             let runPhotos: [AnalyzedPhoto] = runPages.flatMap { p in
@@ -567,6 +559,47 @@ public struct BookEngine: Sendable {
         var result = book
         result.pages = newPages
         return result
+    }
+
+    /// End (exclusive) of the maximal reflowable run starting at `start` —
+    /// standard, non-spread, unlocked pages — or nil if `pages[start]` is pinned.
+    private func reflowableRunEnd(in pages: [Page], from start: Int) -> Int? {
+        func reflowable(_ p: Page) -> Bool { p.role == .standard && p.spreadID == nil && isReshuffleable(p) }
+        guard reflowable(pages[start]) else { return nil }
+        var end = start + 1
+        while end < pages.count, reflowable(pages[end]) { end += 1 }
+        return end
+    }
+
+    /// Switches the book's photo order: sorts the photos of all reflowable
+    /// runs (same runs as `repaginateBook`) together by capture date, refills
+    /// the runs' slots in page order (each run keeps its photo count), then
+    /// repaginates. Cover, locked pages/slots and spread members stay pinned.
+    public func resequence(_ book: Book, order: PhotoOrder, preset: PrintPreset, seed: UInt64) -> Book {
+        var result = book
+        result.style.photoOrder = order
+        var runPages: [Int] = []
+        var index = 0
+        while index < result.pages.count {
+            if let end = reflowableRunEnd(in: result.pages, from: index) {
+                runPages.append(contentsOf: index..<end)
+                index = end
+            } else {
+                index += 1
+            }
+        }
+        let ids = runPages.flatMap { result.pages[$0].photoSlots.compactMap(\.photoID) }
+        let library = Dictionary(book.photoLibrary.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let refs = ids.compactMap { library[$0] }
+        // An id missing from the library has no date to sort by: keep the order.
+        guard refs.count == ids.count else { return repaginateBook(result, preset: preset, seed: seed) }
+        var sorted = PhotoAnalyzer.analyze(refs, order: order).map(\.id)[...]
+        for p in runPages {
+            for s in result.pages[p].photoSlots.indices where result.pages[p].photoSlots[s].photoID != nil {
+                result.pages[p].photoSlots[s].photoID = sorted.popFirst()
+            }
+        }
+        return repaginateBook(result, preset: preset, seed: seed)
     }
 
     // MARK: - layoutOptions
@@ -741,7 +774,7 @@ public struct BookEngine: Sendable {
         var result = book
         var master = SplitMix64(seed: seed)
         var ids = DeterministicIDGenerator(seed: master.next())
-        let analyzed = PhotoAnalyzer.analyze(remaining)
+        let analyzed = PhotoAnalyzer.analyze(remaining, order: book.style.photoOrder)
         var previousPage = result.pages.last
         for indices in packedGroups(analyzed, preset: preset, style: book.style) {
             let page = makeStandardPage(photos: indices.map { analyzed[$0] }, preset: preset,

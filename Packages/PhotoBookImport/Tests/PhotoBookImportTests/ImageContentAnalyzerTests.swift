@@ -71,8 +71,8 @@ struct ImageContentAnalyzerTests {
         #expect(abs(ImageContentAnalyzer.quality(importance: 1.0, aesthetics: 0.0) - 0.5) < 1e-9)
     }
 
-    @Test func scoreQualityMatchesPureFormula() {
-        let s = ImageContentAnalyzer.score(image: checkerboard())
+    @Test func scoreQualityMatchesPureFormula() async {
+        let s = await ImageContentAnalyzer.score(image: checkerboard())
         #expect(abs(s.quality - ImageContentAnalyzer.quality(importance: s.importance,
                                                              aesthetics: s.aesthetics)) < 1e-9)
     }
@@ -85,17 +85,48 @@ struct ImageContentAnalyzerTests {
         #expect(ImageContentAnalyzer.blend(faces: 1, saliency: 1, sharpness: 1) == 1)
     }
 
-    @Test func scoreComponentsAreInUnitRange() {
-        let s = ImageContentAnalyzer.score(image: checkerboard())
+    @Test func scoreComponentsAreInUnitRange() async {
+        let s = await ImageContentAnalyzer.score(image: checkerboard())
         for v in [s.faces, s.saliency, s.sharpness, s.importance] {
             #expect(v >= 0 && v <= 1)
         }
     }
 
-    @Test func sharpImageScoresSharperThanFlat() {
-        let sharp = ImageContentAnalyzer.score(image: checkerboard()).sharpness
-        let blurry = ImageContentAnalyzer.score(image: flat()).sharpness
+    @Test func sharpImageScoresSharperThanFlat() async {
+        let sharp = await ImageContentAnalyzer.score(image: checkerboard()).sharpness
+        let blurry = await ImageContentAnalyzer.score(image: flat()).sharpness
         #expect(sharp > blurry)
+    }
+
+    /// Vision's synchronous `perform` waits on work that needs a free Swift
+    /// concurrency thread. With as many callers blocked in it as the pool has
+    /// threads (one per core), nothing runs that work and every caller waits
+    /// forever. Scoring from twice that many tasks must still finish.
+    @Test func scoringFromMoreTasksThanCoresDoesNotDeadlock() async {
+        let k = ProcessInfo.processInfo.activeProcessorCount * 2
+        let watchdog = DispatchWorkItem {
+            fatalError("Vision deadlock: \(k) concurrent scorings never finished")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: watchdog)
+        defer { watchdog.cancel() }
+
+        let image = checkerboard()
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<k {
+                group.addTask { _ = await ImageContentAnalyzer.score(image: image) }
+            }
+        }
+        let provider = MockPhotoProvider()
+        let refs = (0..<k).map { i -> PhotoRef in
+            let r = PhotoRef(id: PhotoID(rawValue: "d\(i)"),
+                             source: .file(bookmark: Data()),
+                             pixelWidth: 64, pixelHeight: 64)
+            provider.setImage(image, for: r.id)
+            return r
+        }
+        let out = await ImageContentAnalyzer.analyzeWithScores(refs, provider: provider,
+                                                               concurrency: k)
+        #expect(out.scores.count == k)
     }
 
     @Test func analyzePopulatesImportancePreservingOrder() async {

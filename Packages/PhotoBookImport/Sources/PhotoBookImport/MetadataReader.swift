@@ -38,7 +38,7 @@ public enum MetadataReader {
             source: .file(bookmark: bookmark),
             pixelWidth: swapsDimensions ? storedHeight : storedWidth,
             pixelHeight: swapsDimensions ? storedWidth : storedHeight,
-            captureDate: captureDate(from: properties, fileURL: url),
+            captureDate: captureDate(from: properties, source: source, fileURL: url),
             isMissing: false
         )
     }
@@ -56,12 +56,22 @@ public enum MetadataReader {
     }
 
     /// Capture-date fallback chain:
-    /// EXIF `DateTimeOriginal` → TIFF `DateTime` → file creation date → nil.
-    static func captureDate(from properties: [CFString: Any], fileURL: URL) -> Date? {
+    /// EXIF `DateTimeOriginal` → EXIF `DateTimeDigitized` → XMP `xmp:CreateDate`
+    /// → TIFF `DateTime` → file creation date → nil. TIFF `DateTime` is the
+    /// file's MODIFICATION time (it follows export order), so it ranks below
+    /// every capture-time field. (ImageIO already surfaces XMP
+    /// `photoshop:DateCreated` as EXIF `DateTimeOriginal`.)
+    static func captureDate(from properties: [CFString: Any], source: CGImageSource, fileURL: URL) -> Date? {
         let formatter = makeEXIFDateFormatter()
-        if let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any],
-           let raw = exif[kCGImagePropertyExifDateTimeOriginal] as? String,
-           let date = formatter.date(from: raw) {
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        for key in [kCGImagePropertyExifDateTimeOriginal, kCGImagePropertyExifDateTimeDigitized] {
+            if let raw = exif?[key] as? String, let date = formatter.date(from: raw) {
+                return date
+            }
+        }
+        if let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
+           let raw = CGImageMetadataCopyStringValueWithPath(metadata, nil, "xmp:CreateDate" as CFString) as String?,
+           let date = parseXMPDate(raw) {
             return date
         }
         if let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any],
@@ -71,6 +81,20 @@ public enum MetadataReader {
         }
         if let creationDate = (try? fileURL.resourceValues(forKeys: [.creationDateKey]))?.creationDate {
             return creationDate
+        }
+        return nil
+    }
+
+    /// XMP dates are ISO 8601 ("2024-07-15T14:03:22", optional fraction and
+    /// zone, or date-only). Like EXIF they are read as wall-clock time pinned
+    /// to UTC (zone ignored) so mixed EXIF/XMP files order consistently.
+    private static func parseXMPDate(_ raw: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        for (format, length) in [("yyyy-MM-dd'T'HH:mm:ss", 19), ("yyyy-MM-dd", 10)] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: String(raw.prefix(length))) { return date }
         }
         return nil
     }
