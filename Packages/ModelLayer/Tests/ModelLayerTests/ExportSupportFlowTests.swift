@@ -390,26 +390,61 @@ private final class CreditsHarness {
         model.continueFromPreflight()
         let pdf = try await exportSingleFile(model)
         #expect(pdf.pageCount == 21)
-        #expect(await h.server.count(.unlock) == 1, "the unlock was sent and is still waiting")
-        #expect(document.unlocks.records.isEmpty)
+        try await waitUntil { await h.server.count(.unlock) == 1 }
+        #expect(document.unlocks.records.isEmpty, "the unlock was sent and is still waiting")
         await h.server.resume(.unlock)
         try await waitUntil { document.unlocks.records.count == 1 }
     }
 
+    /// Offline with a valid pass: clean and silent, no unlock is sent, and
+    /// nothing is saved that would later ask to finish paying.
     @Test func unlimitedWithTheServerDownExportsCleanAndStaysSilent() async throws {
         let h = CreditsHarness()
         let document = BookDocument(book: book())
-        let model = model(document, credits: try await h.account(books: 0, lifetime: true))
+        let credits = try await h.account(books: 1, lifetime: true)
+        let model = model(document, credits: credits)
         await h.server.setOffline(true)
         model.begin()
         model.continueFromPreflight()
         let pdf = try await exportSingleFile(model)
         #expect(pdf.pageCount == 21)
-        try await waitUntil { await h.server.count(.unlock) == 1 }
-        try await Task.sleep(for: .milliseconds(100))
+        try await waitUntil {
+            let sent = await h.server.count(.unlock)
+            return credits.isUnreachable || sent > 0
+        }
+        #expect(await h.server.count(.unlock) == 0)
         #expect(document.unlocks.records.isEmpty)
         #expect(model.bookStepError == nil)
         #expect(model.phase == .finished([FileManager.default.temporaryDirectory.appendingPathComponent("unused.pdf")]))
+
+        await h.server.setOffline(false)
+        await h.server.setUnlimited(nil, walletID: try #require(credits.account?.walletID))
+        let relaunched = h.account()
+        await relaunched.refresh()
+        #expect(!relaunched.hasPendingUnlock(for: document.book.placedFingerprints))
+        #expect(try await h.booksLeft() == 1)
+    }
+
+    /// Lifetime was refunded and the app has not read the account since:
+    /// the pass and the cached account still say lifetime. The export's
+    /// background unlock must not spend one of the pack credits.
+    @Test func aRefundedLifetimeNotReadYetSpendsNoCredit() async throws {
+        let h = CreditsHarness()
+        let document = BookDocument(book: book())
+        let credits = try await h.account(books: 1, lifetime: true)
+        await h.server.setUnlimited(nil, walletID: try #require(credits.account?.walletID))
+        #expect(credits.entitlement(placed: document.book.placedFingerprints, records: []) == .unlimited)
+        let model = model(document, credits: credits)
+        model.begin()
+        let pdf = try await exportSingleFile(model)
+        #expect(pdf.pageCount == 21)
+        try await waitUntil {
+            let sent = await h.server.count(.unlock)
+            return credits.account?.unlimited == nil || sent > 0
+        }
+        #expect(await h.server.count(.unlock) == 0)
+        #expect(try await h.booksLeft() == 1)
+        #expect(document.unlocks.records.isEmpty)
     }
 
     @Test func unlimitedSendsNoUnlockWhenAReceiptAlreadyCoversTheBook() async throws {

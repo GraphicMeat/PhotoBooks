@@ -371,6 +371,7 @@ public final class ExportModel {
     }
 
     /// Lifetime: the book gets a receipt, so it stays paid without the pass.
+    /// Sent only when the account, read again first, still says unlimited.
     /// The export never waits for it, and a failure stays silent. The window
     /// may close meanwhile: then the receipt is only in the archive.
     private func unlockInBackground(_ placed: [PhotoFingerprint]) {
@@ -378,7 +379,7 @@ public final class ExportModel {
         let credits = credits
         let undoManager = undoManager()
         Task { @MainActor [weak document, weak undoManager] in
-            guard let record = try? await credits.unlock(placed: placed) else { return }
+            guard let record = try? await credits.unlockWithLifetime(placed: placed) else { return }
             document?.addUnlock(record, undoManager: undoManager)
         }
     }

@@ -229,6 +229,50 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
         #expect(account.entitlement(placed: book, records: []) == .locked(newPhotos: 4, placed: 4, wasPaid: false))
     }
 
+    // MARK: - Lifetime unlocks
+
+    /// The account is read first: a lifetime refunded since the last
+    /// refresh sends nothing, offline sends nothing.
+    @Test func aLifetimeUnlockIsSentOnlyWhenTheAccountJustReadIsUnlimited() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 1)
+        await h.server.setUnlimited(.lifetime, walletID: try h.walletID())
+        await account.refresh()
+
+        await h.server.setOffline(true)
+        #expect(try await account.unlockWithLifetime(placed: photos(5)) == nil)
+        await h.server.setOffline(false)
+        await h.server.setUnlimited(nil, walletID: try h.walletID())
+        #expect(account.entitlement(placed: photos(5), records: []) == .unlimited)
+        #expect(try await account.unlockWithLifetime(placed: photos(5)) == nil)
+
+        #expect(await h.server.count(.unlock) == 0)
+        #expect(try await h.booksLeft() == 1)
+        #expect(!account.hasPendingUnlock(for: photos(5)))
+    }
+
+    /// A lost reply leaves nothing that asks to finish paying, before or
+    /// after a relaunch.
+    @Test func aLifetimeUnlockIsNeverSaved() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 1)
+        await h.server.setUnlimited(.lifetime, walletID: try h.walletID())
+        await h.server.fail(.unlock, .after(.unreachable))
+
+        await #expect(throws: CreditsError.unreachable) { try await account.unlockWithLifetime(placed: photos(5)) }
+
+        #expect(await h.server.count(.unlock) == 1)
+        #expect(!account.hasPendingUnlock(for: photos(5)))
+        #expect(!h.account().hasPendingUnlock(for: photos(5)))
+        let saved = (try? FileManager.default.contentsOfDirectory(
+            atPath: h.directory.appendingPathComponent("pending-unlocks").path)) ?? []
+        #expect(saved.isEmpty)
+        // It cost nothing; the next try gets the receipt.
+        let record = try #require(try await account.unlockWithLifetime(placed: photos(5)))
+        #expect(account.entitlement(placed: photos(5), records: [record]) == .unlimited)
+        #expect(try await h.booksLeft() == 1)
+    }
+
     @Test func unreachableIsClearedByTheNextSuccessAndTheAccountStaysVisible() async throws {
         let h = Harness()
         let account = try await h.account(books: 3)

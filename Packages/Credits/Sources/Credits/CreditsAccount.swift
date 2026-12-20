@@ -350,6 +350,25 @@ public final class CreditsAccount {
     /// returns the receipt with the baseline it was paid for. The record is in
     /// the archive before this returns, unless writing the archive failed.
     public func unlock(placed: [PhotoFingerprint]) async throws -> UnlockRecord {
+        try await unlock(placed: placed, saving: true)
+    }
+
+    /// Lifetime: gives a book a receipt without spending a credit. Reads the
+    /// account first and sends the unlock only when that reply says
+    /// unlimited, so a lifetime refunded since the last refresh never spends
+    /// a pack credit. Its request is never saved: offline nothing is sent,
+    /// and a lost reply leaves nothing that asks to be finished (sending
+    /// the same photos again costs nothing). Nil when the account is not
+    /// unlimited or could not be read.
+    public func unlockWithLifetime(placed: [PhotoFingerprint]) async throws -> UnlockRecord? {
+        guard !placed.isEmpty else { throw UnlockError.emptyBook }
+        await refresh()
+        guard refreshError == nil, account?.unlimited != nil else { return nil }
+        return try await unlock(placed: placed, saving: false)
+    }
+
+    /// - Parameter saving: write a new request to disk before sending it.
+    private func unlock(placed: [PhotoFingerprint], saving: Bool) async throws -> UnlockRecord {
         guard !placed.isEmpty else { throw UnlockError.emptyBook }
         // Never while a restore, link or recovery may change the wallet.
         guard !isChangingWallet else { throw CreditsBusy() }
@@ -374,11 +393,11 @@ public final class CreditsAccount {
             return paid
         }
         guard let walletID = wallet?.walletID else { throw CreditsBusy() }
-        let pending = try pendingRequest(for: placed, walletID: walletID)
+        let pending = try pendingRequest(for: placed, walletID: walletID, saving: saving)
         if let shared = inFlight[pending.requestID] {
             return try await shared.task.value
         }
-        let task = Task { try await self.send(pending, placed: placed, mayReplaceConflict: true) }
+        let task = Task { try await self.send(pending, placed: placed, saving: saving, mayReplaceConflict: true) }
         inFlight[pending.requestID] = (pending.baseline, task)
         isUnlocking = true
         defer {
@@ -912,10 +931,12 @@ public final class CreditsAccount {
         pendingDirectory.appendingPathComponent("\(requestID).json")
     }
 
-    /// A saved request for the same book, or a new one written to disk. A
-    /// saved one is reused even when photos changed since, so a lost reply
-    /// never costs a second credit. Throws if a new one cannot be saved.
-    private func pendingRequest(for placed: [PhotoFingerprint], walletID: String) throws -> PendingUnlock {
+    /// A saved request for the same book, or a new one, written to disk
+    /// when `saving`. A saved one is reused even when photos changed since,
+    /// so a lost reply never costs a second credit. Throws if a new one
+    /// cannot be saved.
+    private func pendingRequest(for placed: [PhotoFingerprint], walletID: String,
+                                saving: Bool) throws -> PendingUnlock {
         let saved = pendingRequests.filter {
             $0.walletID == walletID && BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
         }
@@ -925,12 +946,14 @@ public final class CreditsAccount {
         }) {
             return best
         }
-        return try newPendingRequest(for: placed, walletID: walletID)
+        return try newPendingRequest(for: placed, walletID: walletID, saving: saving)
     }
 
-    /// A new request, written to disk before it is used.
-    private func newPendingRequest(for placed: [PhotoFingerprint], walletID: String) throws -> PendingUnlock {
+    /// A new request, written to disk before it is used when `saving`.
+    private func newPendingRequest(for placed: [PhotoFingerprint], walletID: String,
+                                   saving: Bool) throws -> PendingUnlock {
         let pending = PendingUnlock(requestID: UUID().uuidString.lowercased(), baseline: placed, walletID: walletID)
+        guard saving else { return pending }
         try FileManager.default.createDirectory(at: pendingDirectory, withIntermediateDirectories: true)
         try JSONEncoder().encode(pending).write(to: pendingURL(pending.requestID), options: .atomic)
         pendingRequests.append(pending)
@@ -991,7 +1014,7 @@ public final class CreditsAccount {
     /// - Parameter mayReplaceConflict: on `request_conflict` (another wallet
     ///   already used this request ID), drop the request and send once more
     ///   with a new ID and the current photos. At most once per `unlock()`.
-    private func send(_ pending: PendingUnlock, placed: [PhotoFingerprint],
+    private func send(_ pending: PendingUnlock, placed: [PhotoFingerprint], saving: Bool,
                       mayReplaceConflict: Bool) async throws -> UnlockRecord {
         let digest = BookUnlockRule.digest(of: pending.baseline)
         let reply: UnlockReply
@@ -1011,8 +1034,8 @@ public final class CreditsAccount {
         } catch let refused as UnlockRefused {
             removePending(pending)
             if refused.code == "request_conflict", mayReplaceConflict {
-                return try await send(try newPendingRequest(for: placed, walletID: pending.walletID),
-                                      placed: placed, mayReplaceConflict: false)
+                return try await send(try newPendingRequest(for: placed, walletID: pending.walletID, saving: saving),
+                                      placed: placed, saving: saving, mayReplaceConflict: false)
             }
             throw CreditsError.server(refused.code)
         }
