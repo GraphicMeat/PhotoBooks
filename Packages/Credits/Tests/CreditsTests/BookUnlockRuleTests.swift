@@ -74,6 +74,19 @@ import PhotoBookCore
         #expect(BookUnlockRule.newPhotoCount(placed: [undated, sameIDDated], baseline: [undated]) == 0)
     }
 
+    /// A newer app can read another capture date from the same file (the
+    /// date chain changed when TIFF `DateTime` was ranked below the capture
+    /// fields), and relinking re-reads it. A photo that kept its ID still
+    /// matches, so the book stays the same book.
+    @Test func theSameIDMatchesWhateverItsDateNowReads() {
+        let baseline = photos(0..<10)
+        let reread = baseline.map {
+            PhotoFingerprint(id: $0.id, capturedAt: $0.capturedAt.map { $0 - 86_400_000 }, width: $0.width, height: $0.height)
+        }
+        #expect(BookUnlockRule.newPhotoCount(placed: reread, baseline: baseline) == 0)
+        #expect(BookUnlockRule.isSameBook(placed: reread, baseline: baseline))
+    }
+
     @Test func duplicatePlacedEntriesCountOnce() {
         let new = photos(100..<101)
         let placed = photos(0..<1) + new + new
