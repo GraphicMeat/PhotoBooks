@@ -489,6 +489,8 @@ private final class TwoDevices {
         await unfinishedUnlock(direct, devices)
         try await direct.link(code: try await appStore.createLinkCode().code)
         #expect(direct.hasPendingUnlock(for: Self.photos))
+        // The request follows the joined wallet's ID on disk too.
+        #expect(await devices.relaunchDirect().hasPendingUnlock(for: Self.photos))
         // Finishing it is free: the joined wallet holds the first receipt.
         let before = try #require(direct.account?.booksLeft)
         _ = try await direct.unlock(placed: Self.photos)

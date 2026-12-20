@@ -158,13 +158,17 @@ enum AppCredits {
         appStore = front
         #endif
 
+        // Receipts are shared by every build; pending unlocks and the cached
+        // account belong to this build's wallet, so each build has its own
+        // folder (both Mac builds share one container). Files an earlier
+        // build of this branch left in `Credits` itself are never read.
         let account = CreditsAccount(
             api: api, storefront: storefront, wallets: wallets,
             archive: UnlockArchive(directory: directory.appending(path: "Receipts", directoryHint: .isDirectory)),
             verifier: ReceiptVerifier(
                 publicKey: publicKey,
                 accepted: CreditsLifecycle.acceptedEnvironments(kind: kind, debug: debug, appStore: nil)),
-            directory: directory)
+            directory: CreditsAccount.stateDirectory(in: directory, store: kind, debug: debug))
         return CreditsLifecycle(account: account, kind: kind, appStore: appStore, debug: debug, prepare: prepare)
     }
 }

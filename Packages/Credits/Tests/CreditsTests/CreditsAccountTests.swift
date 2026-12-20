@@ -61,6 +61,23 @@ private final class Harness {
         return account
     }
 
+    /// Another build on this Mac: its own wallet store, the same server,
+    /// receipts and clock.
+    func otherBuild(_ kind: StoreKind, wallets: InMemoryWalletStore, directory: URL) -> CreditsAccount {
+        let clock = clock
+        return CreditsAccount(
+            api: server, storefront: FakeStorefront(server: server, kind: kind), wallets: wallets, archive: archive,
+            verifier: ReceiptVerifier(publicKey: FakeCreditsServer.testPublicKey, accepted: [.production]),
+            directory: directory, now: { clock.now })
+    }
+
+    /// A new wallet on the server with `books` credits, as a store would hold it.
+    func newWallet(books: Int) async throws -> Wallet {
+        let grant = try await server.createWallet()
+        for _ in 0..<books { await server.credit(.books1, walletID: grant.walletID) }
+        return Wallet(walletID: grant.walletID, secret: grant.secret, environment: grant.environment)
+    }
+
     func walletID() throws -> String {
         try #require(try wallets.wallet(in: .production)).walletID
     }
@@ -568,6 +585,92 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
         #expect(await h.server.booksLeft(walletID: walletA) == 0)
         #expect(Set(await h.server.unlockRequestIDs).count == 2)
         #expect(!account.hasPendingUnlock(for: photos(5)))
+    }
+
+    // MARK: - Builds on one Mac
+
+    @Test func eachBuildKeepsItsStateInAFolderNamedLikeItsKeychainService() {
+        let base = URL(fileURLWithPath: "/Credits", isDirectory: true)
+        for (store, debug, name) in [(StoreKind.appStore, false, "appstore"), (.appStore, true, "appstore.debug"),
+                                     (.direct, false, "direct"), (.direct, true, "direct.debug")] {
+            let folder = CreditsAccount.stateDirectory(in: base, store: store, debug: debug)
+            #expect(folder == base.appendingPathComponent(name, isDirectory: true))
+            #expect(KeychainWalletStore.service(store: store, debug: debug) == "com.graphicMeat.PhotoBooks.credits.\(name)")
+        }
+    }
+
+    /// Both Mac builds share one container. An unlock whose reply was lost
+    /// in the App Store build is never offered or sent by the sideload
+    /// build, which has its own wallet: that would spend a second credit.
+    @Test func anUnfinishedUnlockOfOneBuildIsNeverFinishedByTheOther() async throws {
+        let h = Harness()
+        let base = h.root.appendingPathComponent("Credits")
+        let appStoreState = CreditsAccount.stateDirectory(in: base, store: .appStore, debug: false)
+        let appStore = h.account(directory: appStoreState)
+        await appStore.refresh()
+        let walletA = try h.walletID()
+        await h.server.credit(.books1, walletID: walletA)
+        await h.server.fail(.unlock, .after(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await appStore.unlock(placed: photos(5)) }
+        let lost = try #require(await h.server.unlockRequestIDs.last)
+
+        let walletB = try await h.newWallet(books: 3)
+        let direct = h.otherBuild(.direct, wallets: InMemoryWalletStore([walletB]),
+                                  directory: CreditsAccount.stateDirectory(in: base, store: .direct, debug: false))
+        await direct.refresh()
+        #expect(!direct.hasPendingUnlock(for: photos(5)))
+        _ = try await direct.unlock(placed: photos(5))
+
+        let ids = await h.server.unlockRequestIDs
+        #expect(ids.count == 2)
+        #expect(ids.last != lost)
+        #expect(await h.server.booksLeft(walletID: walletB.walletID) == 2)
+        #expect(await h.server.booksLeft(walletID: walletA) == 0)
+        // The App Store build still holds its own request.
+        #expect(h.account(directory: appStoreState).hasPendingUnlock(for: photos(5)))
+    }
+
+    /// A request saved for another wallet, in the same folder: never
+    /// offered as unfinished and never sent with this wallet.
+    @Test func aSavedRequestOfAnotherWalletIsNeitherOfferedNorSent() async throws {
+        let h = Harness()
+        let first = try await h.account(books: 1)
+        await h.server.fail(.unlock, .after(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await first.unlock(placed: photos(5)) }
+
+        let walletB = try await h.newWallet(books: 3)
+        let other = h.otherBuild(.direct, wallets: InMemoryWalletStore([walletB]), directory: h.directory)
+        await other.refresh()
+        #expect(!other.hasPendingUnlock(for: photos(5)))
+        _ = try await other.unlock(placed: photos(5))
+
+        // One request each: the first wallet's was never sent again.
+        #expect(await h.server.unlockRequestIDs.count == 2)
+        #expect(await h.server.booksLeft(walletID: walletB.walletID) == 2)
+        #expect(h.account().hasPendingUnlock(for: photos(5)))
+    }
+
+    /// A build without a wallet, or with another one, never shows the
+    /// balance another wallet left in the cache.
+    @Test func aCachedAccountOfAnotherWalletIsNotShown() async throws {
+        let h = Harness()
+        _ = try await h.account(books: 3)
+
+        let withoutWallet = h.otherBuild(.direct, wallets: InMemoryWalletStore(), directory: h.directory)
+        #expect(withoutWallet.account == nil)
+        await withoutWallet.refresh()
+        #expect(withoutWallet.account == nil)
+        #expect(await h.server.count(.createWallet) == 0)
+
+        let walletB = try await h.newWallet(books: 1)
+        await h.server.setOffline(true)
+        let withOtherWallet = h.otherBuild(.direct, wallets: InMemoryWalletStore([walletB]), directory: h.directory)
+        #expect(withOtherWallet.account == nil)
+        await withOtherWallet.refresh()
+        #expect(withOtherWallet.account == nil)
+
+        // The wallet the cache belongs to still sees it offline.
+        #expect(h.account().account?.booksLeft == 3)
     }
 
     @Test func aFailedArchiveWriteStillReturnsTheRecordAndKeepsTheRequest() async throws {

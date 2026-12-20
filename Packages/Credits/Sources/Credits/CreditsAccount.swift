@@ -195,8 +195,9 @@ public final class CreditsAccount {
     ]
 
     /// - Parameters:
-    ///   - directory: Application Support folder for pending unlock requests
-    ///     and the cached account. It never holds a secret.
+    ///   - directory: This build's folder for pending unlock requests and the
+    ///     cached account (`stateDirectory(in:store:debug:)`). It never holds
+    ///     a secret.
     ///   - verifier: Its accepted environments also decide which stored wallet
     ///     is used: a production-only build ignores a sandbox wallet.
     public init(api: any CreditsAPI, storefront: any Storefront, wallets: any WalletStoring,
@@ -233,12 +234,22 @@ public final class CreditsAccount {
         loadCache()
     }
 
+    /// One build's folder for its pending unlock requests and cached
+    /// account, inside the shared credits folder: `appstore` or `direct`,
+    /// plus `.debug`, like its Keychain service. Both Mac builds share one
+    /// container but each has its own wallet; receipts stay shared.
+    public static func stateDirectory(in credits: URL, store: StoreKind, debug: Bool) -> URL {
+        credits.appendingPathComponent(KeychainWalletStore.buildName(store: store, debug: debug), isDirectory: true)
+    }
+
     /// Which environments are accepted now.
     public var acceptedEnvironments: Set<CreditsEnvironment> { verifier.accepted }
 
+    /// Only the stored wallet's own account: never one another wallet left.
     private func loadCache() {
-        if let data = try? Data(contentsOf: cacheURL),
+        if let wallet, let data = try? Data(contentsOf: cacheURL),
            let cached = try? CreditsJSON.decoder.decode(CachedAccount.self, from: data),
+           cached.account.walletID == wallet.walletID,
            verifier.accepted.contains(cached.account.environment) {
             account = cached.account
             updatedAt = cached.updatedAt
@@ -314,7 +325,7 @@ public final class CreditsAccount {
     /// never resent on their own: one that never reached the server would
     /// spend a credit after the user chose the free export.
     public func hasPendingUnlock(for placed: [PhotoFingerprint]) -> Bool {
-        pendingRequests.contains { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
+        ownPendingRequests.contains { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
     }
 
     /// The archived receipt that covers these photos, the one with the fewest
@@ -342,6 +353,12 @@ public final class CreditsAccount {
         guard !placed.isEmpty else { throw UnlockError.emptyBook }
         // Never while a restore, link or recovery may change the wallet.
         guard !isChangingWallet else { throw CreditsBusy() }
+        // A request belongs to the wallet it is made for: know it first,
+        // unless the call is shared or the book already paid for.
+        if wallet == nil, !isRunningOrPaid(placed) {
+            _ = try await currentWallet()
+            guard !isChangingWallet else { throw CreditsBusy() }
+        }
 
         // Everything up to starting the task runs without suspending, so two
         // calls can never both decide to send a new request.
@@ -356,7 +373,8 @@ public final class CreditsAccount {
         }) {
             return paid
         }
-        let pending = try pendingRequest(for: placed)
+        guard let walletID = wallet?.walletID else { throw CreditsBusy() }
+        let pending = try pendingRequest(for: placed, walletID: walletID)
         if let shared = inFlight[pending.requestID] {
             return try await shared.task.value
         }
@@ -418,6 +436,11 @@ public final class CreditsAccount {
         case .pending, .cancelled:
             return nil
         }
+    }
+
+    private func isRunningOrPaid(_ placed: [PhotoFingerprint]) -> Bool {
+        inFlight.values.contains { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
+            || archivedRecords.contains { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
     }
 
     /// The packs on sale and their prices, from the App Store or the server.
@@ -624,7 +647,7 @@ public final class CreditsAccount {
         guard let current, current.walletID != walletID else { return nil }
         let unsure = account == nil || balancePending || openedCheckout != nil || countedUnreadAfter != nil
             || !awaitedPayments.isEmpty || !refusedPayments.isEmpty
-            || !pendingRequests.isEmpty || !inFlight.isEmpty
+            || pendingRequests.contains { $0.walletID == current.walletID } || !inFlight.isEmpty
         if unsure { return .unknown }
         guard let account else { return .unknown }
         if account.unlimited != nil { return .lifetime }
@@ -836,6 +859,9 @@ public final class CreditsAccount {
                 try? wallets.save(stored)
                 wallet = stored
             }
+            if stored.walletID != before.walletID {
+                followJoinedWallet(from: before.walletID, to: stored.walletID)
+            }
         }
         if balancePending, Self.showsPayment(new, since: paymentBaseline ?? account) {
             balancePending = false
@@ -859,6 +885,25 @@ public final class CreditsAccount {
     private struct PendingUnlock: Codable {
         var requestID: String
         var baseline: [PhotoFingerprint]
+        /// The wallet it was made for, the only one it is ever sent with.
+        var walletID: String
+    }
+
+    /// Saved requests of this device's wallet. Another wallet's (another
+    /// build's, or one used before) are never offered or sent.
+    private var ownPendingRequests: [PendingUnlock] {
+        guard let walletID = wallet?.walletID else { return [] }
+        return pendingRequests.filter { $0.walletID == walletID }
+    }
+
+    /// After linking, this wallet goes on under the survivor's ID with the
+    /// same secret: its saved requests follow, on disk too.
+    private func followJoinedWallet(from old: String, to new: String) {
+        for index in pendingRequests.indices where pendingRequests[index].walletID == old {
+            pendingRequests[index].walletID = new
+            let pending = pendingRequests[index]
+            try? JSONEncoder().encode(pending).write(to: pendingURL(pending.requestID), options: .atomic)
+        }
     }
 
     private var pendingDirectory: URL { directory.appendingPathComponent("pending-unlocks", isDirectory: true) }
@@ -870,20 +915,22 @@ public final class CreditsAccount {
     /// A saved request for the same book, or a new one written to disk. A
     /// saved one is reused even when photos changed since, so a lost reply
     /// never costs a second credit. Throws if a new one cannot be saved.
-    private func pendingRequest(for placed: [PhotoFingerprint]) throws -> PendingUnlock {
-        let saved = pendingRequests.filter { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
+    private func pendingRequest(for placed: [PhotoFingerprint], walletID: String) throws -> PendingUnlock {
+        let saved = pendingRequests.filter {
+            $0.walletID == walletID && BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
+        }
         if let best = saved.min(by: {
             BookUnlockRule.newPhotoCount(placed: placed, baseline: $0.baseline)
                 < BookUnlockRule.newPhotoCount(placed: placed, baseline: $1.baseline)
         }) {
             return best
         }
-        return try newPendingRequest(for: placed)
+        return try newPendingRequest(for: placed, walletID: walletID)
     }
 
     /// A new request, written to disk before it is used.
-    private func newPendingRequest(for placed: [PhotoFingerprint]) throws -> PendingUnlock {
-        let pending = PendingUnlock(requestID: UUID().uuidString.lowercased(), baseline: placed)
+    private func newPendingRequest(for placed: [PhotoFingerprint], walletID: String) throws -> PendingUnlock {
+        let pending = PendingUnlock(requestID: UUID().uuidString.lowercased(), baseline: placed, walletID: walletID)
         try FileManager.default.createDirectory(at: pendingDirectory, withIntermediateDirectories: true)
         try JSONEncoder().encode(pending).write(to: pendingURL(pending.requestID), options: .atomic)
         pendingRequests.append(pending)
@@ -953,6 +1000,8 @@ public final class CreditsAccount {
             // Only the unlock call's own answer can drop the request. Failing
             // to get the wallet again says nothing about an earlier attempt.
             (reply, sent) = try await authorized { [api] wallet in
+                // Never with another wallet: it would spend a second credit.
+                guard wallet.walletID == pending.walletID else { throw CreditsBusy() }
                 do {
                     return try await api.unlock(requestID: pending.requestID, digest: digest, secret: wallet.secret)
                 } catch CreditsError.server(let code) where Self.definiteRefusals.contains(code) {
@@ -962,7 +1011,8 @@ public final class CreditsAccount {
         } catch let refused as UnlockRefused {
             removePending(pending)
             if refused.code == "request_conflict", mayReplaceConflict {
-                return try await send(try newPendingRequest(for: placed), placed: placed, mayReplaceConflict: false)
+                return try await send(try newPendingRequest(for: placed, walletID: pending.walletID),
+                                      placed: placed, mayReplaceConflict: false)
             }
             throw CreditsError.server(refused.code)
         }

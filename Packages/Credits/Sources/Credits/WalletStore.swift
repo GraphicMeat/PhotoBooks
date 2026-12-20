@@ -53,7 +53,12 @@ public struct KeychainWalletStore: WalletStoring {
     }
 
     static func service(store: StoreKind, debug: Bool) -> String {
-        "com.graphicMeat.PhotoBooks.credits.\(store.rawValue)" + (debug ? ".debug" : "")
+        "com.graphicMeat.PhotoBooks.credits." + buildName(store: store, debug: debug)
+    }
+
+    /// `appstore` or `direct`, plus `.debug`: which build this is.
+    static func buildName(store: StoreKind, debug: Bool) -> String {
+        store.rawValue + (debug ? ".debug" : "")
     }
 
     private func query(_ environment: CreditsEnvironment) -> [String: Any] {
