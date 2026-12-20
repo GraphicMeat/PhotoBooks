@@ -183,6 +183,7 @@ struct BookStepView: View {
     let onOpenProfile: (() -> Void)?
 
     @Environment(\.storeKind) private var storeKind
+    @Environment(\.creditsLifecycle) private var lifecycle
     @Environment(\.undoManager) private var undoManager
     /// Keeps one controller for the life of the step. The owner is cheap;
     /// the controller is made on the first body, so the first frame already
@@ -195,6 +196,9 @@ struct BookStepView: View {
         }
         screen(controller)
             .task { await controller.loadOffers() }
+            // Reads the balance when the step opens and, while a payment is
+            // on its way, keeps trying until it arrives or the step closes.
+            .task(id: credits.paymentPending) { await lifecycle?.followBookStep() }
     }
 
     private func screen(_ controller: BookStepController) -> some View {

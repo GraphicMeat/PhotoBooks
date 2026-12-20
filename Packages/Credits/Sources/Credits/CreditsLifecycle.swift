@@ -5,10 +5,13 @@ extension EnvironmentValues {
     /// Which build this is: the App Store one sells through StoreKit, the
     /// sideload one through the website.
     @Entry public var storeKind: StoreKind = .appStore
+    /// The app's credits lifecycle; nil in previews and tests.
+    @Entry public var creditsLifecycle: CreditsLifecycle? = nil
 }
 
 /// When the app's one `CreditsAccount` talks to the server: at launch, when
-/// the app becomes active (at most every 30 seconds), and after the
+/// the app becomes active or the export's book step opens (at most every 30
+/// seconds), while that step waits for a payment, and after the
 /// `photobooks://purchased` link. Owns the App Store build's single
 /// transaction listener, however many windows are open.
 @MainActor
@@ -90,6 +93,24 @@ public final class CreditsLifecycle {
         await launch()
         if let lastRefresh, now().timeIntervalSince(lastRefresh) < Self.activeRefreshInterval { return }
         await refresh()
+    }
+
+    /// The export's book step is on screen, for as long as the caller's
+    /// task runs. Refreshes now unless the last refresh was less than 30
+    /// seconds ago (a refresh also sends unfinished App Store transactions
+    /// again). While a payment is on its way, of either store, it refreshes
+    /// again after each of `purchaseRetryDelays`, the last one repeating,
+    /// until the payment arrives or the task is cancelled because the step
+    /// went away.
+    public func followBookStep() async {
+        await becameActive()
+        var tries = 0
+        while account.paymentPending, !Task.isCancelled {
+            await sleep(Self.purchaseRetryDelays[min(tries, Self.purchaseRetryDelays.count - 1)])
+            tries += 1
+            guard !Task.isCancelled, account.paymentPending else { return }
+            await refresh()
+        }
     }
 
     /// `photobooks://purchased`, where the website's checkout returns.

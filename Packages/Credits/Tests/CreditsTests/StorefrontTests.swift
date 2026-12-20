@@ -1025,6 +1025,72 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
         #expect(await h.server.count(.account) == afterLaunch + 1)
     }
 
+    // MARK: - The book step
+
+    @Test func theBookStepRefreshesWhenItOpensAtMostEveryThirtySeconds() async throws {
+        let h = Harness()
+        let (_, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        let afterLaunch = await h.server.count(.account)
+
+        await lifecycle.followBookStep()
+        #expect(await h.server.count(.account) == afterLaunch)
+
+        h.clock.advance(31)
+        await lifecycle.followBookStep()
+        #expect(await h.server.count(.account) == afterLaunch + 1)
+        await lifecycle.becameActive()
+        #expect(await h.server.count(.account) == afterLaunch + 1)
+        #expect(h.sleeps.all.isEmpty, "nothing on its way: no retries")
+    }
+
+    /// An App Store payment whose transaction could not be sent: the step
+    /// sends it again with growing pauses, the last one repeating, until
+    /// the server counts it.
+    @Test func theBookStepSendsAnAppStorePaymentAgainUntilItIsCounted() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        for _ in 0..<6 { await h.server.fail(.submitAppleTransaction, .before(.unreachable)) }
+        _ = try await account.buy(.books3)
+        #expect(account.paymentPending)
+
+        await lifecycle.followBookStep()
+
+        #expect(!account.paymentPending)
+        #expect(account.account?.booksLeft == 3)
+        #expect(h.store.finished == [1])
+        #expect(h.sleeps.all == [.seconds(2), .seconds(5), .seconds(10), .seconds(20), .seconds(20), .seconds(20)])
+        #expect(await h.server.count(.submitAppleTransaction) == 7)
+    }
+
+    /// The step went away: its task is cancelled and nothing is sent after.
+    @Test func theBookStepStopsTryingWhenItGoesAway() async throws {
+        let h = Harness()
+        let front = h.appStoreFront()
+        let account = h.account(storefront: front)
+        let sleeps = h.sleeps, clock = h.clock
+        let lifecycle = CreditsLifecycle(account: account, kind: .appStore, appStore: front, debug: false,
+                                         now: { clock.now }, sleep: { delay in
+                                             sleeps.record(delay)
+                                             try? await Task.sleep(for: .seconds(600))
+                                         })
+        await lifecycle.launch()
+        await h.server.setOffline(true)
+        _ = try await account.buy(.books3)
+        #expect(account.paymentPending)
+        let requests = await h.server.requests.count
+
+        let step = Task { await lifecycle.followBookStep() }
+        await eventually { !h.sleeps.all.isEmpty }
+        step.cancel()
+        await step.value
+
+        #expect(h.sleeps.all == [.seconds(2)])
+        #expect(await h.server.requests.count == requests)
+        #expect(account.paymentPending)
+    }
+
     @Test func aPurchasedLinkWithBooksOnlyRefreshes() async throws {
         let h = Harness()
         let (account, lifecycle) = h.direct()

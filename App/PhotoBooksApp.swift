@@ -49,6 +49,7 @@ struct PhotoBooksApp: App {
         DocumentGroup(newDocument: { BookDocument.makeNewDocument() }) { configuration in
             ContentView(document: configuration.document, credits: AppCredits.lifecycle.account)
                 .environment(\.storeKind, AppCredits.lifecycle.kind)
+                .environment(\.creditsLifecycle, AppCredits.lifecycle)
                 #if os(macOS)
                 .frame(minWidth: 800, minHeight: 600)
                 #endif
