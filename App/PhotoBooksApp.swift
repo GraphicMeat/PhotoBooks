@@ -23,6 +23,16 @@ struct PhotoBooksApp: App {
         let credits = AppCredits.lifecycle
         #if os(macOS)
         AppDelegate.credits = credits
+        #if DEBUG
+        // -debugAppearance Dark|Light: one appearance for this run, for UI
+        // test pictures. (-AppleInterfaceStyle as a launch argument no
+        // longer changes it.)
+        switch UserDefaults.standard.string(forKey: "debugAppearance") {
+        case "Dark": NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+        case "Light": NSApplication.shared.appearance = NSAppearance(named: .aqua)
+        default: break
+        }
+        #endif
         #endif
         Task { await credits.launch() }
     }
