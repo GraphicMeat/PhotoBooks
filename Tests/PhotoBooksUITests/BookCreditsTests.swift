@@ -296,12 +296,13 @@ final class BookCreditsTests: XCTestCase {
         if picturesMode { moveWindowAside() }
     }
 
-    /// `BOOK_CREDITS_PICTURES=1`: the pictures run. Not yet run on the mini
-    /// (refused for disk space so far), so `moveWindowAside` is untried.
+    /// `BOOK_CREDITS_PICTURES=1`: the pictures run (screens-task10/pics.sh),
+    /// first run on the mini 2026-12-20.
     private var picturesMode: Bool { ProcessInfo.processInfo.environment["BOOK_CREDITS_PICTURES"] == "1" }
 
-    /// Drags the book window by its title bar to the bottom left corner of
-    /// the visible screen, grabbing it left of the middle of the screen.
+    /// Drags the book window to the bottom left corner of the visible screen
+    /// by the empty toolbar space right of the title. (The sidebar's top
+    /// does not move the window: grabbing there left it where it was.)
     @MainActor
     private func moveWindowAside() {
         let window = app.windows.firstMatch
@@ -309,7 +310,7 @@ final class BookCreditsTests: XCTestCase {
         guard let screen = NSScreen.main else { return }
         // XCUI measures from the top left, AppKit from the bottom left.
         let bottom = screen.frame.height - screen.visibleFrame.minY
-        let grab = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 12))
+        let grab = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.width / 2 - 40, dy: 25))
         grab.click(forDuration: 0.3, thenDragTo: grab.withOffset(
             CGVector(dx: screen.visibleFrame.minX - frame.minX, dy: bottom - frame.maxY)))
         XCTAssertNotEqual(window.frame.minX, frame.minX, "The window did not move")
