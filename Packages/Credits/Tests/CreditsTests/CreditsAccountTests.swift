@@ -87,6 +87,15 @@ private final class Harness {
     }
 }
 
+/// Waits, at most about two seconds, until the server received a call.
+private func waitForRequest(_ call: FakeCreditsServer.Call, on server: FakeCreditsServer) async throws {
+    for _ in 0..<2000 {
+        if await server.count(call) > 0 { return }
+        try await Task.sleep(for: .milliseconds(1))
+    }
+    Issue.record("\(call) never reached the server")
+}
+
 /// `count` distinct photos with dates, IDs `<prefix>0`, `<prefix>1`, …
 private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -> [PhotoFingerprint] {
     (start..<start + count).map {
@@ -346,30 +355,30 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
 
     // MARK: - Late replies
 
+    /// `accept(_:)` swaps the wallet without a newer request (TestFlight
+    /// learns it runs in sandbox): a reply to a request sent with the
+    /// previous wallet is dropped for its wallet alone, not for its order.
     @Test func aLateReplyForAReplacedWalletChangesNothing() async throws {
         let h = Harness()
-        // A stored wallet with 3 credits; restore() brings the Apple account's wallet instead.
-        let old = try await h.server.createWallet()
-        for _ in 0..<3 { await h.server.credit(.books1, walletID: old.walletID) }
-        try h.wallets.save(Wallet(walletID: old.walletID, secret: old.secret, environment: .production))
+        let production = try await h.newWallet(books: 3)
+        let sandbox = Wallet(walletID: "sandbox-wallet", secret: "sandbox-secret", environment: .sandbox)
+        try h.wallets.save(production)
+        try h.wallets.save(sandbox)
         let account = h.account()
         await h.server.holdReply(.account)
 
         async let slow: Void = account.refresh()
-        while await h.server.count(.account) == 0 { await Task.yield() }
-        // The restore reads the account again after the new wallet, so the
-        // held replies are released once the wallet is replaced.
-        let restoring = Task { try await account.restore() }
-        while try h.wallets.wallet(in: .production)?.walletID == old.walletID { await Task.yield() }
-        let replaced = try #require(try h.wallets.wallet(in: .production))
-        #expect(replaced.walletID != old.walletID)
+        try await waitForRequest(.account, on: h.server)
+        account.accept([.sandbox])
+        #expect(account.account == nil)
         await h.server.releaseReply(.account)
-        try await restoring.value
         await slow
 
-        #expect(account.account?.walletID == replaced.walletID)
-        #expect(account.account?.booksLeft == 0)
-        #expect(try h.wallets.wallet(in: .production) == replaced)
+        #expect(account.account == nil)
+        #expect(account.updatedAt == nil)
+        #expect(try h.wallets.wallet(in: .sandbox) == sandbox)
+        #expect(try h.wallets.wallet(in: .production) == production)
+        #expect(await h.server.count(.account) == 1)
     }
 
     @Test func aRefreshThatStartedBeforeAnUnlockCannotBringBackTheOldBalance() async throws {
