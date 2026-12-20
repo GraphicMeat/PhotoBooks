@@ -59,10 +59,24 @@ public struct FeaturePrint: @unchecked Sendable {
 }
 
 /// Impure, on-device image-content analysis. Lives in PhotoBookImport (I/O +
-/// ML) so PhotoBookCore stays pure. Vision's `perform` is synchronous, so
-/// per-image scoring is a pure function of the pixels; the async `analyze`
-/// only adds thumbnail fetching, bounded concurrency, and cancellation.
+/// ML) so PhotoBookCore stays pure. Per-image scoring is a pure function of
+/// the pixels; the async `analyze` only adds thumbnail fetching, bounded
+/// concurrency, and cancellation.
 public enum ImageContentAnalyzer {
+
+    /// Vision's synchronous `perform` waits on work that itself needs a free
+    /// Swift-concurrency thread. Called from tasks, enough concurrent callers
+    /// (one per core) would block the whole cooperative pool and deadlock, so
+    /// every Vision call runs here and the calling task suspends instead.
+    private static let visionQueue = DispatchQueue(
+        label: "PhotoBookImport.ImageContentAnalyzer.vision",
+        qos: .userInitiated, attributes: .concurrent)
+
+    private static func offPool<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            visionQueue.async { continuation.resume(returning: work()) }
+        }
+    }
 
     // Blend weights (sum to 1). Sharpness mainly down-weights blurry shots.
     static let faceWeight = 0.45
@@ -96,8 +110,14 @@ public enum ImageContentAnalyzer {
         return 0.5 * importance + 0.5 * aesthetics
     }
 
-    /// Score a single image. Synchronous (Vision.perform blocks).
-    public static func score(image: CGImage) -> ImportanceScore {
+    /// Score a single image. Vision runs on `visionQueue`, never on the
+    /// caller's cooperative thread.
+    public static func score(image: CGImage) async -> ImportanceScore {
+        await offPool { scoreBlocking(image) }
+    }
+
+    /// Blocks on Vision: call only from `visionQueue`.
+    private static func scoreBlocking(_ image: CGImage) -> ImportanceScore {
         let f = faceScore(of: image)
         let (s, center) = saliency(of: image)
         let q = sharpness(of: image)
@@ -160,8 +180,10 @@ public enum ImageContentAnalyzer {
                     guard let image = try? await provider.thumbnail(for: ref, maxPixelSize: maxPixelSize)
                     else { return (i, nil, nil) }
                     if Task.isCancelled { return (i, nil, nil) }
-                    return (i, score(image: image),
-                            includePrints ? featurePrint(of: image) : nil)
+                    let (value, print) = await offPool {
+                        (scoreBlocking(image), includePrints ? featurePrint(of: image) : nil)
+                    }
+                    return (i, value, print)
                 }
             }
             while next < min(limit, total) { submit(next); next += 1 }
@@ -184,8 +206,8 @@ public enum ImageContentAnalyzer {
         return (result, byID, prints)
     }
 
-    /// Synchronous Vision feature-print request (Vision.perform blocks);
-    /// nil on failure.
+    /// Vision feature-print request; nil on failure. Blocks on Vision: call
+    /// only from `visionQueue`.
     private static func featurePrint(of image: CGImage) -> FeaturePrint? {
         let request = VNGenerateImageFeaturePrintRequest()
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
