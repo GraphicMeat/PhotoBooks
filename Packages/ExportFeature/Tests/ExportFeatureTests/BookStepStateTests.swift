@@ -49,6 +49,22 @@ import Testing
         #expect(state(books: 2, hasPendingUnlock: true).kind == .unfinishedUnlock)
     }
 
+    /// Unlimited, but no pass valid right now (clock skew, a donor without
+    /// one): never the pack list with Lifetime in it.
+    @Test func anUnlimitedAccountWithoutAValidPassCannotCheckTheBooks() {
+        for unlimited in [Account.Unlimited.lifetime, .donor] {
+            for offersUnavailable in [false, true] {
+                let account = Account(walletID: "w", environment: .production, booksLeft: 0, unlimited: unlimited,
+                                      pass: nil, history: [])
+                let state = BookStepState.make(
+                    entitlement: Self.locked, account: account, isUnreachable: false, paymentPending: false,
+                    placed: 48, hasPendingUnlock: false, paymentProblem: false, refreshError: nil,
+                    storeKind: .appStore, failure: nil, offersUnavailable: offersUnavailable)
+                #expect(state.kind == .unreachable)
+            }
+        }
+    }
+
     @Test func creditsLeftOfferOne() {
         #expect(state(books: 3).kind == .hasCredits(booksLeft: 3))
     }

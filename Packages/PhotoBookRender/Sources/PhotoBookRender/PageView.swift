@@ -86,7 +86,7 @@ struct PhotoSlotContent: View {
                 }
                 .accessibilityElement()
                 .accessibilityAddTraits(.isImage)
-                .accessibilityLabel(Text("Missing photo"))
+                .accessibilityLabel(Text("Missing photo", bundle: .module))
             }
         }
         .frame(width: size.width, height: size.height)

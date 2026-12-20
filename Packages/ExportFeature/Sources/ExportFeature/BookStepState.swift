@@ -59,8 +59,9 @@ struct BookStepState: Equatable {
     /// First match wins: success, no photos, unreachable, the recovery code
     /// when an unlock or a balance needs the wallet the server refused
     /// (sideload), an unfinished unlock, credits left, a payment on its way,
-    /// a payment problem, the recovery code, prices that cannot be loaded,
-    /// the pack list.
+    /// a payment problem, the recovery code, "can't check" for an unlimited
+    /// account without a valid pass, prices that cannot be loaded, the pack
+    /// list.
     static func make(entitlement: BookEntitlement, account: Account?, isUnreachable: Bool,
                      paymentPending: Bool, placed: Int, hasPendingUnlock: Bool, paymentProblem: Bool,
                      refreshError: CreditsError?, storeKind: StoreKind, failure: BookStepFailure?,
@@ -99,6 +100,9 @@ struct BookStepState: Equatable {
         if paymentPending { return BookStepState(kind: .paymentOnItsWay, showsFailure: failed) }
         if paymentProblem { return BookStepState(kind: .paymentProblem, showsFailure: failed) }
         if walletRefused { return BookStepState(kind: .recoveryCodeNeeded, showsFailure: failed) }
+        // Unlimited without a pass valid now: never the pack list, which
+        // would offer Lifetime again. Try again reads a new pass.
+        if account?.unlimited != nil { return BookStepState(kind: .unreachable) }
         if offersUnavailable { return BookStepState(kind: .pricesUnavailable) }
         return BookStepState(kind: .needsCredits(newBook: wasPaid), showsFailure: failed)
     }

@@ -87,7 +87,7 @@ English, Deutsch, Français, Español, Italiano, 日本語, 한국어, 简体中
 ## Requirements
 
 - macOS 15 Sequoia or later, or iOS 18 or later
-- Distribution: notarized direct download with Sparkle auto-updates — grab the DMG from [graphicmeat.com/photobooks](https://graphicmeat.com/photobooks) or [Releases](https://github.com/GraphicMeat/PhotoBooks/releases)
+- Distribution: notarized direct download with Sparkle auto-updates — grab the DMG from [graphicmeat.com/photobooks](https://graphicmeat.com/photobooks) or [Releases](https://github.com/GraphicMeat/PhotoBooks/releases) — and also on the App Store, for Mac and iOS
 
 ## Building
 
