@@ -778,6 +778,7 @@ public struct BookBrowserView: View {
                     Button(String(localized: "Books and Purchases", bundle: .module), systemImage: "books.vertical") {
                         openProfile()
                     }
+                    .help(Text("See how many books you have left, and buy more", bundle: .module))
                     .accessibilityIdentifier("toolbar-books-and-purchases")
                 }
                 #endif

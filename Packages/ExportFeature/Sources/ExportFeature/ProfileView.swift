@@ -437,8 +437,8 @@ struct ProfileScreen: View {
         .keyboardShortcut(.defaultAction)
     }
 
-    private func codeField(_ title: String, text: Binding<String>, panel: ProfilePanel, identifier: String,
-                           submit: @escaping () async -> Void) -> some View {
+    private func codeField(_ title: String, text: Binding<String>, panel: ProfilePanel, help: String,
+                           identifier: String, submit: @escaping () async -> Void) -> some View {
         TextField(text: text) { Text(verbatim: title) }
             .textFieldStyle(.roundedBorder)
             .autocorrectionDisabled()
@@ -452,6 +452,7 @@ struct ProfileScreen: View {
             .onAppear { Task { @MainActor in focus = .field(panel) } }
             .onSubmit { Task { await submit() } }
             .accessibilityLabel(Text(verbatim: title))
+            .help(Text(verbatim: help))
             .accessibilityIdentifier(identifier)
     }
 
@@ -520,6 +521,7 @@ struct ProfileScreen: View {
             panelTitle(String(localized: "Enter link code", bundle: .module))
             paragraph(String(localized: "Open Books and purchases in the App Store version of PhotoBooks and create a code there. This joins both balances for good.", bundle: .module))
             codeField(String(localized: "Link code", bundle: .module), text: $model.linkCodeText, panel: .enterLinkCode,
+                      help: String(localized: "Enter link code", bundle: .module),
                       identifier: "profile-link-code-field") { await model.join() }
             submitButton(String(localized: "Join balances", bundle: .module),
                          help: String(localized: "Join this balance with the other one, for good", bundle: .module),
@@ -535,6 +537,7 @@ struct ProfileScreen: View {
             panelTitle(String(localized: "Enter recovery code", bundle: .module))
             paragraph(String(localized: "You got it by email when you paid.", bundle: .module))
             codeField(String(localized: "Recovery code", bundle: .module), text: $model.recoveryCodeText, panel: .recoveryCode,
+                      help: String(localized: "Enter your recovery code", bundle: .module),
                       identifier: "profile-recovery-code-field") { await model.useRecoveryCode() }
             if let own = model.ownBalanceText {
                 BookStepNote(tone: .warning, systemImage: "exclamationmark.triangle", text: own)
@@ -587,6 +590,7 @@ struct ProfileScreen: View {
                 .focused($focus, equals: .field(.resendCode))
                 .onAppear { Task { @MainActor in focus = .field(.resendCode) } }
                 .onSubmit { Task { await model.sendRecoveryEmail() } }
+                .help(Text("Enter the email address you used to pay.", bundle: .module))
                 .accessibilityIdentifier("profile-email-field")
             submitButton(String(localized: "Send", bundle: .module),
                          help: String(localized: "Email a new recovery code to this address", bundle: .module),
