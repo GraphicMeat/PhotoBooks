@@ -24,6 +24,8 @@ private final class FakeTransactions: AppStoreTransactions {
     }
 
     private let state = Mutex(State())
+    /// While on, `appTransaction` waits until released.
+    private let appTransactionHold = Mutex<(on: Bool, waiting: [CheckedContinuation<Void, Never>])>((false, []))
     let environment: StoreEnvironment?
     /// Runs when a purchase was paid, before `purchase` returns.
     let onPurchased = Mutex<(@Sendable (StoreTransaction) async -> Void)?>(nil)
@@ -103,7 +105,25 @@ private final class FakeTransactions: AppStoreTransactions {
 
     func appTransaction(refresh: Bool) async throws -> AppTransactionInfo {
         state.withLock { $0.appTransactionCalls.append(refresh) }
+        await withCheckedContinuation { continuation in
+            let waits = appTransactionHold.withLock { hold in
+                if hold.on { hold.waiting.append(continuation) }
+                return hold.on
+            }
+            if !waits { continuation.resume() }
+        }
         return AppTransactionInfo(signed: "fake-app-transaction", environment: environment)
+    }
+
+    /// `AppTransaction` answers only after `releaseAppTransaction()`, like a slow first launch.
+    func holdAppTransaction() { appTransactionHold.withLock { $0.on = true } }
+
+    func releaseAppTransaction() {
+        let waiting = appTransactionHold.withLock { hold in
+            defer { hold = (false, []) }
+            return hold.waiting
+        }
+        for continuation in waiting { continuation.resume() }
     }
 
     func unfinished() async -> [StoreTransaction] {
@@ -876,6 +896,30 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
         #expect(front.start(account: account) == nil)
 
         #expect(h.store.updatesCalls == 1)
+    }
+
+    /// A slow `AppTransaction` at launch: updates are caught from the start
+    /// and handled once it answers, not at the next launch.
+    @Test func theListenerIsSubscribedBeforeTheAppTransactionAnswers() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        h.store.holdAppTransaction()
+
+        let launching = Task { await lifecycle.launch() }
+        await eventually { !h.store.appTransactionCalls.isEmpty }
+        #expect(!h.store.appTransactionCalls.isEmpty)
+        #expect(h.store.updatesCalls == 1)
+        let approved = h.store.makeTransaction(BookPack.books3.appStoreProductID, unfinished: false)
+        h.store.pushUpdate(approved)
+
+        h.store.releaseAppTransaction()
+        await launching.value
+        await eventually { h.store.finished.contains(approved.id) }
+
+        #expect(h.store.finished.contains(approved.id))
+        #expect(h.store.updatesCalls == 1)
+        await account.refresh()
+        #expect(account.account?.booksLeft == 3)
     }
 
     @Test func automaticCallsNeverAskForThePasswordButARestoreDoes() async throws {

@@ -115,6 +115,9 @@ public final class AppStoreStorefront: Storefront {
         /// Definitely refused by the server since launch: never finished, and
         /// sent again only at the next launch or from a restore.
         var refused: Set<UInt64> = []
+        /// `Transaction.updates`, subscribed by `listenForUpdates()` and
+        /// not handled yet.
+        var updates: AsyncStream<StoreTransaction>?
     }
 
     /// Server answers that mean it will not count this transaction as sent.
@@ -211,18 +214,32 @@ public final class AppStoreStorefront: Storefront {
         }
     }
 
+    /// Subscribes to `Transaction.updates` without handling anything yet:
+    /// what arrives is kept until `start(account:)`. Called at launch before
+    /// anything waits (the app transaction can be slow), so an Ask to Buy
+    /// approval or a refund is never left for the next launch. Once per app.
+    public func listenForUpdates() {
+        state.withLock { state in
+            guard !state.started, state.updates == nil else { return }
+            state.updates = transactions.updates()
+        }
+    }
+
     /// Once per app, however often it is called: sends unfinished
     /// transactions and a lifetime pack from `currentEntitlements`, then
     /// listens to `Transaction.updates` for good. Returns the first pass, so
     /// a caller can wait for it.
     @MainActor @discardableResult
     public func start(account: CreditsAccount) -> Task<Void, Never>? {
-        let first = state.withLock { state in
-            defer { state.started = true }
-            return !state.started
+        let (first, subscribed) = state.withLock { state in
+            defer {
+                state.started = true
+                state.updates = nil
+            }
+            return (!state.started, state.updates)
         }
         guard first else { return nil }
-        let updates = transactions.updates()
+        let updates = subscribed ?? transactions.updates()
         Task {
             for await transaction in updates {
                 await self.handle(transaction, account: account, unfinished: true, retryingRefused: false)

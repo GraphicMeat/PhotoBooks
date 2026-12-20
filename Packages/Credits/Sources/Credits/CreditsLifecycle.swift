@@ -73,6 +73,8 @@ public final class CreditsLifecycle {
     public func launch() async {
         if let launchTask { return await launchTask.value }
         let task = Task {
+            // Caught from now on; handled once the environment is known.
+            appStore?.listenForUpdates()
             await prepare?()
             await learnEnvironment()
             if let appStore { listenerStart = appStore.start(account: account) }
