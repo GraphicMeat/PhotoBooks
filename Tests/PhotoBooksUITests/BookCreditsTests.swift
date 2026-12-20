@@ -45,7 +45,7 @@ final class BookCreditsTests: XCTestCase {
     }
 
     override func tearDown() {
-        if let app, testRun?.hasSucceeded == false, app.state == .runningForeground {
+        if let app, (testRun?.totalFailureCount ?? 0) > 0, app.state == .runningForeground {
             let tree = XCTAttachment(string: app.debugDescription)
             tree.name = "failure-tree"
             tree.lifetime = .keepAlways
@@ -280,8 +280,8 @@ final class BookCreditsTests: XCTestCase {
             "-creditsFakeServer", "YES"
         ]
         if let fixture { arguments += ["-newBookFromFixtureFolder", fixture.path] }
-        if ProcessInfo.processInfo.environment["BOOK_CREDITS_APPEARANCE"] == "Dark" {
-            arguments += ["-AppleInterfaceStyle", "Dark"]
+        if let look = ProcessInfo.processInfo.environment["BOOK_CREDITS_APPEARANCE"] {
+            arguments += ["-debugAppearance", look]  // Dark or Light
         }
         app.launchArguments = arguments + extra
         app.launch()
