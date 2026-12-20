@@ -12146,61 +12146,61 @@
         }
       }
     },
-    "Enter this code in the version of PhotoBooks from our website. It works once." : {
-      "comment" : "App Store build, link code panel. Only the version from the website accepts codes.",
+    "Enter this code where PhotoBooks asks for a link code. It works once." : {
+      "comment" : "App Store build, link code panel. Names no website, download, other version or buying.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gib diesen Code in der Version von PhotoBooks von unserer Website ein. Er funktioniert einmal."
+            "value" : "Gib diesen Code dort ein, wo PhotoBooks nach einem Verknüpfungscode fragt. Er funktioniert einmal."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter this code in the version of PhotoBooks from our website. It works once."
+            "value" : "Enter this code where PhotoBooks asks for a link code. It works once."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduce este código en la versión de PhotoBooks de nuestro sitio web. Solo funciona una vez."
+            "value" : "Introduce este código donde PhotoBooks te pida un código de vinculación. Solo funciona una vez."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saisissez ce code dans la version de PhotoBooks téléchargée sur notre site web. Il ne fonctionne qu’une fois."
+            "value" : "Saisissez ce code là où PhotoBooks demande un code de liaison. Il ne fonctionne qu’une fois."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inserisci questo codice nella versione di PhotoBooks del nostro sito web. Funziona una sola volta."
+            "value" : "Inserisci questo codice dove PhotoBooks chiede un codice di collegamento. Funziona una sola volta."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このコードは、当社ウェブサイト版の PhotoBooks で入力してください。使えるのは1回だけです。"
+            "value" : "PhotoBooks でリンクコードを求められたら、このコードを入力してください。使えるのは1回だけです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 코드는 웹사이트에서 받은 PhotoBooks 버전에 입력하세요. 한 번만 사용할 수 있습니다."
+            "value" : "PhotoBooks에서 연결 코드를 요청하면 이 코드를 입력하세요. 한 번만 사용할 수 있습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digite este código na versão do PhotoBooks do nosso site. Ele funciona uma vez."
+            "value" : "Digite este código onde o PhotoBooks pedir um código de vinculação. Ele funciona uma vez."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在从我们网站下载的 PhotoBooks 版本中输入此代码。此代码只能使用一次。"
+            "value" : "当 PhotoBooks 要求输入关联码时，请输入此代码。此代码只能使用一次。"
           }
         }
       }

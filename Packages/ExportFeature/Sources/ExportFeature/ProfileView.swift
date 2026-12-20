@@ -459,7 +459,7 @@ struct ProfileScreen: View {
     private var linkCodePanel: some View {
         Group {
             panelTitle(String(localized: "Use this balance on another device", bundle: .module))
-            paragraph(String(localized: "Enter this code in the version of PhotoBooks from our website. It works once.", bundle: .module))
+            paragraph(String(localized: "Enter this code where PhotoBooks asks for a link code. It works once.", bundle: .module))
             // Leading, like the rest of the panel: a TimelineView centres
             // several views it is given.
             TimelineView(.periodic(from: .now, by: 1)) { context in
