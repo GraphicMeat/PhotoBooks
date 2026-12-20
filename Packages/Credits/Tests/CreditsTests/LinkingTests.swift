@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import Credits
 
@@ -13,10 +14,10 @@ private final class TwoDevices {
 
     deinit { try? FileManager.default.removeItem(at: root) }
 
-    private func make(_ kind: StoreKind, wallets: InMemoryWalletStore,
-                      storefront: (any Storefront)? = nil) -> CreditsAccount {
+    private func make(_ kind: StoreKind, wallets: any WalletStoring,
+                      storefront: (any Storefront)? = nil, api: (any CreditsAPI)? = nil) -> CreditsAccount {
         CreditsAccount(
-            api: server, storefront: storefront ?? FakeStorefront(server: server, kind: kind), wallets: wallets,
+            api: api ?? server, storefront: storefront ?? FakeStorefront(server: server, kind: kind), wallets: wallets,
             archive: UnlockArchive(directory: root.appendingPathComponent("\(kind.rawValue)-archive")),
             verifier: ReceiptVerifier(publicKey: FakeCreditsServer.testPublicKey, accepted: [.production]),
             directory: root.appendingPathComponent("\(kind.rawValue)-state"))
@@ -56,13 +57,15 @@ private final class TwoDevices {
     }
 
     /// A sideload wallet with `books` credits; nil books: no wallet yet.
-    func direct(books: Int?, storefront: (any Storefront)? = nil, refresh: Bool = true) async throws -> CreditsAccount {
+    /// `api` and `wallets` replace the fake server and the store for this account only.
+    func direct(books: Int?, storefront: (any Storefront)? = nil, refresh: Bool = true,
+                api: (any CreditsAPI)? = nil, wallets: (any WalletStoring)? = nil) async throws -> CreditsAccount {
         if let books {
             let grant = try await server.createWallet()
             try directWallets.save(Wallet(walletID: grant.walletID, secret: grant.secret, environment: grant.environment))
             for _ in 0..<books { await server.credit(.books1, walletID: grant.walletID) }
         }
-        let account = make(.direct, wallets: directWallets, storefront: storefront)
+        let account = make(.direct, wallets: wallets ?? directWallets, storefront: storefront, api: api)
         if refresh { await account.refresh() }
         return account
     }
@@ -524,6 +527,57 @@ private final class TwoDevices {
         #expect(await devices.relaunchDirect().hasPendingUnlock(for: Self.photos))
     }
 
+    /// A sideload build that accepts production only gets a recovery code
+    /// of a test-mode purchase: nothing changes, neither the unfinished
+    /// unlock nor the payment on its way.
+    @Test func aRecoveryCodeOfAnotherEnvironmentChangesNothing() async throws {
+        let devices = TwoDevices()
+        let api = SandboxRecovery(server: devices.server)
+        let paying = DirectScripted(server: devices.server, result: .paid(transactionID: nil))
+        let direct = try await devices.direct(books: 2, storefront: paying, api: api)
+        let ownWallet = try devices.directWallets.wallet(in: .production)
+        _ = try await direct.buy(.books3)
+        #expect(direct.paymentPending)
+        await unfinishedUnlock(direct, devices)
+        let (_, code) = try await devices.otherWallet(books: 3)
+
+        do {
+            if let asked = try await direct.recover(code: code).confirmation {
+                _ = try direct.confirmRecovery(asked)
+            }
+            Issue.record("a sandbox wallet was adopted")
+        } catch {
+            #expect(error as? CreditsError == .server("environment_mismatch"))
+        }
+
+        #expect(try devices.directWallets.wallet(in: .production) == ownWallet)
+        #expect(direct.hasPendingUnlock(for: Self.photos))
+        #expect(direct.paymentPending)
+        #expect(await devices.relaunchDirect().hasPendingUnlock(for: Self.photos))
+    }
+
+    /// The Keychain refuses the new wallet: the unfinished unlock and the
+    /// payment on its way are kept as they were.
+    @Test func aWalletThatCannotBeSavedKeepsTheUnfinishedUnlockAndThePayment() async throws {
+        let devices = TwoDevices()
+        let store = RefusingWalletStore(base: devices.directWallets)
+        let paying = DirectScripted(server: devices.server, result: .paid(transactionID: nil))
+        let direct = try await devices.direct(books: 2, storefront: paying, wallets: store)
+        let ownWallet = try devices.directWallets.wallet(in: .production)
+        _ = try await direct.buy(.books3)
+        await unfinishedUnlock(direct, devices)
+        let (_, code) = try await devices.otherWallet(books: 3)
+        let asked = try #require(try await direct.recover(code: code).confirmation)
+
+        store.refuses.withLock { $0 = true }
+        #expect(throws: KeychainError(status: -34018)) { try direct.confirmRecovery(asked) }
+
+        #expect(try devices.directWallets.wallet(in: .production) == ownWallet)
+        #expect(direct.hasPendingUnlock(for: Self.photos))
+        #expect(direct.paymentPending)
+        #expect(await devices.relaunchDirect().hasPendingUnlock(for: Self.photos))
+    }
+
     // MARK: - Which code brings back which books
 
     /// A Mac joined to an App Store wallet switches to another wallet by
@@ -595,6 +649,55 @@ private extension CreditsAccount.RecoveryOutcome {
     var confirmation: CreditsAccount.RecoveryConfirmation? {
         if case .needsConfirmation(let asked) = self { return asked }
         return nil
+    }
+}
+
+/// The fake server, except that every recovery code brings a sandbox
+/// wallet: a code from a test-mode purchase.
+private struct SandboxRecovery: CreditsAPI {
+    let server: FakeCreditsServer
+
+    func recoverWallet(code: String) async throws -> WalletGrant {
+        var grant = try await server.recoverWallet(code: code)
+        grant.environment = .sandbox
+        grant.account.environment = .sandbox
+        return grant
+    }
+
+    func createWallet() async throws -> WalletGrant { try await server.createWallet() }
+    func appleWallet(appTransaction: String) async throws -> WalletGrant {
+        try await server.appleWallet(appTransaction: appTransaction)
+    }
+    func resendRecoveryCode(email: String) async throws { try await server.resendRecoveryCode(email: email) }
+    func account(secret: String) async throws -> Account { try await server.account(secret: secret) }
+    func submitAppleTransaction(_ transaction: String, secret: String) async throws -> Account {
+        try await server.submitAppleTransaction(transaction, secret: secret)
+    }
+    func offers() async throws -> [ServerOffer] { try await server.offers() }
+    func checkout(pack: BookPack, currency: String, secret: String) async throws -> URL {
+        try await server.checkout(pack: pack, currency: currency, secret: secret)
+    }
+    func unlock(requestID: String, digest: String, secret: String) async throws -> UnlockReply {
+        try await server.unlock(requestID: requestID, digest: digest, secret: secret)
+    }
+    func createLinkCode(secret: String) async throws -> LinkCode { try await server.createLinkCode(secret: secret) }
+    func link(code: String, secret: String) async throws -> Account { try await server.link(code: code, secret: secret) }
+}
+
+/// A wallet store that refuses to save once told to, like a locked Keychain.
+private final class RefusingWalletStore: WalletStoring {
+    let base: InMemoryWalletStore
+    let refuses = Mutex(false)
+
+    init(base: InMemoryWalletStore) {
+        self.base = base
+    }
+
+    func wallet(in environment: CreditsEnvironment) throws -> Wallet? { try base.wallet(in: environment) }
+
+    func save(_ wallet: Wallet) throws {
+        if refuses.withLock({ $0 }) { throw KeychainError(status: -34018) }
+        try base.save(wallet)
     }
 }
 

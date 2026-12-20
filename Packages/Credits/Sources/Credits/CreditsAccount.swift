@@ -537,16 +537,34 @@ public final class CreditsAccount {
     /// while the step promises it never uses a second one. Nothing is lost:
     /// back on the old wallet, the server returns its first receipt for the
     /// same photos.
+    ///
+    /// A wallet this build does not accept, or one the store cannot save,
+    /// changes nothing: the saved requests and the payment tracking stay
+    /// as they were.
     private func recovered(with grant: WalletGrant) throws -> RecoveryOutcome {
-        if wallet?.walletID != grant.walletID {
+        guard verifier.accepted.contains(grant.environment) else {
+            throw CreditsError.server("environment_mismatch")
+        }
+        guard wallet?.walletID != grant.walletID else {
+            _ = try adopt(grant)
+            return .recovered
+        }
+        let savedFiles = pendingFiles()
+        let tracking = (balancePending, paymentBaseline, openedCheckout, countedUnreadAfter)
+        do {
             try discardPendingRequests()
             balancePending = false
             paymentBaseline = nil
             openedCheckout = nil
             countedUnreadAfter = nil
+            _ = try adopt(grant)
+        } catch {
+            restorePendingFiles(savedFiles)
+            (balancePending, paymentBaseline, openedCheckout, countedUnreadAfter) = tracking
             updatePaymentState()
+            throw error
         }
-        _ = try adopt(grant)
+        updatePaymentState()
         return .recovered
     }
 
@@ -574,6 +592,10 @@ public final class CreditsAccount {
     public func recover(code: String) async throws -> RecoveryOutcome {
         try await changingWallet {
             let grant = try await api.recoverWallet(code: code)
+            // Never asks about a wallet this build cannot use.
+            guard verifier.accepted.contains(grant.environment) else {
+                throw CreditsError.server("environment_mismatch")
+            }
             if let own = ownBalance(replacedBy: grant.walletID) {
                 return .needsConfirmation(RecoveryConfirmation(ownBalance: own, grant: grant, askedSecret: wallet?.secret))
             }
@@ -894,6 +916,24 @@ public final class CreditsAccount {
         // What is left on disk is what a relaunch would load.
         pendingRequests = Self.loadPendingRequests(in: pendingDirectory)
         if let firstError { throw firstError }
+    }
+
+    /// The saved request files as they are on disk now.
+    private func pendingFiles() -> [(url: URL, data: Data)] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: pendingDirectory, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "json" }.compactMap { url in
+            (try? Data(contentsOf: url)).map { (url, $0) }
+        }
+    }
+
+    /// Writes back the files `pendingFiles()` read that are gone, and loads
+    /// them again.
+    private func restorePendingFiles(_ files: [(url: URL, data: Data)]) {
+        try? FileManager.default.createDirectory(at: pendingDirectory, withIntermediateDirectories: true)
+        for file in files where !FileManager.default.fileExists(atPath: file.url.path) {
+            try? file.data.write(to: file.url, options: .atomic)
+        }
+        pendingRequests = Self.loadPendingRequests(in: pendingDirectory)
     }
 
     private func removePending(_ pending: PendingUnlock) {
