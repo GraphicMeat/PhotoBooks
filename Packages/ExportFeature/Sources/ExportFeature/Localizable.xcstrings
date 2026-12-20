@@ -9540,7 +9540,7 @@
       }
     },
     "%@, %@, save %@" : {
-      "comment" : "VoiceOver: a pack's buy button: name, price, saving.",
+      "comment" : "VoiceOver: a pack's buy button with its saving.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9599,7 +9599,7 @@
       }
     },
     "%@ a book · Save %@" : {
-      "comment" : "A pack's price per book and its saving against single books, e.g. “€3.33 a book · Save 33%”.",
+      "comment" : "A pack's price per book and its saving against single books.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
