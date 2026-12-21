@@ -84,14 +84,14 @@ private final class CreditsHarness {
 
     func resumeEverything() async {
         for call in [FakeCreditsServer.Call.createWallet, .appleWallet, .recoverWallet, .resendRecoveryCode, .account,
-                     .submitAppleTransaction, .offers, .checkout, .unlock, .createLinkCode, .link] {
+                     .submitAppleTransaction, .offers, .checkout, .unlock] {
             await server.resume(call)
         }
     }
 
     func pauseEverything() async {
         for call in [FakeCreditsServer.Call.createWallet, .appleWallet, .recoverWallet, .resendRecoveryCode, .account,
-                     .submitAppleTransaction, .offers, .checkout, .unlock, .createLinkCode, .link] {
+                     .submitAppleTransaction, .offers, .checkout, .unlock] {
             await server.pause(call)
         }
     }

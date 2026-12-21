@@ -477,7 +477,7 @@ private extension View {
     func styled(_ button: BookStepFooter.Button) -> some View {
         let styled = Group {
             if button.prominent {
-                self.buttonStyle(.borderedProminent)
+                self.buttonStyle(.borderedProminent).tint(.blue)
             } else {
                 self
             }

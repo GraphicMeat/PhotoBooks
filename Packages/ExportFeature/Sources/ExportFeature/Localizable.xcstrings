@@ -9480,65 +9480,6 @@
         }
       }
     },
-    "%@ a book, save %@" : {
-      "comment" : "VoiceOver: a pack's price per book and its saving.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ pro Buch, du sparst %2$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ a book, save %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ por libro, ahorra un %2$@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ par livre, économisez %2$@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ a libro, risparmi il %2$@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1冊あたり%1$@、%2$@お得"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "권당 %1$@, %2$@ 할인"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ por livro, economize %2$@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每本 %1$@，省 %2$@"
-          }
-        }
-      }
-    },
     "%@, %@, save %@" : {
       "comment" : "VoiceOver: a pack's buy button with its saving.",
       "localizations" : {
@@ -9594,65 +9535,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@，%2$@，省 %3$@"
-          }
-        }
-      }
-    },
-    "%@ a book · Save %@" : {
-      "comment" : "A pack's price per book and its saving against single books.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ pro Buch · %2$@ sparen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ a book · Save %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ por libro · Ahorra un %2$@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ par livre · Économisez %2$@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ a libro · Risparmi il %2$@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1冊あたり%1$@ · %2$@お得"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "권당 %1$@ · %2$@ 할인"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ por livro · Economize %2$@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每本 %1$@ · 省 %2$@"
           }
         }
       }
@@ -10822,240 +10704,6 @@
         }
       }
     },
-    "Can’t create a code right now. Try again in a moment." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gerade kann kein Code erstellt werden. Versuche es gleich noch einmal."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can’t create a code right now. Try again in a moment."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se puede crear un código ahora. Inténtalo de nuevo en un momento."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible de créer un code pour le moment. Réessayez dans un instant."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Al momento non è possibile creare un codice. Riprova tra un momento."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現在コードを作成できません。しばらくしてからもう一度お試しください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "지금은 코드를 만들 수 없습니다. 잠시 후 다시 시도하세요."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não é possível criar um código agora. Tente de novo em instantes."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暂时无法创建代码。请稍后再试。"
-          }
-        }
-      }
-    },
-    "%@ left" : {
-      "comment" : "Time left on a link code, such as 9:42.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ left"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quedan %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encore %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ancora %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "残り %@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 남음"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restam %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "剩余 %@"
-          }
-        }
-      }
-    },
-    "This code doesn’t work. Create a new one on your other device." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Code funktioniert nicht. Erstelle auf deinem anderen Gerät einen neuen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This code doesn’t work. Create a new one on your other device."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este código no funciona. Crea uno nuevo en tu otro dispositivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce code ne fonctionne pas. Créez-en un nouveau sur votre autre appareil."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo codice non funziona. Creane uno nuovo sull’altro dispositivo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このコードは使えません。もう一方のデバイスで新しいコードを作成してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 코드는 사용할 수 없습니다. 다른 기기에서 새 코드를 만드세요."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este código não funciona. Crie um novo no seu outro dispositivo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此代码无效。请在你的另一台设备上创建新代码。"
-          }
-        }
-      }
-    },
-    "Balances joined." : {
-      "comment" : "After a link code joined this device's balance with another one.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guthaben zusammengeführt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Balances joined."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saldos unidos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Soldes fusionnés."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saldi uniti."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "残高を統合しました。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "잔액을 합쳤습니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saldos unidos."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "余额已合并。"
-          }
-        }
-      }
-    },
     "Your books are back on this Mac." : {
       "localizations" : {
         "de" : {
@@ -12088,882 +11736,6 @@
         }
       }
     },
-    "Use this balance on another device" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Guthaben auf einem anderen Gerät nutzen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use this balance on another device"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa este saldo en otro dispositivo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utiliser ce solde sur un autre appareil"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa questo saldo su un altro dispositivo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この残高を別のデバイスで使う"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 잔액을 다른 기기에서 사용하기"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usar este saldo em outro dispositivo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在另一台设备上使用此余额"
-          }
-        }
-      }
-    },
-    "Enter this code where PhotoBooks asks for a link code. It works once." : {
-      "comment" : "App Store build, link code panel. Names no website, download, other version or buying.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gib diesen Code dort ein, wo PhotoBooks nach einem Verknüpfungscode fragt. Er funktioniert einmal."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter this code where PhotoBooks asks for a link code. It works once."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Introduce este código donde PhotoBooks te pida un código de vinculación. Solo funciona una vez."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saisissez ce code là où PhotoBooks demande un code de liaison. Il ne fonctionne qu’une fois."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inserisci questo codice dove PhotoBooks chiede un codice di collegamento. Funziona una sola volta."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PhotoBooks でリンクコードを求められたら、このコードを入力してください。使えるのは1回だけです。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PhotoBooks에서 연결 코드를 요청하면 이 코드를 입력하세요. 한 번만 사용할 수 있습니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digite este código onde o PhotoBooks pedir um código de vinculação. Ele funciona uma vez."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当 PhotoBooks 要求输入关联码时，请输入此代码。此代码只能使用一次。"
-          }
-        }
-      }
-    },
-    "Link code %@" : {
-      "comment" : "VoiceOver: the link code, read character by character.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verknüpfungscode %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link code %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código de vinculación %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code de liaison %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Codice di collegamento %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リンクコード %@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "연결 코드 %@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código de vinculação %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关联码 %@"
-          }
-        }
-      }
-    },
-    "Copied" : {
-      "comment" : "The link code was copied.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kopiert"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copied"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copié"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiato"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コピーしました"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "복사됨"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiado"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已复制"
-          }
-        }
-      }
-    },
-    "Copy" : {
-      "comment" : "Button: copies the link code.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kopieren"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copier"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copia"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コピー"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "복사"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复制"
-          }
-        }
-      }
-    },
-    "Copy the code" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code kopieren"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy the code"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar el código"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copier le code"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copia il codice"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コードをコピー"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "코드 복사"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar o código"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复制代码"
-          }
-        }
-      }
-    },
-    "Creating a code" : {
-      "comment" : "VoiceOver: a link code is being created.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code wird erstellt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Creating a code"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Creando un código"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Création d’un code"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Creazione del codice in corso"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コードを作成中"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "코드 만드는 중"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Criando um código"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在创建代码"
-          }
-        }
-      }
-    },
-    "This code has expired." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Code ist abgelaufen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This code has expired."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este código ha caducado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce code a expiré."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo codice è scaduto."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このコードは有効期限が切れました。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 코드는 만료되었습니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este código expirou."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此代码已过期。"
-          }
-        }
-      }
-    },
-    "Create a new code" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neuen Code erstellen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create a new code"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Crear un código nuevo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Créer un nouveau code"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Crea un nuovo codice"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新しいコードを作成"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새 코드 만들기"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Criar um novo código"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建新代码"
-          }
-        }
-      }
-    },
-    "Create a code for another device" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code für ein anderes Gerät erstellen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create a code for another device"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Crear un código para otro dispositivo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Créer un code pour un autre appareil"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Crea un codice per un altro dispositivo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "別のデバイス用のコードを作成"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "다른 기기용 코드 만들기"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Criar um código para outro dispositivo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "为另一台设备创建代码"
-          }
-        }
-      }
-    },
-    "Enter link code" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verknüpfungscode eingeben"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter link code"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Introducir código de vinculación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saisir un code de liaison"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inserisci codice di collegamento"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リンクコードを入力"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "연결 코드 입력"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digitar código de vinculação"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "输入关联码"
-          }
-        }
-      }
-    },
-    "Open Books and purchases in the App Store version of PhotoBooks and create a code there. This joins both balances for good." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffne „Bücher und Käufe“ in der App Store-Version von PhotoBooks und erstelle dort einen Code. Damit werden beide Guthaben dauerhaft zusammengeführt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Books and purchases in the App Store version of PhotoBooks and create a code there. This joins both balances for good."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abre “Libros y compras” en la versión de PhotoBooks del App Store y crea un código allí. Así se unen ambos saldos para siempre."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrez « Livres et achats » dans la version App Store de PhotoBooks et créez-y un code. Les deux soldes seront fusionnés définitivement."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apri “Libri e acquisti” nella versione App Store di PhotoBooks e crea lì un codice. I due saldi verranno uniti per sempre."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App Store 版 PhotoBooks で「ブックと購入」を開き、そこでコードを作成してください。両方の残高が完全に統合されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App Store 버전 PhotoBooks에서 “책 및 구입”을 열고 그곳에서 코드를 만드세요. 두 잔액이 영구적으로 합쳐집니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abra “Livros e compras” na versão do PhotoBooks da App Store e crie um código lá. Isso une os dois saldos de vez."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 App Store 版 PhotoBooks 中打开“照片书与购买”，并在那里创建代码。两个余额将永久合并。"
-          }
-        }
-      }
-    },
-    "Link code" : {
-      "comment" : "Label of the field for a link code.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verknüpfungscode"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link code"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código de vinculación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code de liaison"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Codice di collegamento"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リンクコード"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "연결 코드"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código de vinculação"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关联码"
-          }
-        }
-      }
-    },
-    "Join balances" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guthaben zusammenführen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Join balances"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unir saldos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fusionner les soldes"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unisci i saldi"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "残高を統合"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "잔액 합치기"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unir saldos"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "合并余额"
-          }
-        }
-      }
-    },
-    "Join this balance with the other one, for good" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Guthaben dauerhaft mit dem anderen zusammenführen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Join this balance with the other one, for good"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unir este saldo con el otro para siempre"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fusionner définitivement ce solde avec l’autre"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unisci per sempre questo saldo con l’altro"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この残高をもう一方の残高と完全に統合"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 잔액을 다른 잔액과 영구적으로 합치기"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unir este saldo ao outro de vez"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将此余额与另一个余额永久合并"
-          }
-        }
-      }
-    },
     "Enter recovery code" : {
       "localizations" : {
         "de" : {
@@ -13894,122 +12666,6 @@
         }
       }
     },
-    "Use on another device" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auf anderem Gerät nutzen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use on another device"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usar en otro dispositivo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utiliser sur un autre appareil"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa su un altro dispositivo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "別のデバイスで使う"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "다른 기기에서 사용"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usar em outro dispositivo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在另一台设备上使用"
-          }
-        }
-      }
-    },
-    "Show a code that brings this balance to another device" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einen Code anzeigen, der dieses Guthaben auf ein anderes Gerät bringt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show a code that brings this balance to another device"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar un código que lleva este saldo a otro dispositivo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher un code qui transfère ce solde sur un autre appareil"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostra un codice che porta questo saldo su un altro dispositivo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この残高を別のデバイスで使うためのコードを表示"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 잔액을 다른 기기로 옮기는 코드 보기"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar um código que leva este saldo para outro dispositivo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示可将此余额带到另一台设备的代码"
-          }
-        }
-      }
-    },
     "Use the recovery code from your purchase email" : {
       "localizations" : {
         "de" : {
@@ -14064,64 +12720,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用购买邮件中的恢复码"
-          }
-        }
-      }
-    },
-    "Join this balance with the App Store version’s" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Guthaben mit dem der App Store-Version zusammenführen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Join this balance with the App Store version’s"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unir este saldo con el de la versión del App Store"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fusionner ce solde avec celui de la version App Store"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unisci questo saldo con quello della versione App Store"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この残高を App Store 版の残高と統合"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 잔액을 App Store 버전의 잔액과 합치기"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unir este saldo ao da versão da App Store"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将此余额与 App Store 版的余额合并"
           }
         }
       }
@@ -14297,273 +12895,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本可导出"
-          }
-        }
-      }
-    },
-    "This Mac has %lld books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store." : {
-      "comment" : "Before a recovery code replaces this Mac's balance. The number of books this Mac has.",
-      "localizations" : {
-        "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Dieser Mac hat %lld eigenes Buch. Um es später zurückzubekommen, brauchst du den Wiederherstellungscode aus seiner Kauf-E-Mail oder einen neuen Verknüpfungscode, falls du es im App Store gekauft hast."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Dieser Mac hat %lld eigene Bücher. Um sie später zurückzubekommen, brauchst du den Wiederherstellungscode aus ihrer Kauf-E-Mail oder einen neuen Verknüpfungscode, falls du sie im App Store gekauft hast."
-                }
-              }
-            }
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "This Mac has %lld book of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "This Mac has %lld books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store."
-                }
-              }
-            }
-          }
-        },
-        "es" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Este Mac tiene %lld libro propio. Para recuperarlo más adelante, necesitarás el código de recuperación de su correo de compra, o un nuevo código de vinculación si lo compraste en el App Store."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Este Mac tiene %lld libros propios. Para recuperarlos más adelante, necesitarás el código de recuperación de su correo de compra, o un nuevo código de vinculación si los compraste en el App Store."
-                }
-              }
-            }
-          }
-        },
-        "fr" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Ce Mac possède %lld livre à lui. Pour le récupérer plus tard, il vous faudra le code de récupération de son e-mail d’achat, ou un nouveau code de liaison si vous l’avez acheté sur l’App Store."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Ce Mac possède %lld livres à lui. Pour les récupérer plus tard, il vous faudra le code de récupération de leur e-mail d’achat, ou un nouveau code de liaison si vous les avez achetés sur l’App Store."
-                }
-              }
-            }
-          }
-        },
-        "it" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Questo Mac ha %lld libro suo. Per recuperarlo in seguito ti servirà il codice di recupero dell’email di acquisto, oppure un nuovo codice di collegamento se l’hai acquistato nell’App Store."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Questo Mac ha %lld libri suoi. Per recuperarli in seguito ti servirà il codice di recupero dell’email di acquisto, oppure un nuovo codice di collegamento se li hai acquistati nell’App Store."
-                }
-              }
-            }
-          }
-        },
-        "ja" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "この Mac には独自のブックが%lld冊あります。後で取り戻すには、購入時のメールに記載の復元コードが必要です。App Store で購入した場合は、新しいリンクコードが必要です。"
-                }
-              }
-            }
-          }
-        },
-        "ko" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "이 Mac에는 자체 책이 %lld권 있습니다. 나중에 되찾으려면 구입 이메일의 복구 코드가 필요하며, App Store에서 구입했다면 새 연결 코드가 필요합니다."
-                }
-              }
-            }
-          }
-        },
-        "pt-BR" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Este Mac tem %lld livro próprio. Para recuperá-lo depois, você precisará do código de recuperação do e-mail da compra, ou de um novo código de vinculação se o comprou na App Store."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Este Mac tem %lld livros próprios. Para recuperá-los depois, você precisará do código de recuperação do e-mail da compra, ou de um novo código de vinculação se os comprou na App Store."
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "这台 Mac 本身有 %lld 本照片书。以后若要找回它们，需要其购买邮件中的恢复码；如果是在 App Store 购买的，则需要新的关联码。"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store." : {
-      "comment" : "Before a recovery code replaces this Mac's lifetime pack.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Mac hat einen eigenen lebenslangen Zugang. Um ihn später zurückzubekommen, brauchst du den Wiederherstellungscode aus seiner Kauf-E-Mail oder einen neuen Verknüpfungscode, falls du ihn im App Store gekauft hast."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este Mac tiene su propio acceso de por vida. Para recuperarlo más adelante, necesitarás el código de recuperación de su correo de compra, o un nuevo código de vinculación si lo compraste en el App Store."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce Mac possède son propre accès à vie. Pour le récupérer plus tard, il vous faudra le code de récupération de son e-mail d’achat, ou un nouveau code de liaison si vous l’avez acheté sur l’App Store."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo Mac ha un proprio accesso a vita. Per recuperarlo in seguito ti servirà il codice di recupero dell’email di acquisto, oppure un nuovo codice di collegamento se l’hai acquistato nell’App Store."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この Mac には独自の買い切りがあります。後で取り戻すには、購入時のメールに記載の復元コードが必要です。App Store で購入した場合は、新しいリンクコードが必要です。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 Mac에는 자체 평생 이용권이 있습니다. 나중에 되찾으려면 구입 이메일의 복구 코드가 필요하며, App Store에서 구입했다면 새 연결 코드가 필요합니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este Mac tem seu próprio acesso vitalício. Para recuperá-lo depois, você precisará do código de recuperação do e-mail da compra, ou de um novo código de vinculação se o comprou na App Store."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这台 Mac 本身已有终身版。以后若要找回它，需要其购买邮件中的恢复码；如果是在 App Store 购买的，则需要新的关联码。"
-          }
-        }
-      }
-    },
-    "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store." : {
-      "comment" : "Before a recovery code replaces this Mac's balance, when it is not known for sure (a payment or an export not finished).",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Mac hat möglicherweise eigene Bücher. Um sie später zurückzubekommen, brauchst du den Wiederherstellungscode aus ihrer Kauf-E-Mail oder einen neuen Verknüpfungscode, falls du sie im App Store gekauft hast."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Puede que este Mac tenga libros propios. Para recuperarlos más adelante, necesitarás el código de recuperación de su correo de compra, o un nuevo código de vinculación si los compraste en el App Store."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce Mac possède peut-être ses propres livres. Pour les récupérer plus tard, il vous faudra le code de récupération de leur e-mail d’achat, ou un nouveau code de liaison si vous les avez achetés sur l’App Store."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo Mac potrebbe avere libri suoi. Per recuperarli in seguito ti servirà il codice di recupero dell’email di acquisto, oppure un nuovo codice di collegamento se li hai acquistati nell’App Store."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この Mac には独自のブックがある可能性があります。後で取り戻すには、購入時のメールに記載の復元コードが必要です。App Store で購入した場合は、新しいリンクコードが必要です。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 Mac에 자체 책이 있을 수 있습니다. 나중에 되찾으려면 구입 이메일의 복구 코드가 필요하며, App Store에서 구입했다면 새 연결 코드가 필요합니다."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este Mac pode ter livros próprios. Para recuperá-los depois, você precisará do código de recuperação do e-mail da compra, ou de um novo código de vinculação se os comprou na App Store."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这台 Mac 本身可能有照片书。以后若要找回它们，需要其购买邮件中的恢复码；如果是在 App Store 购买的，则需要新的关联码。"
           }
         }
       }
@@ -14809,6 +13140,332 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Save %@" : {
+      "comment" : "A badge on a pack: its saving against single books.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sparen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahorra un %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Économisez %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Risparmi il %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@お得"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 할인"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Economize %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "省 %@"
+          }
+        }
+      }
+    },
+    "This Mac has %lld books of its own. To get them back later, you need the recovery code from their purchase email." : {
+      "comment" : "Before a recovery code replaces this Mac's balance. The number of books this Mac has.",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dieser Mac hat %lld eigenes Buch. Um es später zurückzubekommen, brauchst du den Wiederherstellungscode aus seiner Kauf-E-Mail."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dieser Mac hat %lld eigene Bücher. Um sie später zurückzubekommen, brauchst du den Wiederherstellungscode aus ihrer Kauf-E-Mail."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This Mac has %lld book of its own. To get it back later, you need the recovery code from its purchase email."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This Mac has %lld books of its own. To get them back later, you need the recovery code from their purchase email."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este Mac tiene %lld libro propio. Para recuperarlo más adelante, necesitarás el código de recuperación de su correo de compra."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este Mac tiene %lld libros propios. Para recuperarlos más adelante, necesitarás el código de recuperación de su correo de compra."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ce Mac possède %lld livre à lui. Pour le récupérer plus tard, il vous faudra le code de récupération de son e-mail d’achat."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ce Mac possède %lld livres à lui. Pour les récupérer plus tard, il vous faudra le code de récupération de leur e-mail d’achat."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Questo Mac ha %lld libro suo. Per recuperarlo in seguito ti servirà il codice di recupero dell’email di acquisto."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Questo Mac ha %lld libri suoi. Per recuperarli in seguito ti servirà il codice di recupero dell’email di acquisto."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "この Mac には独自のブックが%lld冊あります。後で取り戻すには、購入時のメールに記載の復元コードが必要です。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "이 Mac에는 자체 책이 %lld권 있습니다. 나중에 되찾으려면 구입 이메일의 복구 코드가 필요합니다."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este Mac tem %lld livro próprio. Para recuperá-lo depois, você precisará do código de recuperação do e-mail da compra."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este Mac tem %lld livros próprios. Para recuperá-los depois, você precisará do código de recuperação do e-mail da compra."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "这台 Mac 本身有 %lld 本照片书。以后若要找回它们，需要其购买邮件中的恢复码。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email." : {
+      "comment" : "Before a recovery code replaces this Mac's lifetime pack.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac hat einen eigenen lebenslangen Zugang. Um ihn später zurückzubekommen, brauchst du den Wiederherstellungscode aus seiner Kauf-E-Mail."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac tiene su propio acceso de por vida. Para recuperarlo más adelante, necesitarás el código de recuperación de su correo de compra."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac possède son propre accès à vie. Pour le récupérer plus tard, il vous faudra le code de récupération de son e-mail d’achat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac ha un proprio accesso a vita. Per recuperarlo in seguito ti servirà il codice di recupero dell’email di acquisto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac には独自の買い切りがあります。後で取り戻すには、購入時のメールに記載の復元コードが必要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에는 자체 평생 이용권이 있습니다. 나중에 되찾으려면 구입 이메일의 복구 코드가 필요합니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac tem seu próprio acesso vitalício. Para recuperá-lo depois, você precisará do código de recuperação do e-mail da compra."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 本身已有终身版。以后若要找回它，需要其购买邮件中的恢复码。"
+          }
+        }
+      }
+    },
+    "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email." : {
+      "comment" : "Before a recovery code replaces this Mac's balance, when it is not known for sure (a payment or an export not finished).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac hat möglicherweise eigene Bücher. Um sie später zurückzubekommen, brauchst du den Wiederherstellungscode aus ihrer Kauf-E-Mail."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puede que este Mac tenga libros propios. Para recuperarlos más adelante, necesitarás el código de recuperación de su correo de compra."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac possède peut-être ses propres livres. Pour les récupérer plus tard, il vous faudra le code de récupération de leur e-mail d’achat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac potrebbe avere libri suoi. Per recuperarli in seguito ti servirà il codice di recupero dell’email di acquisto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac には独自のブックがある可能性があります。後で取り戻すには、購入時のメールに記載の復元コードが必要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에 자체 책이 있을 수 있습니다. 나중에 되찾으려면 구입 이메일의 복구 코드가 필요합니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac pode ter livros próprios. Para recuperá-los depois, você precisará do código de recuperação do e-mail da compra."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 本身可能有照片书。以后若要找回它们，需要其购买邮件中的恢复码。"
           }
         }
       }

@@ -2,12 +2,6 @@ import AppSupport
 import Credits
 import ModelLayer
 import SwiftUI
-import UniformTypeIdentifiers
-#if os(macOS)
-import AppKit
-#else
-import UIKit
-#endif
 
 /// Opens "Books and purchases" over a window. Equal while it belongs to
 /// the same window in the same state, so views that read it are not
@@ -50,8 +44,8 @@ extension FocusedValues {
 
 // MARK: - Live page
 
-/// "Books and purchases": books left, buying more, the history, and joining
-/// or recovering a balance. Opens as a sheet; Done dismisses it.
+/// "Books and purchases": books left, buying more, the history, and
+/// restoring or recovering a balance. Opens as a sheet; Done dismisses it.
 public struct ProfileView: View {
     /// The Mac window that shows the page when no document window is open.
     public static let windowID = "books-and-purchases"
@@ -81,26 +75,13 @@ public struct ProfileView: View {
         }
         .onAppear {
             if model == nil {
-                model = ProfileModel(credits: credits, book: book, storeKind: storeKind, copy: Clipboard.copy)
+                model = ProfileModel(credits: credits, book: book, storeKind: storeKind)
             }
         }
         // A recovery not agreed to is forgotten with the page.
         .onDisappear { model?.disappear() }
         #if os(macOS)
-        .frame(minWidth: 680, idealWidth: 700, minHeight: 600, idealHeight: 720)
-        #endif
-    }
-}
-
-/// The App Store build's link code on the clipboard.
-enum Clipboard {
-    @MainActor static func copy(_ text: String, until expiry: Date) {
-        #if os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #else
-        // Gone from the clipboard when the code stops working.
-        UIPasteboard.general.setItems([[UTType.plainText.identifier: text]], options: [.expirationDate: expiry])
+        .frame(minWidth: 720, idealWidth: 760, minHeight: 600, idealHeight: 760)
         #endif
     }
 }
@@ -159,7 +140,9 @@ struct ProfileScreen: View {
             ScrollView {
                 content(page)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(ScrollEdge.room)
             }
+            .padding(.horizontal, -ScrollEdge.room)
             .frame(maxHeight: .infinity)
             Divider().padding(.top, 16)
             footer(page)
@@ -175,7 +158,7 @@ struct ProfileScreen: View {
             if let offline = page.offline { offlineLine(offline) }
             if let thisBook = page.thisBook { thisBookSection(thisBook) }
             history(page.history)
-            linkArea(page)
+            codeArea(page)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("profile-page")
@@ -255,6 +238,7 @@ struct ProfileScreen: View {
                 Task { await model.toggle(.packs) }
             }
             .buttonStyle(.borderedProminent)
+            .tint(.blue)
             .controlSize(.large)
         }
     }
@@ -372,15 +356,11 @@ struct ProfileScreen: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    // MARK: Link area
+    // MARK: Code area
 
     @ViewBuilder
-    private func linkArea(_ page: ProfilePage) -> some View {
+    private func codeArea(_ page: ProfilePage) -> some View {
         switch page.panel {
-        case .linkCode?:
-            panel { linkCodePanel }
-        case .enterLinkCode?:
-            panel { enterLinkCodePanel }
         case .recoveryCode?:
             panel { recoveryPanel }
         case .resendCode?:
@@ -454,80 +434,6 @@ struct ProfileScreen: View {
             .accessibilityLabel(Text(verbatim: title))
             .help(Text(verbatim: help))
             .accessibilityIdentifier(identifier)
-    }
-
-    // App Store build only: a code to enter elsewhere, never a field.
-    private var linkCodePanel: some View {
-        Group {
-            panelTitle(String(localized: "Use this balance on another device", bundle: .module))
-            paragraph(String(localized: "Enter this code where PhotoBooks asks for a link code. It works once.", bundle: .module))
-            // Leading, like the rest of the panel: a TimelineView centres
-            // several views it is given.
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                VStack(alignment: .leading, spacing: 12) {
-                    linkCode(model.linkCodeDisplay(at: context.date))
-                }
-            }
-            panelNotice
-        }
-    }
-
-    @ViewBuilder
-    private func linkCode(_ display: LinkCodeDisplay) -> some View {
-        switch display {
-        case .active(let code, let remaining):
-            Text(verbatim: code)
-                .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(Text("Link code \(code.map(String.init).joined(separator: " "))", bundle: .module))
-                .accessibilityIdentifier("profile-link-code")
-            HStack(spacing: 12) {
-                Button {
-                    model.copyCode()
-                } label: {
-                    Label(model.copied ? String(localized: "Copied", bundle: .module) : String(localized: "Copy", bundle: .module),
-                          systemImage: model.copied ? "checkmark" : "doc.on.doc")
-                }
-                .buttonStyle(.bordered)
-                .help(Text("Copy the code", bundle: .module))
-                .accessibilityIdentifier("profile-copy-code")
-                Text(verbatim: remaining)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("profile-link-code-time")
-            }
-        case .expired, .none:
-            if model.call == .createLinkCode {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel(Text("Creating a code", bundle: .module))
-            } else {
-                if display == .expired {
-                    paragraph(String(localized: "This code has expired.", bundle: .module))
-                        .foregroundStyle(.secondary)
-                }
-                submitButton(String(localized: "Create a new code", bundle: .module),
-                             help: String(localized: "Create a code for another device", bundle: .module),
-                             identifier: "profile-new-code") { await model.createLinkCode() }
-            }
-        }
-    }
-
-    // Sideload build only.
-    private var enterLinkCodePanel: some View {
-        @Bindable var model = model
-        return Group {
-            panelTitle(String(localized: "Enter link code", bundle: .module))
-            paragraph(String(localized: "Open Books and purchases in the App Store version of PhotoBooks and create a code there. This joins both balances for good.", bundle: .module))
-            codeField(String(localized: "Link code", bundle: .module), text: $model.linkCodeText, panel: .enterLinkCode,
-                      help: String(localized: "Enter link code", bundle: .module),
-                      identifier: "profile-link-code-field") { await model.join() }
-            submitButton(String(localized: "Join balances", bundle: .module),
-                         help: String(localized: "Join this balance with the other one, for good", bundle: .module),
-                         identifier: "profile-join") { await model.join() }
-            panelNotice
-        }
     }
 
     // Sideload build only.
@@ -645,18 +551,10 @@ struct ProfileScreen: View {
             (String(localized: "Restore purchases", bundle: .module),
              String(localized: "Get your purchases back from the App Store", bundle: .module),
              "profile-restore", nil)
-        case .useOnAnotherDevice:
-            (String(localized: "Use on another device", bundle: .module),
-             String(localized: "Show a code that brings this balance to another device", bundle: .module),
-             "profile-use-on-another-device", .linkCode)
         case .enterRecoveryCode:
             (String(localized: "Enter recovery code", bundle: .module),
              String(localized: "Use the recovery code from your purchase email", bundle: .module),
              "profile-enter-recovery-code", .recoveryCode)
-        case .enterLinkCode:
-            (String(localized: "Enter link code", bundle: .module),
-             String(localized: "Join this balance with the App Store version’s", bundle: .module),
-             "profile-enter-link-code", .enterLinkCode)
         case .emailRecoveryCode:
             (String(localized: "Email me a new recovery code", bundle: .module),
              String(localized: "Get a new recovery code by email", bundle: .module),

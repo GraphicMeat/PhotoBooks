@@ -119,27 +119,18 @@ public struct UnlockReply: Codable, Equatable, Sendable {
     }
 }
 
-/// `POST /link-codes` reply.
-public struct LinkCode: Codable, Equatable, Sendable {
-    public var code: String
-    public var expiresAt: Date
-
-    public init(code: String, expiresAt: Date) {
-        self.code = code
-        self.expiresAt = expiresAt
-    }
-}
-
-/// One entry of `GET /offers`: prices in cents, VAT included.
+/// One entry of `GET /offers`: prices in cents or pence, VAT included.
 public struct ServerOffer: Codable, Equatable, Sendable {
     public var pack: BookPack
     public var eur: Int
     public var usd: Int
+    public var gbp: Int
 
-    public init(pack: BookPack, eur: Int, usd: Int) {
+    public init(pack: BookPack, eur: Int, usd: Int, gbp: Int) {
         self.pack = pack
         self.eur = eur
         self.usd = usd
+        self.gbp = gbp
     }
 }
 
@@ -165,10 +156,6 @@ public protocol CreditsAPI: Sendable {
     func checkout(pack: BookPack, currency: String, secret: String) async throws -> URL
     /// `POST /unlocks`
     func unlock(requestID: String, digest: String, secret: String) async throws -> UnlockReply
-    /// `POST /link-codes`
-    func createLinkCode(secret: String) async throws -> LinkCode
-    /// `POST /link`
-    func link(code: String, secret: String) async throws -> Account
 }
 
 /// The contract over HTTPS. Every request times out after 10 seconds.
@@ -234,15 +221,6 @@ public struct HTTPCreditsAPI: CreditsAPI {
 
     public func unlock(requestID: String, digest: String, secret: String) async throws -> UnlockReply {
         try await send("POST", "unlocks", secret: secret, body: ["requestID": requestID, "digest": digest])
-    }
-
-    public func createLinkCode(secret: String) async throws -> LinkCode {
-        try await send("POST", "link-codes", secret: secret, body: Empty?.none)
-    }
-
-    public func link(code: String, secret: String) async throws -> Account {
-        let reply: AccountReply = try await send("POST", "link", secret: secret, body: ["code": code])
-        return reply.account
     }
 
     private struct Envelope: Decodable {

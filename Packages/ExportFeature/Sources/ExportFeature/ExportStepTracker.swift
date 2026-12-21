@@ -41,6 +41,13 @@ struct ExportStepTracker: View {
     }
 }
 
+/// A scroll view cuts off whatever its content draws past its edge: the
+/// focus ring and the shadow of a button that ends there. The content gets
+/// this much room, and the scroll view grows by it, so nothing else moves.
+enum ScrollEdge {
+    static let room: CGFloat = 8
+}
+
 /// One export step: tracker, title, a scrolling reading area, and a
 /// trailing action row that wraps onto lines of its own when it is too
 /// wide (iPhone).
@@ -70,7 +77,9 @@ struct ExportStepLayout<Content: View, Actions: View>: View {
             ScrollView {
                 content
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(ScrollEdge.room)
             }
+            .padding(.horizontal, -ScrollEdge.room)
             .frame(maxHeight: .infinity)
             Divider().padding(.top, 20)
             // One layout, not ViewThatFits: ViewThatFits keeps a copy of

@@ -926,7 +926,7 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
         #expect(await h.server.requests.isEmpty)
     }
 
-    @Test func aNewWalletIDAfterLinkingKeepsTheSecret() async throws {
+    @Test func aNewWalletIDFromTheServerKeepsTheSecret() async throws {
         let h = Harness()
         let appStore = try await h.account(books: 2)
         let appStoreWallet = try #require(try h.wallets.wallet(in: .production))
@@ -938,13 +938,12 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
         _ = try await direct.buy(.books1)  // makes the sideload wallet
         let directWallet = try #require(try otherStore.wallet(in: .production))
 
-        let code = try await h.server.createLinkCode(secret: appStoreWallet.secret)
-        _ = try await h.server.link(code: code.code, secret: directWallet.secret)
+        await h.server.move(directWallet.walletID, into: appStoreWallet.walletID)
         await direct.refresh()
 
-        let linked = try #require(try otherStore.wallet(in: .production))
-        #expect(linked.walletID == appStoreWallet.walletID)
-        #expect(linked.secret == directWallet.secret)
+        let moved = try #require(try otherStore.wallet(in: .production))
+        #expect(moved.walletID == appStoreWallet.walletID)
+        #expect(moved.secret == directWallet.secret)
         #expect(direct.account?.booksLeft == 2)
         _ = appStore
     }

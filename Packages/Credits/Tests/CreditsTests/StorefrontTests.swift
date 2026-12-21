@@ -1188,13 +1188,34 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
     @Test func theSideloadCheckoutUsesTheMacsCurrency() async throws {
         let h = Harness()
         let euro = DirectStorefront(api: h.server, locale: Locale(identifier: "fr_FR")) { _ in }
-        let dollar = DirectStorefront(api: h.server, locale: Locale(identifier: "en_GB")) { _ in }
+        let dollar = DirectStorefront(api: h.server, locale: Locale(identifier: "en_CA")) { _ in }
+        let pound = DirectStorefront(api: h.server, locale: Locale(identifier: "en_GB")) { _ in }
         #expect(euro.currency == "EUR")
         #expect(dollar.currency == "USD")
+        #expect(pound.currency == "GBP")
         let offers = try await euro.offers()
         #expect(offers.map(\.pack) == BookPack.allCases)
         #expect(offers.allSatisfy { $0.currencyCode == "EUR" })
         #expect(offers.first?.price == Decimal(string: "4.99"))
+        #expect(try await dollar.offers().first?.price == Decimal(string: "5.49"))
+        #expect(try await pound.offers().map(\.price) == ["4.19", "9.99", "20.99", "83.99"].map { Decimal(string: $0)! })
+        #expect(try await pound.offers().allSatisfy { $0.currencyCode == "GBP" })
+    }
+
+    /// The server and Stripe name currencies in lowercase. In capitals every
+    /// purchase was refused.
+    @Test(arguments: [("fr_FR", "eur"), ("en_US", "usd"), ("en_GB", "gbp")])
+    func theCheckoutAsksForTheCurrencyInLowercase(_ locale: String, _ expected: String) async throws {
+        let bodies = Mutex<[[String: String]]>([])
+        let api = HTTPCreditsAPI(store: .direct) { request in
+            let body = try JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data())
+            bodies.withLock { $0.append(body) }
+            return (Data(#"{"ok":true,"url":"https://checkout.invalid/x"}"#.utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        let front = DirectStorefront(api: api, locale: Locale(identifier: locale)) { _ in }
+        _ = try await front.buy(.books3, wallet: Wallet(walletID: "w", secret: "s", environment: .production))
+        #expect(bodies.withLock { $0 } == [["pack": "books3", "currency": expected]])
     }
 
     @Test func aCheckoutPageThatIsNotHTTPSIsNeverOpened() async throws {
@@ -1215,8 +1236,6 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
             func unlock(requestID: String, digest: String, secret: String) async throws -> UnlockReply {
                 throw CreditsError.unreachable
             }
-            func createLinkCode(secret: String) async throws -> LinkCode { throw CreditsError.unreachable }
-            func link(code: String, secret: String) async throws -> Account { throw CreditsError.unreachable }
         }
         let h = Harness()
         let front = DirectStorefront(api: PlainCheckout(server: h.server)) { url in

@@ -77,7 +77,7 @@ final class BookCreditsTests: XCTestCase {
         let three = app.buttons["export-buy-books3"]
         XCTAssertTrue(three.waitForExistence(timeout: 20), "The App Store prices never loaded")
         XCTAssertEqual(app.buttons["export-buy-books1"].label, "1 book, $4.99")
-        XCTAssertEqual(three.label, "3 books, $9.99, save 33%")
+        XCTAssertEqual(three.label, "3 books, $12.00, save 19%")
         XCTAssertEqual(app.buttons["export-buy-books10"].label, "10 books, $24.99, save 49%")
         XCTAssertEqual(app.buttons["export-buy-lifetime"].label, "Lifetime, $99.99")
         XCTAssertFalse(app.buttons["export-use-credit"].exists)

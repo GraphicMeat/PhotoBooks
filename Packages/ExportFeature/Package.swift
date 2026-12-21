@@ -17,7 +17,7 @@ let package = Package(
         .target(
             name: "ExportFeature",
             dependencies: ["ModelLayer", "AppSupport", .product(name: "Credits", package: "Credits")],
-            resources: [.process("Localizable.xcstrings")]
+            resources: [.process("Localizable.xcstrings"), .process("Packs.xcassets")]
         ),
         .testTarget(
             name: "ExportFeatureTests",

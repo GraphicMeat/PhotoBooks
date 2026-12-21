@@ -9,10 +9,6 @@ import StoreKit
 enum ProfilePanel: Hashable, Sendable {
     /// The pack list, from "Buy more".
     case packs
-    /// App Store build: the link code for another device.
-    case linkCode
-    /// Sideload build: entering a link code.
-    case enterLinkCode
     /// Sideload build: entering a recovery code.
     case recoveryCode
     /// Sideload build: asking for a new recovery code by email.
@@ -21,7 +17,7 @@ enum ProfilePanel: Hashable, Sendable {
 
 /// A call the page runs. One at a time.
 enum ProfileCall: Equatable, Sendable {
-    case restore, createLinkCode, link, recover, resend
+    case restore, recover, resend
     case buy(BookPack)
 }
 
@@ -29,12 +25,9 @@ enum ProfileCall: Equatable, Sendable {
 enum ProfileAction: Equatable, Hashable, Sendable {
     case buyMore
     case restore
-    case useOnAnotherDevice
     case enterRecoveryCode
-    case enterLinkCode
     case emailRecoveryCode
-    /// The main button inside the open panel: Join balances, Use this code,
-    /// Send, or Create a new code.
+    /// The main button inside the open panel: Use this code, or Send.
     case submit
 }
 
@@ -158,9 +151,10 @@ struct ProfilePage: Equatable {
 
     // MARK: Footer
 
-    /// App Store build: Restore purchases, Use on another device, and never
-    /// any code entry (App Store rule 3.1.1). Sideload build: the three
-    /// code actions. Every button waits while a call runs.
+    /// App Store build: only Restore purchases. Its purchases belong to the
+    /// Apple account, and no code is ever shown or entered (App Store rule
+    /// 3.1.1). Sideload build: the two recovery code actions. Every button
+    /// waits while a call runs.
     /// - Parameter mayChangeWallet: false while a purchase, an unlock or
     ///   another call that changes the wallet runs anywhere in the app:
     ///   Restore would be refused.
@@ -170,16 +164,12 @@ struct ProfilePage: Equatable {
         switch storeKind {
         case .appStore:
             return [
-                ProfileActionState(action: .restore, enabled: free && mayChangeWallet, running: call == .restore),
-                ProfileActionState(action: .useOnAnotherDevice, enabled: free,
-                                   running: call == .createLinkCode, isOpen: panel == .linkCode)
+                ProfileActionState(action: .restore, enabled: free && mayChangeWallet, running: call == .restore)
             ]
         case .direct:
             return [
                 ProfileActionState(action: .enterRecoveryCode, enabled: free,
                                    running: call == .recover, isOpen: panel == .recoveryCode),
-                ProfileActionState(action: .enterLinkCode, enabled: free,
-                                   running: call == .link, isOpen: panel == .enterLinkCode),
                 ProfileActionState(action: .emailRecoveryCode, enabled: free,
                                    running: call == .resend, isOpen: panel == .resendCode)
             ]
@@ -244,26 +234,12 @@ struct ProfilePage: Equatable {
     }
 }
 
-// MARK: - Link code
-
-/// The App Store build's link code as it shows at a given moment.
-enum LinkCodeDisplay: Equatable {
-    case none
-    case active(code: String, remaining: String)
-    /// Time is up: a button creates a new code.
-    case expired
-}
-
 // MARK: - Calls
 
 /// Runs the page's calls, one at a time, and keeps their results. Buying
 /// goes through the book step's controller, with its rules.
 @MainActor @Observable
 final class ProfileModel {
-    /// The server keeps a link code for 10 minutes. A device clock that is
-    /// behind never shows more than that.
-    static let linkCodeLifetime: TimeInterval = 10 * 60
-
     let credits: CreditsAccount
     let book: ExportModel?
     let storeKind: StoreKind
@@ -279,27 +255,20 @@ final class ProfileModel {
     /// The recovery the user is asked to agree to. Holds the code's wallet
     /// until then; dropped with the code, the panel or the page.
     private(set) var pendingRecovery: CreditsAccount.RecoveryConfirmation?
-    private(set) var copied = false
-    private var linkCode: (code: String, expiresAt: Date)?
 
-    var linkCodeText = ""
     var recoveryCodeText = "" {
         didSet { if recoveryCodeText != oldValue { pendingRecovery = nil } }
     }
     var emailText = ""
 
     @ObservationIgnored private let now: @MainActor () -> Date
-    @ObservationIgnored private let copy: @MainActor (String, Date) -> Void
 
-    /// - Parameter copy: puts a link code on the clipboard, until its expiry.
     init(credits: CreditsAccount, book: ExportModel?, storeKind: StoreKind,
-         now: @escaping @MainActor () -> Date = Date.init,
-         copy: @escaping @MainActor (String, Date) -> Void = { _, _ in }) {
+         now: @escaping @MainActor () -> Date = Date.init) {
         self.credits = credits
         self.book = book
         self.storeKind = storeKind
         self.now = now
-        self.copy = copy
         purchases = BookStepController(services: BookStepController.Services(
             useCredit: { _ in nil },
             refresh: { await credits.refresh() },
@@ -330,21 +299,16 @@ final class ProfileModel {
     /// The main button of the open panel.
     var submit: ProfileActionState? {
         let free = running == nil
-        // Joining and recovering change this device's wallet: one such call,
+        // Recovering changes this device's wallet: one such call,
         // purchase or unlock at a time in the whole app.
         let mayChange = free && credits.mayChangeWallet
         switch panel {
-        case .enterLinkCode:
-            return ProfileActionState(action: .submit, enabled: mayChange && !Self.trimmed(linkCodeText).isEmpty,
-                                      running: call == .link)
         case .recoveryCode:
             return ProfileActionState(action: .submit, enabled: mayChange && !Self.trimmed(recoveryCodeText).isEmpty,
                                       running: call == .recover)
         case .resendCode:
             return ProfileActionState(action: .submit, enabled: free && Self.looksLikeEmail(emailText),
                                       running: call == .resend)
-        case .linkCode:
-            return ProfileActionState(action: .submit, enabled: free, running: call == .createLinkCode)
         case .packs, nil:
             return nil
         }
@@ -371,29 +335,20 @@ final class ProfileModel {
         guard running == nil, Self.panels(storeKind).contains(panel) else { return }
         notice = nil
         pendingRecovery = nil
-        copied = false
         guard self.panel != panel else {
             self.panel = nil
             return
         }
         self.panel = panel
-        switch panel {
-        case .packs:
-            await purchases.loadOffers()
-        case .linkCode:
-            if linkCodeDisplay(at: now()) != .expired, linkCode != nil { return }
-            await createLinkCode()
-        case .enterLinkCode, .recoveryCode, .resendCode:
-            break
-        }
+        if panel == .packs { await purchases.loadOffers() }
     }
 
     /// The panels each build may open. The App Store build never offers
     /// to enter a code.
     static func panels(_ storeKind: StoreKind) -> Set<ProfilePanel> {
         switch storeKind {
-        case .appStore: [.packs, .linkCode]
-        case .direct: [.packs, .enterLinkCode, .recoveryCode, .resendCode]
+        case .appStore: [.packs]
+        case .direct: [.packs, .recoveryCode, .resendCode]
         }
     }
 
@@ -433,73 +388,6 @@ final class ProfileModel {
                                                                 bundle: .module))
             }
         }
-    }
-
-    // MARK: Link code (App Store build)
-
-    func createLinkCode() async {
-        guard storeKind == .appStore else { return }
-        await run(.createLinkCode) {
-            linkCode = nil
-            copied = false
-            do {
-                let created = try await credits.createLinkCode()
-                // The server's expiry, never later than its lifetime from now.
-                let latest = now().addingTimeInterval(Self.linkCodeLifetime)
-                linkCode = (created.code, min(created.expiresAt, latest))
-            } catch {
-                notice = Self.failure(error, otherwise: String(localized: "Can’t create a code right now. Try again in a moment.",
-                                                                bundle: .module))
-            }
-        }
-    }
-
-    func linkCodeDisplay(at date: Date) -> LinkCodeDisplay {
-        guard let linkCode else { return .none }
-        let left = linkCode.expiresAt.timeIntervalSince(date)
-        guard left > 0 else { return .expired }
-        let time = Duration.seconds(Int(left.rounded(.up))).formatted(.time(pattern: .minuteSecond))
-        return .active(code: linkCode.code, remaining: String(localized: "\(time) left", bundle: .module))
-    }
-
-    func copyCode() {
-        guard let linkCode, linkCode.expiresAt > now() else { return }
-        copy(linkCode.code, linkCode.expiresAt)
-        copied = true
-    }
-
-    // MARK: Link (sideload build)
-
-    func join() async {
-        let code = Self.trimmed(linkCodeText)
-        guard storeKind == .direct, !code.isEmpty else { return }
-        await run(.link) {
-            let before = credits.account?.walletID
-            do {
-                try await credits.link(code: code)
-                joined()
-            } catch is CreditsBusy {
-                // Another call runs; nothing was sent.
-            } catch CreditsError.server("invalid_code") {
-                // An earlier reply may have been lost after the server joined
-                // the balances: then this wallet now has the other one's ID.
-                await credits.refresh()
-                if let before, let after = credits.account?.walletID, after != before {
-                    joined()
-                } else {
-                    notice = Self.warning(String(localized: "This code doesn’t work. Create a new one on your other device.",
-                                                 bundle: .module))
-                }
-            } catch {
-                notice = Self.failure(error)
-            }
-        }
-    }
-
-    private func joined() {
-        linkCodeText = ""
-        notice = ProfileNotice(tone: .success, systemImage: "checkmark.circle",
-                               text: String(localized: "Balances joined.", bundle: .module))
     }
 
     // MARK: Recovery (sideload build)
@@ -566,13 +454,13 @@ final class ProfileModel {
         case nil:
             nil
         case .lifetime?:
-            String(localized: "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store.",
+            String(localized: "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email.",
                    bundle: .module)
         case .books(let count)?:
-            String(localized: "This Mac has \(count) books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store.",
+            String(localized: "This Mac has \(count) books of its own. To get them back later, you need the recovery code from their purchase email.",
                    bundle: .module)
         case .unknown?:
-            String(localized: "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store.",
+            String(localized: "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email.",
                    bundle: .module)
         }
     }

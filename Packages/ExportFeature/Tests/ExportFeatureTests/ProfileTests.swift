@@ -48,8 +48,6 @@ private final class Harness {
     let clock = TestClock()
     let server: FakeCreditsServer
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("ProfileTests-\(UUID().uuidString)")
-    private var copies: [String] = []
-    var copied: [String] { copies }
 
     init() {
         let clock = clock
@@ -87,8 +85,7 @@ private final class Harness {
 
     func model(_ credits: CreditsAccount, _ kind: StoreKind, book: ExportModel? = nil) -> ProfileModel {
         let clock = clock
-        return ProfileModel(credits: credits, book: book, storeKind: kind, now: { clock.now },
-                            copy: { [weak self] code, _ in self?.copies.append(code) })
+        return ProfileModel(credits: credits, book: book, storeKind: kind, now: { clock.now })
     }
 }
 
@@ -169,7 +166,7 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         #expect(make(account: a, isUnreachable: true, panel: .packs).panel == nil)
         #expect(make(account: account(unlimited: .lifetime), panel: .packs).panel == nil)
         #expect(make(account: a, refreshError: .server("unauthorized"), storeKind: .direct, panel: .packs).panel == nil)
-        #expect(make(account: a, isUnreachable: true, panel: .linkCode).panel == .linkCode)
+        #expect(make(account: a, isUnreachable: true, storeKind: .direct, panel: .recoveryCode).panel == .recoveryCode)
     }
 
     @Test func anAppStorePurchaseClosesThePackList() async throws {
@@ -307,83 +304,77 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
 
     // MARK: - Which actions each build has
 
-    /// App Store rule: the App Store build never offers to enter a code, in
-    /// any state.
+    /// App Store rule: the App Store build never shows or takes a code, in
+    /// any state. Its purchases belong to the Apple account alone.
     @Test func theAppStoreBuildNeverOffersCodeEntry() async throws {
-        let codeEntry: Set<ProfileAction> = [.enterRecoveryCode, .enterLinkCode, .emailRecoveryCode]
+        let codeEntry: Set<ProfileAction> = [.enterRecoveryCode, .emailRecoveryCode]
         let errors: [CreditsError?] = [nil, .unreachable, .server("unauthorized"), .server("not_verified")]
-        let calls: [ProfileCall?] = [nil, .restore, .createLinkCode, .buy(.books1)]
-        let panels: [ProfilePanel?] = [nil, .packs, .linkCode]
+        let calls: [ProfileCall?] = [nil, .restore, .buy(.books1)]
+        let panels: [ProfilePanel?] = [nil, .packs]
         for error in errors {
             for call in calls {
                 for panel in panels {
                     for unlimited in [nil, Account.Unlimited.lifetime] {
                         let shown = make(account: account(unlimited: unlimited), isUnreachable: error == .unreachable,
                                          refreshError: error, call: call, panel: panel)
-                        #expect(shown.footer.map(\.action) == [.restore, .useOnAnotherDevice])
+                        #expect(shown.footer.map(\.action) == [.restore])
                         #expect(codeEntry.isDisjoint(with: shown.footer.map(\.action)))
                     }
                 }
             }
         }
-        #expect(ProfileModel.panels(.appStore) == [.packs, .linkCode])
+        #expect(ProfileModel.panels(.appStore) == [.packs])
 
         // A refused wallet never opens a code field, and asking for one does nothing.
         let h = Harness()
         let credits = try await h.credits(.appStore, books: 1)
         let model = h.model(credits, .appStore)
         await model.appear()
-        for panel in [ProfilePanel.enterLinkCode, .recoveryCode, .resendCode] {
+        for panel in [ProfilePanel.recoveryCode, .resendCode] {
             await model.toggle(panel)
             #expect(model.panel == nil)
         }
-        model.linkCodeText = "CODE"
         model.recoveryCodeText = "CODE"
         model.emailText = "a@b.c"
-        await model.join()
         await model.useRecoveryCode()
         await model.sendRecoveryEmail()
         let requests = await h.server.requests
-        #expect(!requests.contains(.link))
         #expect(!requests.contains(.recoverWallet))
         #expect(!requests.contains(.resendRecoveryCode))
     }
 
-    @Test func theSideloadBuildHasTheThreeCodeActions() {
+    @Test func theSideloadBuildHasTheRecoveryCodeActions() {
         let shown = make(account: account(), storeKind: .direct)
-        #expect(shown.footer.map(\.action) == [.enterRecoveryCode, .enterLinkCode, .emailRecoveryCode])
+        #expect(shown.footer.map(\.action) == [.enterRecoveryCode, .emailRecoveryCode])
         #expect(shown.footer.allSatisfy { $0.enabled && !$0.running })
     }
 
     // MARK: - While a call runs
 
-    @Test func everyActionWaitsWhileALinkRuns() async throws {
+    @Test func everyActionWaitsWhileARecoveryRuns() async throws {
         let h = Harness()
-        let appStore = try await h.credits(.appStore, books: 3)
-        let code = try await appStore.createLinkCode()
         let direct = try await h.credits(.direct, books: 1)
         let model = h.model(direct, .direct)
-        await model.toggle(.enterLinkCode)
-        model.linkCodeText = code.code
+        await model.toggle(.recoveryCode)
+        model.recoveryCodeText = await h.server.recoveryCode(walletID: try #require(direct.account?.walletID))
         #expect(model.submit == ProfileActionState(action: .submit))
 
-        await h.server.pause(.link)
-        let joining = Task { await model.join() }
-        try await waitUntil { model.call == .link }
+        await h.server.pause(.recoverWallet)
+        let recovering = Task { await model.useRecoveryCode() }
+        try await waitUntil { model.call == .recover }
         let shown = page(model)
         #expect(shown.footer == [
-            ProfileActionState(action: .enterRecoveryCode, enabled: false),
-            ProfileActionState(action: .enterLinkCode, enabled: false, running: true, isOpen: true),
+            ProfileActionState(action: .enterRecoveryCode, enabled: false, running: true, isOpen: true),
             ProfileActionState(action: .emailRecoveryCode, enabled: false)
         ])
         #expect(shown.buyMore?.enabled == false)
         #expect(model.submit == ProfileActionState(action: .submit, enabled: false, running: true))
         // Nothing else starts meanwhile.
         await model.toggle(.resendCode)
-        #expect(model.panel == .enterLinkCode)
+        #expect(model.panel == .recoveryCode)
 
-        await h.server.resume(.link)
-        await joining.value
+        await h.server.resume(.recoverWallet)
+        await recovering.value
         #expect(page(model).footer.allSatisfy { $0.enabled && !$0.running })
         #expect(page(model).buyMore?.enabled == true)
     }
@@ -396,8 +387,7 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         let restoring = Task { await model.restore() }
         try await waitUntil { model.call == .restore }
         #expect(page(model).footer == [
-            ProfileActionState(action: .restore, enabled: false, running: true),
-            ProfileActionState(action: .useOnAnotherDevice, enabled: false)
+            ProfileActionState(action: .restore, enabled: false, running: true)
         ])
         #expect(page(model).buyMore?.enabled == false)
         await h.server.resume(.appleWallet)
@@ -426,117 +416,11 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         #expect(page(model).header == .books(1))
     }
 
-    // MARK: - Link code (App Store build)
-
-    @Test func theLinkCodeCountsDownAndExpires() async throws {
-        let h = Harness()
-        let credits = try await h.credits(.appStore, books: 1)
-        let model = h.model(credits, .appStore)
-        await model.toggle(.linkCode)
-        #expect(model.panel == .linkCode)
-        let start = h.clock.now
-        guard case .active(let code, let remaining) = model.linkCodeDisplay(at: start) else {
-            Issue.record("no code: \(model.linkCodeDisplay(at: start))")
-            return
-        }
-        #expect(!code.isEmpty)
-        #expect(remaining == "10:00 left")
-        #expect(model.linkCodeDisplay(at: start + 18) == .active(code: code, remaining: "9:42 left"))
-
-        model.copyCode()
-        #expect(h.copied == [code])
-        #expect(model.copied)
-
-        #expect(model.linkCodeDisplay(at: start + 600) == .expired)
-        h.clock.advance(600)
-        model.copyCode()
-        #expect(h.copied == [code])
-
-        // A new one replaces it.
-        #expect(model.submit == ProfileActionState(action: .submit))
-        await model.createLinkCode()
-        guard case .active(let second, "10:00 left") = model.linkCodeDisplay(at: h.clock.now) else {
-            Issue.record("no new code")
-            return
-        }
-        #expect(second != code)
-        #expect(!model.copied)
-    }
-
-    @Test func aLinkCodeNeverShowsMoreThanTenMinutes() async throws {
-        let h = Harness()
-        let credits = try await h.credits(.appStore, books: 1)
-        // This device's clock is an hour behind the server's.
-        let deviceClock = TestClock()
-        deviceClock.advance(-3600)
-        let model = ProfileModel(credits: credits, book: nil, storeKind: .appStore, now: { deviceClock.now })
-        await model.toggle(.linkCode)
-        guard case .active(_, "10:00 left") = model.linkCodeDisplay(at: deviceClock.now) else {
-            Issue.record("expected 10:00, got \(model.linkCodeDisplay(at: deviceClock.now))")
-            return
-        }
-    }
-
-    @Test func aLinkCodeThatCannotBeMadeSaysSo() async throws {
-        let h = Harness()
-        let credits = try await h.credits(.appStore, books: 1)
-        let model = h.model(credits, .appStore)
-        await h.server.setOffline(true)
-        await model.toggle(.linkCode)
-        #expect(model.linkCodeDisplay(at: h.clock.now) == .none)
-        #expect(model.notice?.text == "Can’t connect. Try again in a moment.")
-    }
-
-    // MARK: - Enter link code (sideload build)
-
-    @Test func linkingShowsTheJoinedBalance() async throws {
-        let h = Harness()
-        let appStore = try await h.credits(.appStore, books: 3)
-        let direct = try await h.credits(.direct, books: 2)
-        let code = try await appStore.createLinkCode()
-        let model = h.model(direct, .direct)
-        await model.toggle(.enterLinkCode)
-        model.linkCodeText = " \(code.code) "
-        await model.join()
-        #expect(page(model).header == .books(5))
-        #expect(model.notice?.text == "Balances joined.")
-        #expect(model.linkCodeText.isEmpty)
-    }
-
-    @Test func aLostLinkReplyEndsInSuccess() async throws {
-        let h = Harness()
-        let appStore = try await h.credits(.appStore, books: 3)
-        let direct = try await h.credits(.direct, books: 2)
-        let code = try await appStore.createLinkCode()
-        let model = h.model(direct, .direct)
-        await model.toggle(.enterLinkCode)
-        model.linkCodeText = code.code
-
-        await h.server.fail(.link, .after(.unreachable))
-        await model.join()
-        #expect(model.notice?.text == "Can’t connect. Try again in a moment.")
-
-        // The server joined them already: the code is used up.
-        await model.join()
-        #expect(model.notice?.text == "Balances joined.")
-        #expect(page(model).header == .books(5))
-    }
-
-    @Test func aWrongLinkCodeLeavesTheBalance() async throws {
-        let h = Harness()
-        let direct = try await h.credits(.direct, books: 2)
-        let model = h.model(direct, .direct)
-        await model.toggle(.enterLinkCode)
-        model.linkCodeText = "WRONG"
-        await model.join()
-        #expect(model.notice?.text == "This code doesn’t work. Create a new one on your other device.")
-        #expect(page(model).header == .books(2))
-    }
-
-    /// The step under the sheet shows the joined balance at once.
+    /// The step under the sheet shows the recovered balance at once.
     @Test func theBookStepShowsTheNewBalanceAfterThePageCloses() async throws {
         let h = Harness()
-        let appStore = try await h.credits(.appStore, books: 3)
+        let paid = try await h.server.createWallet()
+        await h.server.credit(.books3, walletID: paid.walletID)
         let direct = try await h.credits(.direct, books: 0)
         let export = ExportModel(document: BookDocument(book: Self.book(photos: 6)), imageStore: NoImages(), credits: direct)
         export.begin()
@@ -546,9 +430,9 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
                 == .needsCredits(newBook: nil))
 
         let model = h.model(direct, .direct, book: export)
-        await model.toggle(.enterLinkCode)
-        model.linkCodeText = try await appStore.createLinkCode().code
-        await model.join()
+        await model.toggle(.recoveryCode)
+        model.recoveryCodeText = await h.server.recoveryCode(walletID: paid.walletID)
+        await model.useRecoveryCode()
         #expect(BookStepState.current(model: export, credits: direct, storeKind: .direct, controller: step).kind
                 == .hasCredits(booksLeft: 3))
     }
@@ -601,7 +485,7 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
 
         await model.useRecoveryCode()
         #expect(model.ownBalanceText
-                == "This Mac has 2 books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store.")
+                == "This Mac has 2 books of its own. To get them back later, you need the recovery code from their purchase email.")
         #expect(page(model).header == .books(2))
         #expect(model.notice == nil)
 
@@ -629,7 +513,7 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         model.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
         await model.useRecoveryCode()
         #expect(model.ownBalanceText
-                == "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store.")
+                == "This Mac has lifetime of its own. To get it back later, you need the recovery code from its purchase email.")
 
         // A website checkout opened and not counted: maybe books of its own.
         let open = try await h.credits(.direct, books: 0)
@@ -639,7 +523,7 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         asking.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
         await asking.useRecoveryCode()
         #expect(asking.ownBalanceText
-                == "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email, or a new link code if you bought them in the App Store.")
+                == "This Mac may have books of its own. To get them back later, you need the recovery code from their purchase email.")
     }
 
     @Test func oneBookIsIt() async throws {
@@ -651,7 +535,7 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         model.recoveryCodeText = await h.server.recoveryCode(walletID: other.walletID)
         await model.useRecoveryCode()
         #expect(model.ownBalanceText
-                == "This Mac has 1 book of its own. To get it back later, you need the recovery code from its purchase email, or a new link code if you bought it in the App Store.")
+                == "This Mac has 1 book of its own. To get it back later, you need the recovery code from its purchase email.")
     }
 
     /// Agreed while a credit is being used: refused, and the question stays.
@@ -740,36 +624,29 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
 
     // MARK: - One wallet call in the whole app
 
-    @Test func aPageOpenedAgainDuringALinkWaits() async throws {
+    @Test func aPageOpenedAgainDuringARecoveryWaits() async throws {
         let h = Harness()
-        let appStore = try await h.credits(.appStore, books: 3)
-        let code = try await appStore.createLinkCode().code
         let direct = try await h.credits(.direct, books: 1)
+        let code = await h.server.recoveryCode(walletID: try #require(direct.account?.walletID))
         let first = h.model(direct, .direct)
-        await first.toggle(.enterLinkCode)
-        first.linkCodeText = code
-        await h.server.pause(.link)
-        let joining = Task { await first.join() }
+        await first.toggle(.recoveryCode)
+        first.recoveryCodeText = code
+        await h.server.pause(.recoverWallet)
+        let recovering = Task { await first.useRecoveryCode() }
         try await waitUntil { direct.isChangingWallet }
 
         // The page closed and opened again: a new model on the same account.
         let again = h.model(direct, .direct)
         #expect(page(again).buyMore?.enabled == false)
-        await again.toggle(.enterLinkCode)
-        again.linkCodeText = code
-        #expect(again.submit?.enabled == false)
-        await again.join()
-        await again.toggle(.enterLinkCode)
         await again.toggle(.recoveryCode)
-        again.recoveryCodeText = "any"
+        again.recoveryCodeText = code
         #expect(again.submit?.enabled == false)
         await again.useRecoveryCode()
         #expect(again.notice == nil)
-        #expect(await h.server.count(.link) == 1)
-        #expect(await h.server.count(.recoverWallet) == 0)
+        #expect(await h.server.count(.recoverWallet) == 1)
 
-        await h.server.resume(.link)
-        await joining.value
+        await h.server.resume(.recoverWallet)
+        await recovering.value
         #expect(again.submit?.enabled == true)
         #expect(page(again).buyMore?.enabled == true)
     }
@@ -831,19 +708,18 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         #expect(model.submit?.enabled == true)
     }
 
-    @Test func noCreditIsUsedWhileALinkRuns() async throws {
+    @Test func noCreditIsUsedWhileARecoveryRuns() async throws {
         let h = Harness()
-        let appStore = try await h.credits(.appStore, books: 3)
         let direct = try await h.credits(.direct, books: 1)
         let export = ExportModel(document: BookDocument(book: Self.book(photos: 6)), imageStore: NoImages(), credits: direct)
         export.begin()
         export.continueFromPreflight()
         let step = BookStepController(services: .live(model: export, credits: direct))
         let model = h.model(direct, .direct, book: export)
-        await model.toggle(.enterLinkCode)
-        model.linkCodeText = try await appStore.createLinkCode().code
-        await h.server.pause(.link)
-        let joining = Task { await model.join() }
+        await model.toggle(.recoveryCode)
+        model.recoveryCodeText = await h.server.recoveryCode(walletID: try #require(direct.account?.walletID))
+        await h.server.pause(.recoverWallet)
+        let recovering = Task { await model.useRecoveryCode() }
         try await waitUntil { direct.isChangingWallet }
 
         let state = BookStepState.current(model: export, credits: direct, storeKind: .direct, controller: step)
@@ -861,8 +737,8 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         #expect(await h.server.count(.unlock) == 0)
         #expect(await h.server.count(.checkout) == 0)
 
-        await h.server.resume(.link)
-        await joining.value
+        await h.server.resume(.recoverWallet)
+        await recovering.value
     }
 
     // MARK: - New recovery code (sideload build)

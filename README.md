@@ -155,8 +155,8 @@ which opens in the browser and returns through graphicmeat.com to
 `photobooks://purchased`. The balance lives on the graphicmeat.com credits
 server. The App Store build finds it again through the Apple account (Restore
 purchases), the Developer ID build through the recovery code in the purchase
-email. A link code shown in the App Store build joins its balance with the
-Developer ID build's; codes are entered only in the Developer ID build.
+email. The two are never joined: App Store purchases stay with the Apple
+account, website purchases with their recovery code.
 
 The app contacts the credits server only to buy, use and check credits. Using a credit
 sends a digest of the book's placed photos: a SHA-256 over one line per photo

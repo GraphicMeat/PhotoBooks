@@ -9,7 +9,7 @@ import Foundation
 public actor FakeCreditsServer: CreditsAPI {
     public enum Call: Hashable, Sendable {
         case createWallet, appleWallet, recoverWallet, resendRecoveryCode, account, submitAppleTransaction
-        case offers, checkout, unlock, createLinkCode, link
+        case offers, checkout, unlock
     }
 
     /// `before`: the call fails and changes nothing. `after`: the call is
@@ -46,7 +46,6 @@ public actor FakeCreditsServer: CreditsAPI {
     private var mergedInto: [String: String] = [:]
     private var appleWallets: [String: String] = [:]
     private var recoveryCodes: [String: String] = [:]
-    private var linkCodes: [String: (walletID: String, expiresAt: Date)] = [:]
     private var unlocksByRequest: [String: Unlock] = [:]
     private var transactions: Set<String> = []
     private var failures: [Call: [Failure]] = [:]
@@ -218,8 +217,8 @@ public actor FakeCreditsServer: CreditsAPI {
     public func offers() async throws -> [ServerOffer] {
         let started = try await begin(.offers)
         return try await end(started, [
-            ServerOffer(pack: .books1, eur: 499, usd: 499), ServerOffer(pack: .books3, eur: 999, usd: 999),
-            ServerOffer(pack: .books10, eur: 2499, usd: 2499), ServerOffer(pack: .lifetime, eur: 9999, usd: 9999)
+            ServerOffer(pack: .books1, eur: 499, usd: 549, gbp: 419), ServerOffer(pack: .books3, eur: 1200, usd: 1299, gbp: 999),
+            ServerOffer(pack: .books10, eur: 2499, usd: 2699, gbp: 2099), ServerOffer(pack: .lifetime, eur: 9999, usd: 10699, gbp: 8399)
         ])
     }
 
@@ -227,6 +226,8 @@ public actor FakeCreditsServer: CreditsAPI {
         let started = try await begin(.checkout)
         let id = try authenticate(secret)
         guard wallets[id]?.unlimited == nil else { throw CreditsError.server("already_unlimited") }
+        // Lowercase only, as in the contract.
+        guard ["eur", "usd", "gbp"].contains(currency) else { throw CreditsError.server("bad_request") }
         return try await end(started, URL(string: "https://checkout.invalid/\(pack.rawValue)?currency=\(currency)")!)
     }
 
@@ -259,24 +260,9 @@ public actor FakeCreditsServer: CreditsAPI {
         return try await end(started, UnlockReply(receipt: receipt, account: account(id)))
     }
 
-    public func createLinkCode(secret: String) async throws -> LinkCode {
-        let started = try await begin(.createLinkCode)
-        let id = try authenticate(secret)
-        linkCodes = linkCodes.filter { $0.value.walletID != id }
-        let code = String(UUID().uuidString.prefix(11))
-        let expiresAt = now().addingTimeInterval(600)
-        linkCodes[code] = (id, expiresAt)
-        return try await end(started, LinkCode(code: code, expiresAt: expiresAt))
-    }
-
-    /// Merges the caller's wallet into the one that made the code.
-    public func link(code: String, secret: String) async throws -> Account {
-        let started = try await begin(.link)
-        let from = try authenticate(secret)
-        guard let entry = linkCodes.removeValue(forKey: code), entry.expiresAt > now(),
-              case let into = resolve(entry.walletID), into != from,
-              let source = wallets[from], var target = wallets[into]
-        else { throw CreditsError.server("invalid_code") }
+    /// Moves a wallet, with its balance and secrets, into another one.
+    public func move(_ from: String, into: String) {
+        guard from != into, let source = wallets[from], var target = wallets[into] else { return }
         target.booksLeft += source.booksLeft
         target.unlimited = target.unlimited ?? source.unlimited
         target.history = (target.history + source.history).sorted { $0.at < $1.at }
@@ -284,7 +270,6 @@ public actor FakeCreditsServer: CreditsAPI {
         wallets[from] = nil
         mergedInto[from] = into
         for (key, value) in secrets where value == from { secrets[key] = into }
-        return try await end(started, account(into))
     }
 
     // MARK: - Helpers
@@ -465,7 +450,7 @@ public struct FakeStorefront: Storefront {
                                                               secret: wallet.secret),
                       transactionID: nil)
         case .direct:
-            .openURL(try await server.checkout(pack: pack, currency: "EUR", secret: wallet.secret))
+            .openURL(try await server.checkout(pack: pack, currency: "eur", secret: wallet.secret))
         }
     }
 }

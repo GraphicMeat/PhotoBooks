@@ -20,7 +20,7 @@
       "type" : "Consumable"
     },
     {
-      "displayPrice" : "9.99",
+      "displayPrice" : "12.00",
       "familyShareable" : false,
       "internalID" : "BOOKS3",
       "localizations" : [

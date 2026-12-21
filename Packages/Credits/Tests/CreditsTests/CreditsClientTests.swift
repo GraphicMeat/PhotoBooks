@@ -72,9 +72,9 @@ private let cases: [Case] = [
         _ = try await $0.submitAppleTransaction("signed", secret: "s3cret")
     },
     Case(name: "offers", method: "GET", path: "/offers", authorized: false, body: nil,
-         reply: #"{"ok":true,"offers":[{"pack":"books1","eur":499,"usd":499}]}"#) {
+         reply: #"{"ok":true,"offers":[{"pack":"books1","eur":499,"usd":549,"gbp":419}]}"#) {
         let offers = try await $0.offers()
-        #expect(offers == [ServerOffer(pack: .books1, eur: 499, usd: 499)])
+        #expect(offers == [ServerOffer(pack: .books1, eur: 499, usd: 549, gbp: 419)])
     },
     Case(name: "checkout", method: "POST", path: "/checkout", authorized: true,
          body: ["pack": "books3", "currency": "eur"], reply: #"{"ok":true,"url":"https://checkout.invalid/x"}"#) {
@@ -87,15 +87,6 @@ private let cases: [Case] = [
         let reply = try await $0.unlock(requestID: "r1", digest: "5KklEoqLOM2wV1IRAsDLdOqBpuMhboQvetnJEmaI_nc",
                                         secret: "s3cret")
         #expect(reply.receipt == "v1.a.b")
-    },
-    Case(name: "linkCodes", method: "POST", path: "/link-codes", authorized: true, body: nil,
-         reply: #"{"ok":true,"code":"ABCDE-FGHJK","expiresAt":"2027-01-16T09:33:20.000Z"}"#) {
-        let code = try await $0.createLinkCode(secret: "s3cret")
-        #expect(code.expiresAt == Date(timeIntervalSince1970: 1_800_092_000))
-    },
-    Case(name: "link", method: "POST", path: "/link", authorized: true, body: ["code": "ABCDE-FGHJK"],
-         reply: #"{"ok":true,"account":\#(accountJSON)}"#) {
-        _ = try await $0.link(code: "ABCDE-FGHJK", secret: "s3cret")
     }
 ]
 

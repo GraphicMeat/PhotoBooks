@@ -200,23 +200,23 @@ import Testing
     private func eur(_ amount: String) -> Decimal { Decimal(string: amount)! }
 
     private var todayInEuros: [PackOffer] {
-        [offer(.books1, eur("4.99"), "EUR"), offer(.books3, eur("9.99"), "EUR"),
+        [offer(.books1, eur("4.99"), "EUR"), offer(.books3, eur("12.00"), "EUR"),
          offer(.books10, eur("24.99"), "EUR"), offer(.lifetime, eur("99.99"), "EUR")]
     }
 
-    @Test func todaysEuroPacksSave33And49Percent() {
+    @Test func todaysEuroPacksSave19And49Percent() {
         let offers = todayInEuros
-        // 9.99 against 14.97, 24.99 against 49.90, rounded down.
-        #expect(offers[1].discountPercent(among: offers) == 33)
+        // 12.00 against 14.97, 24.99 against 49.90, rounded down.
+        #expect(offers[1].discountPercent(among: offers) == 19)
         #expect(offers[2].discountPercent(among: offers) == 49)
         #expect(offers[0].discountPercent(among: offers) == nil)
         #expect(offers[3].discountPercent(among: offers) == nil)
     }
 
-    @Test func todaysDollarPacksSave33And49Percent() {
-        let offers = [offer(.books1, eur("4.99"), "USD"), offer(.books3, eur("9.99"), "USD"),
+    @Test func todaysDollarPacksSave19And49Percent() {
+        let offers = [offer(.books1, eur("4.99"), "USD"), offer(.books3, eur("12.00"), "USD"),
                       offer(.books10, eur("24.99"), "USD")]
-        #expect(offers[1].discountPercent(among: offers) == 33)
+        #expect(offers[1].discountPercent(among: offers) == 19)
         #expect(offers[2].discountPercent(among: offers) == 49)
     }
 
@@ -233,13 +233,13 @@ import Testing
     }
 
     @Test func noSinglePriceNoDiscount() {
-        let offers = [offer(.books3, eur("9.99"), "EUR"), offer(.books10, eur("24.99"), "EUR")]
+        let offers = [offer(.books3, eur("12.00"), "EUR"), offer(.books10, eur("24.99"), "EUR")]
         #expect(offers[0].discountPercent(among: offers) == nil)
         #expect(offers[1].discountPercent(among: offers) == nil)
     }
 
     @Test func anotherCurrencyNoDiscount() {
-        let offers = [offer(.books1, eur("4.99"), "USD"), offer(.books3, eur("9.99"), "EUR")]
+        let offers = [offer(.books1, eur("4.99"), "USD"), offer(.books3, eur("12.00"), "EUR")]
         #expect(offers[1].discountPercent(among: offers) == nil)
     }
 
@@ -259,44 +259,25 @@ import Testing
         #expect(one[1].discountPercent(among: one) == 1)
     }
 
-    @Test func theLineShowsPricePerBookAndTheSaving() {
+    @Test func theSavingIsWrittenForTheLocale() {
         let offers = todayInEuros
-        let locale = Locale(identifier: "en_IE")
-        #expect(offers[1].detailLine(among: offers, locale: locale)?.text == "€3.33 a book\u{00A0}· Save 33%")
-        #expect(offers[2].detailLine(among: offers, locale: locale)?.text == "€2.50 a book\u{00A0}· Save 49%")
-        #expect(offers[1].detailLine(among: offers, locale: locale)?.spoken == "€3.33 a book, save 33%")
-        #expect(offers[1].detailLine(among: offers, locale: locale)?.saving == "33%")
-        // One book and lifetime have no per-book line.
-        #expect(offers[0].detailLine(among: offers, locale: locale) == nil)
-        #expect(offers[3].detailLine(among: offers, locale: locale) == nil)
-    }
-
-    @Test func withoutADiscountTheLineIsThePricePerBook() {
-        let offers = [offer(.books3, eur("9.99"), "EUR")]
-        let line = offers[0].detailLine(among: offers, locale: Locale(identifier: "en_IE"))
-        #expect(line?.text == "€3.33 a book")
-        #expect(line?.spoken == "€3.33 a book")
-        #expect(line?.saving == nil)
-    }
-
-    @Test func thePercentIsWrittenForTheLocale() {
-        let offers = todayInEuros
+        #expect(offers.map { $0.saving(among: offers, locale: Locale(identifier: "en_IE")) } == [nil, "19%", "49%", nil])
         let german = Locale(identifier: "de_DE")
-        let expected = Decimal(33) / 100
-        #expect(offers[1].detailLine(among: offers, locale: german)?.saving
-                == expected.formatted(.percent.locale(german)))
+        #expect(offers[1].saving(among: offers, locale: german) == (Decimal(19) / 100).formatted(.percent.locale(german)))
+        // Without a single book's price there is nothing to compare with.
+        #expect(offers[1].saving(among: [offers[1]]) == nil)
     }
 
     @Test func pricePerBookInEuros() {
         let locale = Locale(identifier: "de_DE")
-        #expect(offer(.books3, Decimal(string: "9.99")!, "EUR").pricePerBook(locale: locale) == money("3.33", "EUR", locale))
+        #expect(offer(.books3, Decimal(string: "12.00")!, "EUR").pricePerBook(locale: locale) == money("4.00", "EUR", locale))
         // 2.499 rounds up to the cent, as on the approved screen.
         #expect(offer(.books10, Decimal(string: "24.99")!, "EUR").pricePerBook(locale: locale) == money("2.50", "EUR", locale))
     }
 
     @Test func pricePerBookInDollars() {
         let locale = Locale(identifier: "en_US")
-        #expect(offer(.books3, Decimal(string: "9.99")!, "USD").pricePerBook(locale: locale) == "$3.33")
+        #expect(offer(.books3, Decimal(string: "12.00")!, "USD").pricePerBook(locale: locale) == "$4.00")
         #expect(offer(.books10, Decimal(string: "24.99")!, "USD").pricePerBook(locale: locale) == "$2.50")
         // 3.3333 rounds up: never less than the real price.
         #expect(offer(.books3, Decimal(string: "10.00")!, "USD").pricePerBook(locale: locale) == "$3.34")
@@ -370,9 +351,14 @@ import Testing
     func sponsorPagesAndSpendingAreNeverTheDefault(_ kind: BookStepState.Kind) {
         let buttons = footer(kind).buttons
         for button in buttons where button.role == .continueWithSponsorPages || button.role == .cancel {
-            #expect(!button.prominent)
             #expect(!button.isDefault)
         }
+        // Blue only where it is the one way on.
+        let others = buttons.filter { $0.role != .continueWithSponsorPages && $0.role != .cancel }
+        for button in buttons where button.role == .continueWithSponsorPages {
+            #expect(button.prominent == (others.isEmpty && kind != .recoveryCodeNeeded))
+        }
+        #expect(buttons.first { $0.role == .cancel }?.prominent == false)
         for button in buttons where button.role == .useCredit || button.role == .finishUnlock {
             #expect(!button.isDefault)
         }

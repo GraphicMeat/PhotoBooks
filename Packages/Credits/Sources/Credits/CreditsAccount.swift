@@ -115,12 +115,12 @@ public final class CreditsAccount {
     /// A purchase is running. Only one starts at a time in the whole app,
     /// whichever window asks: `buy` does nothing meanwhile.
     public private(set) var isBuying = false
-    /// A restore, a link or a recovery runs: it may change this device's
+    /// A restore or a recovery runs: it may change this device's
     /// wallet. Purchases and unlocks wait (they throw `CreditsBusy`).
     public private(set) var isChangingWallet = false
     /// An unlock runs.
     public private(set) var isUnlocking = false
-    /// Restore, link and recovery may start: nothing else that changes or
+    /// Restore and recovery may start: nothing else that changes or
     /// spends the wallet runs in the whole app. Refreshes and store
     /// deliveries never count.
     public var mayChangeWallet: Bool { !isChangingWallet && !isBuying && !isUnlocking }
@@ -370,7 +370,7 @@ public final class CreditsAccount {
     /// - Parameter saving: write a new request to disk before sending it.
     private func unlock(placed: [PhotoFingerprint], saving: Bool) async throws -> UnlockRecord {
         guard !placed.isEmpty else { throw UnlockError.emptyBook }
-        // Never while a restore, link or recovery may change the wallet.
+        // Never while a restore or recovery may change the wallet.
         guard !isChangingWallet else { throw CreditsBusy() }
         // A request belongs to the wallet it is made for: know it first,
         // unless the call is shared or the book already paid for.
@@ -608,23 +608,6 @@ public final class CreditsAccount {
         }
         updatePaymentState()
         return .recovered
-    }
-
-    /// App Store build: a code that joins another device's balance into
-    /// this one. It works once, until `expiresAt`.
-    public func createLinkCode() async throws -> LinkCode {
-        try await authorized { [api] wallet in try await api.createLinkCode(secret: wallet.secret) }.0
-    }
-
-    /// Sideload build: joins this wallet into the one that made `code`, for
-    /// good. The balance shown afterwards is the joined one.
-    public func link(code: String) async throws {
-        try await changingWallet {
-            let (reply, sent) = try await authorized { [api] wallet in
-                try await api.link(code: code, secret: wallet.secret)
-            }
-            if apply(reply, from: sent) == .outOfOrder { _ = await readAccountAgain() }
-        }
     }
 
     /// Sideload build: uses the wallet of a recovery code on this device,
@@ -869,8 +852,8 @@ public final class CreditsAccount {
         guard sent.serial > lastAppliedSerial else { return .outOfOrder }
         lastAppliedSerial = sent.serial
         if var stored = wallet, stored.environment == new.environment {
-            // After linking, the server reports the surviving wallet's ID; the
-            // secret stays the same.
+            // The server decides which wallet a secret belongs to: its ID may
+            // change while the secret stays the same.
             let before = stored
             stored.walletID = new.walletID
             stored.pass = new.pass
@@ -879,7 +862,7 @@ public final class CreditsAccount {
                 wallet = stored
             }
             if stored.walletID != before.walletID {
-                followJoinedWallet(from: before.walletID, to: stored.walletID)
+                followWallet(from: before.walletID, to: stored.walletID)
             }
         }
         if balancePending, Self.showsPayment(new, since: paymentBaseline ?? account) {
@@ -915,9 +898,8 @@ public final class CreditsAccount {
         return pendingRequests.filter { $0.walletID == walletID }
     }
 
-    /// After linking, this wallet goes on under the survivor's ID with the
-    /// same secret: its saved requests follow, on disk too.
-    private func followJoinedWallet(from old: String, to new: String) {
+    /// The server moved this wallet to another ID with the same secret: its saved requests follow, on disk too.
+    private func followWallet(from old: String, to new: String) {
         for index in pendingRequests.indices where pendingRequests[index].walletID == old {
             pendingRequests[index].walletID = new
             let pending = pendingRequests[index]

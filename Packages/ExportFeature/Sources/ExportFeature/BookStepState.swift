@@ -144,22 +144,13 @@ extension PackOffer {
     /// The price of one book in a pack of several, rounded up to the
     /// currency's smallest unit (the cent, or the yen), in the same
     /// currency: never less than people pay. Exact divisions stay exact
-    /// (9.99 / 3 = 3.33). Nil for one book and for lifetime.
+    /// (12.00 / 3 = 4.00). Nil for one book and for lifetime.
     func pricePerBook(locale: Locale = .current) -> String? {
         guard let count = pack.bookCount, count > 1 else { return nil }
         var exact = price / Decimal(count)
         var rounded = Decimal()
         NSDecimalRound(&rounded, &exact, Self.fractionDigits(currencyCode), .up)
         return rounded.formatted(.currency(code: currencyCode).locale(locale))
-    }
-
-    /// The pack's second line: price per book and, when there is one, the
-    /// saving against single books. `spoken` is how VoiceOver reads it.
-    struct DetailLine: Equatable {
-        var text: String
-        var spoken: String
-        /// The saving as the locale writes a percent, or nil.
-        var saving: String?
     }
 
     /// The whole percent saved against buying the same books one by one at
@@ -178,20 +169,9 @@ extension PackOffer {
         return value >= 1 ? value : nil
     }
 
-    func detailLine(among offers: [PackOffer], locale: Locale = .current) -> DetailLine? {
-        guard let perBook = pricePerBook(locale: locale) else { return nil }
-        guard let percent = discountPercent(among: offers) else {
-            let text = String(localized: "\(perBook) a book", bundle: .module)
-            return DetailLine(text: text, spoken: text, saving: nil)
-        }
-        let saving = (Decimal(percent) / 100).formatted(.percent.locale(locale))
-        return DetailLine(
-            // A no-break space keeps the dot with "book" when the line wraps.
-            text: String(localized: "\(perBook) a book\u{00A0}· Save \(saving)", bundle: .module,
-                         comment: "A pack's price per book and its saving against single books."),
-            spoken: String(localized: "\(perBook) a book, save \(saving)", bundle: .module,
-                           comment: "VoiceOver: a pack's price per book and its saving."),
-            saving: saving)
+    /// The saving as the locale writes a percent, or nil.
+    func saving(among offers: [PackOffer], locale: Locale = .current) -> String? {
+        discountPercent(among: offers).map { (Decimal($0) / 100).formatted(.percent.locale(locale)) }
     }
 
     private static func fractionDigits(_ currencyCode: String) -> Int {
@@ -240,9 +220,10 @@ struct BookStepFooter: Equatable {
         // A restore, link or recovery from "Books and purchases" changes the
         // wallet: no credit is used and nothing is bought meanwhile.
         let anyRunning = busy != nil || isUsingCredit || walletChanging
-        // Never prominent, never the default action, and not while a credit
-        // is being used: the export would start locked.
-        let sponsorPages = Button(role: .continueWithSponsorPages, enabled: !creditRunning)
+        // Never the default action, and not while a credit is being used:
+        // the export would start locked. Prominent only where it is the one
+        // way on (below).
+        var sponsorPages = Button(role: .continueWithSponsorPages, enabled: !creditRunning)
         var buttons = [Button(role: .cancel)]
         switch state.kind {
         case .justUnlocked, .lifetime:
@@ -263,6 +244,7 @@ struct BookStepFooter: Equatable {
             buttons.append(sponsorPages)
             if canOpenProfile { buttons.append(Button(role: .openProfile, prominent: true)) }
         case .noPhotos, .needsCredits, .paymentOnItsWay:
+            sponsorPages.prominent = true
             buttons.append(sponsorPages)
         }
         return BookStepFooter(buttons: buttons, buyEnabled: !anyRunning && !isBuyingElsewhere)
