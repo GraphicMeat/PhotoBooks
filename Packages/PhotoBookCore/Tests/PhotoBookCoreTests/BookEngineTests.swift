@@ -262,8 +262,6 @@ import PhotoBookCore
     private func orderPhotos() -> [PhotoRef] {
         [5, 0, 9, 2, 11, 7, 1, 10, 4, 8, 3, 6].map { n in
             PhotoRef(id: PhotoID(rawValue: "d\(n)"), source: .file(bookmark: Data()),
-                     // One orientation: the packer regroups mixed orientations
-                     // inside an event by fit, which would blur the order check.
                      pixelWidth: 4000, pixelHeight: 3000,
                      captureDate: Date(timeIntervalSinceReferenceDate: Double(n) * 0.5 * 3600))
         }

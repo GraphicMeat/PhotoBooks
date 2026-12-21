@@ -1,51 +1,79 @@
-/// Builds page groups from the analyzed photo sequence, filling voids by pulling
-/// the photo that best fills the current layout (portrait or landscape, chosen
-/// by `coverage`). A page grows to at most `maxFillPhotos`, and only while it is
-/// under `targetCoverage`; fillers come from the page's own event first, but when
-/// that event is exhausted and the page is still under `targetCoverage`, fillers
-/// cross into the next event to fill the void. Heroes (a single importance-
-/// weighted photo that fills a page) and panoramas stay solo. A photo the user
-/// raised (`userWeight`) also caps the page it lands on. Pure and deterministic
-/// given a deterministic `coverage` closure.
+/// Cuts the analyzed photo sequence into pages. Every page is a run of
+/// CONSECUTIVE photos: the sequence is the book's chronology, so a photo is
+/// never moved to another page because its orientation would fit better there.
+/// Heroes (a single importance-weighted photo that fills a page) and panoramas
+/// stay solo; the stretch between two solos is split where its pages come out
+/// best: covered to `targetCoverage`, no page under `minFillPhotos`, and
+/// otherwise as few photos per page as possible. A page crosses into the next
+/// event only when its own event's photos leave it under `targetCoverage`. A
+/// photo the user raised (`userWeight`) caps the page it lands on. Pure and
+/// deterministic given a deterministic `coverage` closure.
 enum PagePacker {
 
     static let targetCoverage = 0.80
     static let maxFillPhotos = 8
-    /// A normal page keeps pulling in-event photos until it holds at least this
-    /// many, before the coverage stop applies — otherwise a single landscape
-    /// (which aspect-fills ~94% of a page) reads as "full" and strands photos on
-    /// lonely 1-photo pages. Heroes/panoramas are unaffected: they skip the
-    /// growth loop and stay solo.
+    /// A page with fewer photos looks stranded, even though a single landscape
+    /// covers ~94% of it. Only a stretch shorter than this gets such a page.
     static let minFillPhotos = 3
+    /// Cost of a page under `minFillPhotos`, in photos-times-missing-coverage.
+    private static let lonelyCost = 1.0
+    /// Cost per photo squared: keeps pages small and even, so a crowded page
+    /// needs clearly better coverage than two calmer ones.
+    private static let sizeCost = 0.01
 
-    /// Page groups as photo-index lists (order = placement order).
+    /// Page groups as photo-index lists; joined, they are `0..<photos.count`.
     static func pack(photos: [AnalyzedPhoto],
                      coverage: ([AnalyzedPhoto]) -> Double) -> [[Int]] {
-        var remaining = Array(0..<photos.count)
         var pages: [[Int]] = []
-        while !remaining.isEmpty {
-            let first = remaining.removeFirst()
-            var page = [first]
-            if !isSolo(first, photos) {
-                let cluster = photos[first].clusterIndex
-                while page.count < min(maxFillPhotos, page.map { pageCapacity(of: photos[$0]) }.min() ?? maxFillPhotos) {
-                    let cov = coverage(page.map { photos[$0] })
-                    // Don't close the page if doing so would strand a sub-min
-                    // tail of this event on a lonely page — absorb it instead.
-                    let inClusterLeft = remaining.lazy.filter {
-                        photos[$0].clusterIndex == cluster && !isSolo($0, photos)
-                    }.count
-                    let wouldStrand = inClusterLeft > 0 && inClusterLeft < minFillPhotos
-                    if cov >= targetCoverage && page.count >= minFillPhotos && !wouldStrand { break }
-                    guard let pick = chooseFiller(page: page, remaining: remaining,
-                                                  photos: photos, cluster: cluster,
-                                                  allowCross: cov < targetCoverage,
-                                                  coverage: coverage) else { break }
-                    remaining.removeAll { $0 == pick }
-                    page.append(pick)
-                }
+        var start = 0
+        while start < photos.count {
+            if isSolo(photos[start]) {
+                pages.append([start])
+                start += 1
+            } else {
+                let end = photos[start...].firstIndex(where: isSolo) ?? photos.count
+                pages += split(start..<end, photos: photos, coverage: coverage)
+                start = end
             }
-            pages.append(page)
+        }
+        return pages
+    }
+
+    /// Cheapest split of a solo-free stretch into consecutive pages.
+    private static func split(_ stretch: Range<Int>, photos: [AnalyzedPhoto],
+                              coverage: ([AnalyzedPhoto]) -> Double) -> [[Int]] {
+        // best[i]: cost of the photos from i on, and where the page at i ends.
+        var best = [(cost: Double, end: Int)](repeating: (0, stretch.upperBound),
+                                              count: stretch.count + 1)
+        for start in stretch.reversed() {
+            var choice = (cost: Double.infinity, end: start + 1)
+            var capacity = maxFillPhotos
+            var covered = 0.0
+            for end in (start + 1)...min(start + maxFillPhotos, stretch.upperBound) {
+                let last = photos[end - 1]
+                capacity = min(capacity, pageCapacity(of: last))
+                // A lone photo always gets a page, whatever its capacity.
+                if end - start > max(1, capacity) { break }
+                // `covered` is still the page without `last`: a page its own
+                // event already covers never takes the next event's photos.
+                if end - start > 1, last.clusterIndex != photos[end - 2].clusterIndex,
+                   covered >= targetCoverage { break }
+                covered = coverage(Array(photos[start..<end]))
+                let size = Double(end - start)
+                let cost = size * max(0, targetCoverage - covered)
+                    + (end - start < minFillPhotos ? lonelyCost : 0)
+                    + sizeCost * size * size
+                    + best[end - stretch.lowerBound].cost
+                if cost < choice.cost - 1e-9 { choice = (cost, end) }
+            }
+            best[start - stretch.lowerBound] = choice
+        }
+        var pages: [[Int]] = []
+        var start = stretch.lowerBound
+        while start < stretch.upperBound {
+            let end = best[start - stretch.lowerBound].end
+            pages.append(Array(start..<end))
+            start = end
         }
         return pages
     }
@@ -57,35 +85,8 @@ enum PagePacker {
         return ImportanceWeight.pageCapacity(forUserWeight: weight)
     }
 
-    private static func isSolo(_ i: Int, _ photos: [AnalyzedPhoto]) -> Bool {
-        photos[i].weight >= Paginator.maxWeightPerPage
-            || photos[i].ref.aspectRatio >= BookEngine.panoramaAspectThreshold
-    }
-
-    private static func chooseFiller(page: [Int], remaining: [Int],
-                                     photos: [AnalyzedPhoto], cluster: Int,
-                                     allowCross: Bool,
-                                     coverage: ([AnalyzedPhoto]) -> Double) -> Int? {
-        // A photo whose own capacity is already used up can't join this page.
-        let fits = { (i: Int) in !isSolo(i, photos) && pageCapacity(of: photos[i]) > page.count }
-        let inCluster = remaining.filter { photos[$0].clusterIndex == cluster && fits($0) }
-        if !inCluster.isEmpty {
-            var candidates: Set<Int> = []
-            for o in [Orientation.portrait, .landscape, .square] {
-                if let c = inCluster.first(where: { photos[$0].orientation == o }) { candidates.insert(c) }
-            }
-            if let n = inCluster.first { candidates.insert(n) }
-            var best: Int? = nil
-            var bestCov = -1.0
-            for c in candidates.sorted() {
-                let cov = coverage((page + [c]).map { photos[$0] })
-                if cov > bestCov + 1e-9 { bestCov = cov; best = c }
-            }
-            return best
-        }
-        if allowCross {
-            return remaining.first(where: fits)
-        }
-        return nil
+    private static func isSolo(_ photo: AnalyzedPhoto) -> Bool {
+        photo.weight >= Paginator.maxWeightPerPage
+            || photo.ref.aspectRatio >= BookEngine.panoramaAspectThreshold
     }
 }

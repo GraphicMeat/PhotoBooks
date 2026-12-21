@@ -60,11 +60,11 @@ import UniformTypeIdentifiers
         }.filter { !$0.isEmpty }
     }
 
-    @Test(arguments: ["exifDigitized", "xmpCreateDate", "exifOriginal"])
-    func exportedHolidayFolderReadsInCaptureOrder(field: String) async throws {
+    @Test(arguments: ["exifDigitized", "xmpCreateDate", "exifOriginal"], [nil, 5])
+    func exportedHolidayFolderReadsInCaptureOrder(field: String, portraitEvery: Int?) async throws {
         let folder = try FixtureFactory.makeTempFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let truth = try writeHoliday(folder, portraitEvery: nil) { exif in
+        let truth = try writeHoliday(folder, portraitEvery: portraitEvery) { exif in
             switch field {
             case "exifDigitized": return (nil, exif, [:])
             case "xmpCreateDate":

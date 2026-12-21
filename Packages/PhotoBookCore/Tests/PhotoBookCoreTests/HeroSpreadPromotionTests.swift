@@ -129,9 +129,10 @@ import Testing
         let hex = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         // Baseline hash from pre-B4 code (see test doc), re-captured for the
         // schema v5 → v6 stamp (spine text style), then for the new
-        // `style.photoOrder` key (always encoded). If you intentionally changed engine or serialization output,
+        // `style.photoOrder` key (always encoded), then for pages packed strictly
+        // in sequence order (issue #6). If you intentionally changed engine or serialization output,
         // re-capture this hash from the new baseline; an UNEXPECTED change here
         // is a determinism regression.
-        #expect(hex == "89dc1383224f4d99f342f043f8ebc722a05857cb20cd7560cfc52fe40beef040")
+        #expect(hex == "734c4e2f2b17a8e2283295b077ce6951f5dc25d7870ecc88ae267fd3247cf703", "got \(hex)")
     }
 }

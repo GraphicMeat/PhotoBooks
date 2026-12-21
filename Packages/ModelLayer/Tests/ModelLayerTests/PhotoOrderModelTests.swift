@@ -15,8 +15,6 @@ import Testing
         let photos = (0..<12).map { index in
             PhotoRef(id: PhotoID(rawValue: "o\(index)"),
                      source: .file(bookmark: Data([UInt8(index)])),
-                     // One orientation: the packer regroups mixed orientations
-                     // inside an event by fit, which would blur the order check.
                      pixelWidth: 1600, pixelHeight: 1000,
                      captureDate: Date(timeIntervalSinceReferenceDate: Double(index) * 3600))
         }

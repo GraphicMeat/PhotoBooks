@@ -19,18 +19,19 @@ import Testing
     }
 
     @Test func capsAtEight() {
-        let photos = (0..<10).map { photo("p\($0)", cluster: 0) }
-        #expect(PagePacker.pack(photos: photos) { _ in 0.1 }.first?.count == 8)
+        let photos = (0..<16).map { photo("p\($0)", cluster: 0) }
+        // Only a crowded page is covered, so pages grow, but never past 8.
+        let groups = PagePacker.pack(photos: photos) { Double($0.count) / 10 }
+        #expect(groups.map(\.count) == [8, 8])
     }
 
-    @Test func bestFillPicksByOrientation() {
+    /// A better-fitting photo from later in the event never jumps the queue.
+    @Test func neverReordersToFitOrientation() {
         let photos = [photo("a", cluster: 0, orientation: .landscape),
                       photo("b", cluster: 0, orientation: .landscape),
                       photo("c", cluster: 0, orientation: .portrait, aspect: 0.75)]
         let cov: ([AnalyzedPhoto]) -> Double = { $0.contains { $0.orientation == .portrait } ? 0.9 : 0.3 }
-        // Best-fill pulls the portrait (index 2) ahead of the landscape (index 1);
-        // the min-fill of 3 then takes the last photo too → order [0, 2, 1].
-        #expect(PagePacker.pack(photos: photos, coverage: cov).first == [0, 2, 1])
+        #expect(PagePacker.pack(photos: photos, coverage: cov) == [[0, 1, 2]])
     }
 
     /// A normal page never stops at 1–2 photos just because a single photo
@@ -50,12 +51,19 @@ import Testing
         #expect(groups == [[0, 1, 2, 3]])
     }
 
+    /// Photos before a hero are shared out so none is left on a lonely page.
+    @Test func noLonelyPageBeforeHero() {
+        let photos = (0..<7).map { photo("p\($0)", cluster: 0) } + [photo("hero", cluster: 0, weight: 8)]
+        let groups = PagePacker.pack(photos: photos) { $0.count == 5 ? 0.85 : 0.7 }
+        #expect(groups.map(\.count) == [3, 4, 1] || groups.map(\.count) == [4, 3, 1])
+    }
+
     @Test func heroIsAlwaysSolo() {
         let photos = [photo("a", cluster: 0), photo("hero", cluster: 0, weight: 6),
                       photo("b", cluster: 0), photo("c", cluster: 0)]
         let groups = PagePacker.pack(photos: photos) { _ in 0.1 }
-        #expect(groups.contains([1]))
-        #expect(groups.allSatisfy { $0 == [1] || !$0.contains(1) })
+        // Photos after the hero stay after it.
+        #expect(groups == [[0], [1], [2, 3]])
     }
 
     @Test func panoramaIsAlwaysSolo() {

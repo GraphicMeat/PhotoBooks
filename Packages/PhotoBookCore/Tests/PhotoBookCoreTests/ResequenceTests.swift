@@ -10,8 +10,6 @@ import Testing
     /// Id "p<N>" is taken N hours after the reference date: higher N = newer.
     private func photo(_ n: Int) -> PhotoRef {
         PhotoRef(id: PhotoID(rawValue: "p\(n)"), source: .file(bookmark: Data()),
-                 // One orientation: the packer regroups mixed orientations
-                 // inside an event by fit, which would blur the order check.
                  pixelWidth: 4000, pixelHeight: 3000,
                  captureDate: Date(timeIntervalSinceReferenceDate: Double(n) * 3600))
     }
