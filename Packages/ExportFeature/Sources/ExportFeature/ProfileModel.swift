@@ -261,11 +261,19 @@ final class ProfileModel {
     }
     var emailText = ""
 
+    /// Seconds until another code may be asked for; 0 when Send works.
+    private(set) var resendWait = 0
+    static let resendPause = 30
+
     @ObservationIgnored private let now: @MainActor () -> Date
+    /// Waits one second of the countdown.
+    @ObservationIgnored private let second: @MainActor () async -> Void
 
     init(credits: CreditsAccount, book: ExportModel?, storeKind: StoreKind,
-         now: @escaping @MainActor () -> Date = Date.init) {
+         now: @escaping @MainActor () -> Date = Date.init,
+         second: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(1)) }) {
         self.credits = credits
+        self.second = second
         self.book = book
         self.storeKind = storeKind
         self.now = now
@@ -307,7 +315,7 @@ final class ProfileModel {
             return ProfileActionState(action: .submit, enabled: mayChange && !Self.trimmed(recoveryCodeText).isEmpty,
                                       running: call == .recover)
         case .resendCode:
-            return ProfileActionState(action: .submit, enabled: free && Self.looksLikeEmail(emailText),
+            return ProfileActionState(action: .submit, enabled: free && resendWait == 0 && Self.looksLikeEmail(emailText),
                                       running: call == .resend)
         case .packs, nil:
             return nil
@@ -469,10 +477,11 @@ final class ProfileModel {
 
     func sendRecoveryEmail() async {
         let email = Self.trimmed(emailText)
-        guard storeKind == .direct, Self.looksLikeEmail(email) else { return }
+        guard storeKind == .direct, resendWait == 0, Self.looksLikeEmail(email) else { return }
         await run(.resend) {
             do {
                 try await credits.resendRecoveryCode(email: email)
+                pauseResend()
                 // The same words whether or not the address is known.
                 notice = ProfileNotice(tone: .info, systemImage: "envelope",
                                        text: String(localized: "If we know this address, a new code is on its way.",
@@ -481,6 +490,17 @@ final class ProfileModel {
                 notice = Self.warning(String(localized: "Check the email address.", bundle: .module))
             } catch {
                 notice = Self.failure(error)
+            }
+        }
+    }
+
+    /// The mail needs a moment to arrive: no second one right away.
+    private func pauseResend() {
+        resendWait = Self.resendPause
+        Task { [weak self, second] in
+            while let left = self?.resendWait, left > 0 {
+                await second()
+                self?.resendWait = left - 1
             }
         }
     }

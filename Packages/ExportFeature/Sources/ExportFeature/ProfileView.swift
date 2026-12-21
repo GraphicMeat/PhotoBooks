@@ -407,10 +407,10 @@ struct ProfileScreen: View {
         }
     }
 
-    private func submitButton(_ title: String, help: String, identifier: String,
+    private func submitButton(_ title: String, help: String, identifier: String, wait: Int = 0,
                               action: @escaping () async -> Void) -> some View {
         ProfileButton(state: model.submit ?? ProfileActionState(action: .submit, enabled: false),
-                      title: title, help: help, identifier: identifier) {
+                      title: title, help: help, identifier: identifier, wait: wait) {
             Task { await action() }
         }
         .buttonStyle(.borderedProminent)
@@ -500,7 +500,7 @@ struct ProfileScreen: View {
                 .accessibilityIdentifier("profile-email-field")
             submitButton(String(localized: "Send", bundle: .module),
                          help: String(localized: "Email a new recovery code to this address", bundle: .module),
-                         identifier: "profile-send-code") { await model.sendRecoveryEmail() }
+                         identifier: "profile-send-code", wait: model.resendWait) { await model.sendRecoveryEmail() }
             Text("We send at most one code every 10 minutes, and 3 a day.", bundle: .module)
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -579,11 +579,14 @@ private struct ProfileButton: View {
     let title: String
     let help: String
     let identifier: String
+    /// Seconds until the button works again, counted down on it.
+    var wait = 0
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(verbatim: title)
+            Text(verbatim: wait > 0 ? "\(title) (\(wait))" : title)
+                .monospacedDigit()
                 .opacity(state.running ? 0 : 1)
                 .overlay {
                     if state.running { ProgressView().controlSize(.small) }

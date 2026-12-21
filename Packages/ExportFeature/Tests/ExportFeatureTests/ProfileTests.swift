@@ -83,9 +83,10 @@ private final class Harness {
         return account
     }
 
-    func model(_ credits: CreditsAccount, _ kind: StoreKind, book: ExportModel? = nil) -> ProfileModel {
+    func model(_ credits: CreditsAccount, _ kind: StoreKind, book: ExportModel? = nil,
+               second: @escaping @MainActor () async -> Void = { await Task.yield() }) -> ProfileModel {
         let clock = clock
-        return ProfileModel(credits: credits, book: book, storeKind: kind, now: { clock.now })
+        return ProfileModel(credits: credits, book: book, storeKind: kind, now: { clock.now }, second: second)
     }
 }
 
@@ -753,11 +754,55 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         model.emailText = "buyer@example.com"
         await model.sendRecoveryEmail()
         let known = model.notice
+        try await waitUntil { model.resendWait == 0 }
         model.emailText = "stranger@example.com"
         await model.sendRecoveryEmail()
         #expect(model.notice == known)
         #expect(known?.text == "If we know this address, a new code is on its way.")
         #expect(await h.server.count(.resendRecoveryCode) == 2)
+    }
+
+    /// Seconds that pass only when the test says so.
+    @MainActor private final class Seconds {
+        var ready = 0
+        func pass() async {
+            while ready == 0 { try? await Task.sleep(for: .milliseconds(1)) }
+            ready -= 1
+        }
+    }
+
+    @Test func sendWaitsThirtySecondsAfterACodeWasSent() async throws {
+        let h = Harness()
+        let direct = try await h.credits(.direct, books: nil)
+        let seconds = Seconds()
+        let model = h.model(direct, .direct, second: { await seconds.pass() })
+        await model.toggle(.resendCode)
+        model.emailText = "buyer@example.com"
+        await model.sendRecoveryEmail()
+        #expect(model.resendWait == 30)
+        #expect(model.submit?.enabled == false)
+
+        // Neither the button nor Return sends during the pause.
+        await model.sendRecoveryEmail()
+        #expect(await h.server.count(.resendRecoveryCode) == 1)
+        seconds.ready = 29
+        try await waitUntil { model.resendWait == 1 }
+        #expect(model.submit?.enabled == false)
+        seconds.ready = 1
+        try await waitUntil { model.resendWait == 0 }
+        #expect(model.submit?.enabled == true)
+    }
+
+    @Test func aFailedSendCanBeTriedAgainAtOnce() async throws {
+        let h = Harness()
+        let direct = try await h.credits(.direct, books: nil)
+        let model = h.model(direct, .direct)
+        await model.toggle(.resendCode)
+        model.emailText = "buyer@example.com"
+        await h.server.fail(.resendRecoveryCode, .before(.server("bad_request")))
+        await model.sendRecoveryEmail()
+        #expect(model.resendWait == 0)
+        #expect(model.submit?.enabled == true)
     }
 
     @Test func theServersLimitsGetAShortLine() async throws {
