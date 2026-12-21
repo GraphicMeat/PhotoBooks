@@ -190,6 +190,10 @@ targets:
           "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": true
     info:
       path: App/Info.plist
+      properties:
+        # StoreKit lists finished consumables (the old tips, used book packs)
+        # in Transaction.all only with this key.
+        SKIncludeConsumableInAppPurchaseHistory: true
 
   # Developer ID / notarized DMG flavor with the Sparkle auto-updater.
   PhotoBooks-Direct:
