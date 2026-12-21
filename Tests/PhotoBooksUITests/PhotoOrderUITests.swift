@@ -31,12 +31,12 @@ final class PhotoOrderUITests: XCTestCase {
             .appendingPathComponent("PhotoBooksOrderUITests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        for index in 0..<6 {
+        for index in 0..<12 {
             try writeFixtureImage(
                 at: folder.appendingPathComponent("fixture-\(index).png"),
                 width: index.isMultiple(of: 2) ? 320 : 240,
                 height: index.isMultiple(of: 2) ? 240 : 320,
-                red: CGFloat(index) / 6)
+                red: CGFloat(index) / 12)
         }
 
         let app = XCUIApplication()
@@ -60,13 +60,18 @@ final class PhotoOrderUITests: XCTestCase {
         let bookMenu = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'toolbar-book-menu'")).firstMatch
         XCTAssertTrue(bookMenu.waitForExistence(timeout: 5), "Book toolbar menu missing")
-        bookMenu.click()
 
         // The Picker renders as a submenu item (or a popup); open it, pick Newest First.
         let picker = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'toolbar-photo-order-book'")).firstMatch
-        XCTAssertTrue(picker.waitForExistence(timeout: 5), "Photo Order picker missing")
-        picker.click()
+        // A click while the toolbar redraws can be lost: click once more then.
+        func openPicker() {
+            bookMenu.click()
+            if !picker.waitForExistence(timeout: 5) { bookMenu.click() }
+            XCTAssertTrue(picker.waitForExistence(timeout: 5), "Photo Order picker missing")
+            picker.click()
+        }
+        openPicker()
         let newest = app.menuItems["Newest First"]
         XCTAssertTrue(newest.waitForExistence(timeout: 5), "Newest First item missing")
         let shot = XCTAttachment(screenshot: app.screenshot())
@@ -76,9 +81,7 @@ final class PhotoOrderUITests: XCTestCase {
         newest.click()
 
         // Re-open: Newest First is now the checked choice.
-        bookMenu.click()
-        XCTAssertTrue(picker.waitForExistence(timeout: 5))
-        picker.click()
+        openPicker()
         let checked = app.menuItems["Newest First"]
         XCTAssertTrue(checked.waitForExistence(timeout: 5))
         let after = XCTAttachment(screenshot: app.screenshot())
