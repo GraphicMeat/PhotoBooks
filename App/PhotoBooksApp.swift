@@ -211,6 +211,7 @@ private struct OfflineAtPurchase: AppStoreTransactions {
 
     func unfinished() async -> [StoreTransaction] { await base.unfinished() }
     func currentEntitlements() async -> [StoreTransaction] { await base.currentEntitlements() }
+    func history() async -> [StoreTransaction] { await base.history() }
     func updates() -> AsyncStream<StoreTransaction> { base.updates() }
 }
 #endif

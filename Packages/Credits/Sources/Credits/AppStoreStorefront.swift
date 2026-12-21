@@ -13,7 +13,12 @@ extension BookPack {
         }
     }
 
+    /// What a purchase of this product gives. An old tip gives lifetime.
     public init?(appStoreProductID: String) {
+        if AppStoreStorefront.retiredTipProductIDs.contains(appStoreProductID) {
+            self = .lifetime
+            return
+        }
         guard let pack = Self.allCases.first(where: { $0.appStoreProductID == appStoreProductID }) else { return nil }
         self = pack
     }
@@ -88,6 +93,9 @@ public protocol AppStoreTransactions: Sendable {
     func appTransaction(refresh: Bool) async throws -> AppTransactionInfo
     func unfinished() async -> [StoreTransaction]
     func currentEntitlements() async -> [StoreTransaction]
+    /// `Transaction.all`: with `SKIncludeConsumableInAppPurchaseHistory` in
+    /// the Info.plist, finished consumables too.
+    func history() async -> [StoreTransaction]
     /// `Transaction.updates`. Each call is a new listener.
     func updates() -> AsyncStream<StoreTransaction>
 }
@@ -131,8 +139,8 @@ public final class AppStoreStorefront: Storefront {
 
     private let state = Mutex(State())
 
-    /// The six tips sold before book credits. StoreKit may still deliver
-    /// one (a late Ask to Buy, a refund): it is finished, never sent.
+    /// The six tips sold before book credits. Whoever bought one has
+    /// lifetime: they are sent like a lifetime purchase, refunds too.
     public static let retiredTipProductIDs: Set<String> = Set(
         ["coffee", "burger", "steak", "bbq", "brisket", "feast"].map { "com.graphicMeat.PhotoBooks.tip.\($0)" })
 
@@ -226,7 +234,8 @@ public final class AppStoreStorefront: Storefront {
     }
 
     /// Once per app, however often it is called: sends unfinished
-    /// transactions and a lifetime pack from `currentEntitlements`, then
+    /// transactions, a lifetime pack from `currentEntitlements` and old tips
+    /// from the purchase history, then
     /// listens to `Transaction.updates` for good. Returns the first pass, so
     /// a caller can wait for it.
     @MainActor @discardableResult
@@ -251,6 +260,7 @@ public final class AppStoreStorefront: Storefront {
             where BookPack(appStoreProductID: transaction.productID) == .lifetime {
                 await self.handle(transaction, account: account, unfinished: false, retryingRefused: false)
             }
+            await self.submitOldTips(to: account, retryingRefused: false)
         }
     }
 
@@ -262,10 +272,21 @@ public final class AppStoreStorefront: Storefront {
         for transaction in await transactions.unfinished() {
             await handle(transaction, account: account, unfinished: true, retryingRefused: retryingRefused)
         }
+        if retryingRefused { await submitOldTips(to: account, retryingRefused: true) }
+    }
+
+    /// Tips were finished when they were bought, so only the history has
+    /// them. The server counts each once, however often it is sent.
+    @MainActor
+    private func submitOldTips(to account: CreditsAccount, retryingRefused: Bool) async {
+        for transaction in await transactions.history()
+        where Self.retiredTipProductIDs.contains(transaction.productID) {
+            await handle(transaction, account: account, unfinished: false, retryingRefused: retryingRefused)
+        }
     }
 
     /// A pack (refunds too) goes to the server and is finished once counted.
-    /// An old tip is only finished. Anything else is left alone.
+    /// Anything else is left alone.
     /// - Parameter unfinished: StoreKit still holds it as unpaid-out, so a
     ///   temporary failure shows the payment as on its way.
     @MainActor
@@ -273,12 +294,7 @@ public final class AppStoreStorefront: Storefront {
                         unfinished: Bool, retryingRefused: Bool) async {
         guard claim(transaction.id) else { return }
         defer { release(transaction.id) }
-        guard let pack = BookPack(appStoreProductID: transaction.productID) else {
-            if Self.retiredTipProductIDs.contains(transaction.productID) {
-                await transaction.finish()
-            }
-            return
-        }
+        guard let pack = BookPack(appStoreProductID: transaction.productID) else { return }
         if !retryingRefused, state.withLock({ $0.refused.contains(transaction.id) }) { return }
         do {
             _ = try await account.submitAppStoreTransaction(encode(transaction, pack),
@@ -356,6 +372,12 @@ public struct StoreKitTransactions: AppStoreTransactions {
     public func currentEntitlements() async -> [StoreTransaction] {
         var found: [StoreTransaction] = []
         for await result in Transaction.currentEntitlements { found.append(Self.transaction(result)) }
+        return found
+    }
+
+    public func history() async -> [StoreTransaction] {
+        var found: [StoreTransaction] = []
+        for await result in Transaction.all { found.append(Self.transaction(result)) }
         return found
     }
 

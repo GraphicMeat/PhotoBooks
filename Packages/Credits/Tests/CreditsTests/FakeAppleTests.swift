@@ -88,7 +88,7 @@ import Testing
     @Test func aSignedFormWithoutAPackIsRefused() async throws {
         let server = FakeCreditsServer()
         let grant = try await server.appleWallet(appTransaction: appTransaction("0", requestDate: 1))
-        let tip = try jws(["productId": "com.graphicMeat.PhotoBooks.tip.coffee", "originalTransactionId": "3"])
+        let tip = try jws(["productId": "com.graphicMeat.PhotoBooks.tip.tofu", "originalTransactionId": "3"])
         await #expect(throws: CreditsError.server("not_verified")) {
             try await server.submitAppleTransaction(tip, secret: grant.secret)
         }

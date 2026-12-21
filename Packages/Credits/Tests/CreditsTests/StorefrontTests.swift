@@ -16,6 +16,7 @@ private final class FakeTransactions: AppStoreTransactions {
         var unfinished: [UInt64: StoreTransaction] = [:]
         var finished: [UInt64] = []
         var entitlements: [StoreTransaction] = []
+        var history: [StoreTransaction] = []
         var purchases: [String] = []
         var tokens: [UUID] = []
         var appTransactionCalls: [Bool] = []
@@ -72,6 +73,8 @@ private final class FakeTransactions: AppStoreTransactions {
             }
         }
     }
+
+    func addHistory(_ transaction: StoreTransaction) { state.withLock { $0.history.append(transaction) } }
 
     func addEntitlement(_ transaction: StoreTransaction) { state.withLock { $0.entitlements.append(transaction) } }
 
@@ -132,6 +135,10 @@ private final class FakeTransactions: AppStoreTransactions {
 
     func currentEntitlements() async -> [StoreTransaction] {
         state.withLock { $0.entitlements }
+    }
+
+    func history() async -> [StoreTransaction] {
+        state.withLock { $0.history }
     }
 
     func updates() -> AsyncStream<StoreTransaction> {
@@ -839,23 +846,60 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
             ["coffee", "burger", "steak", "bbq", "brisket", "feast"].map { "com.graphicMeat.PhotoBooks.tip.\($0)" }))
     }
 
-    /// Old tips the store still delivers are finished quietly and never sent.
-    @Test func anOldTipIsFinishedAndNeverSubmitted() async throws {
+    /// Tips were finished when they were bought: only the history has them.
+    @Test(arguments: AppStoreStorefront.retiredTipProductIDs.sorted())
+    func anOldTipGivesLifetimeAtLaunch(tip: String) async throws {
         let h = Harness()
         let (account, _, lifecycle) = h.appStore()
-        for tip in AppStoreStorefront.retiredTipProductIDs.sorted() { h.store.makeTransaction(tip) }
+        h.store.addHistory(h.store.makeTransaction(tip, unfinished: false))
 
         await lifecycle.launch()
         await lifecycle.listenerStart?.value
-        h.store.pushUpdate(h.store.makeTransaction("com.graphicMeat.PhotoBooks.tip.steak", revoked: true,
-                                                   unfinished: false))
-        await eventually { Set(h.store.finished) == Set(1...7) }
+        await account.refresh()
 
-        #expect(Set(h.store.finished) == Set(1...7))
-        #expect(await h.server.count(.submitAppleTransaction) == 0)
-        #expect(account.account?.booksLeft == 0)
+        #expect(account.account?.unlimited == .lifetime)
+        #expect(await h.server.count(.submitAppleTransaction) == 1)
         #expect(!account.paymentPending)
         #expect(account.paymentProblem == nil)
+    }
+
+    /// Books bought before are in the wallet already.
+    @Test func otherPurchasesInTheHistoryAreNotSentAgain() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        h.store.addHistory(h.store.makeTransaction(BookPack.books3.appStoreProductID, unfinished: false))
+
+        await lifecycle.launch()
+        await lifecycle.listenerStart?.value
+
+        #expect(await h.server.count(.submitAppleTransaction) == 0)
+        #expect(account.account?.unlimited == nil)
+    }
+
+    @Test func aRestoreSendsOldTips() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await lifecycle.listenerStart?.value
+        h.store.addHistory(h.store.makeTransaction("com.graphicMeat.PhotoBooks.tip.steak", unfinished: false))
+
+        try await account.restore()
+
+        #expect(account.account?.unlimited == .lifetime)
+    }
+
+    /// An Ask to Buy approved late.
+    @Test func aTipThatArrivesLateGivesLifetimeAndIsFinished() async throws {
+        let h = Harness()
+        let (account, _, lifecycle) = h.appStore()
+        await lifecycle.launch()
+        await lifecycle.listenerStart?.value
+
+        h.store.pushUpdate(h.store.makeTransaction("com.graphicMeat.PhotoBooks.tip.coffee"))
+        await eventually { h.store.finished == [1] }
+        await account.refresh()
+
+        #expect(account.account?.unlimited == .lifetime)
     }
 
     @Test func aRefundIsSubmittedThenFinished() async throws {
@@ -874,7 +918,6 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
         let h = Harness()
         let (account, _, lifecycle) = h.appStore()
         h.store.addEntitlement(h.store.makeTransaction(BookPack.lifetime.appStoreProductID, unfinished: false))
-        h.store.addEntitlement(h.store.makeTransaction("com.graphicMeat.PhotoBooks.tip.coffee", unfinished: false))
 
         await lifecycle.launch()
         await lifecycle.listenerStart?.value
@@ -1273,7 +1316,7 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
             "com.graphicMeat.PhotoBooks.books.1", "com.graphicMeat.PhotoBooks.books.3",
             "com.graphicMeat.PhotoBooks.books.10", "com.graphicMeat.PhotoBooks.lifetime"
         ])
-        #expect(BookPack(appStoreProductID: "com.graphicMeat.PhotoBooks.tip.coffee") == nil)
+        #expect(BookPack(appStoreProductID: "com.graphicMeat.PhotoBooks.tip.coffee") == .lifetime)
         // The tips are no longer sold.
         #expect(products.allSatisfy { !AppStoreStorefront.retiredTipProductIDs.contains($0.productID) })
         #expect(products.count == BookPack.allCases.count)
