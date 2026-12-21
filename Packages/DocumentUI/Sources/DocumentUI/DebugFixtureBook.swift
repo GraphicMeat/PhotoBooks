@@ -42,7 +42,9 @@ public enum DebugFixtureBook {
         // `-ScreenshotBookTitle <title>` names the book for marketing captures.
         let title = UserDefaults.standard.string(forKey: "ScreenshotBookTitle")
             ?? (UserDefaults.standard.bool(forKey: "ScreenshotMode") ? "Summer Stories" : "Fixture Book")
-        guard UserDefaults.standard.bool(forKey: "ScreenshotMode"), refs.count >= 12 else {
+        // `-unplacedPhotos <count>` leaves the last photos in the tray.
+        let requested = UserDefaults.standard.integer(forKey: "unplacedPhotos")
+        guard requested > 0 || (UserDefaults.standard.bool(forKey: "ScreenshotMode") && refs.count >= 12) else {
             return BookEngine().makeBook(title: title, photos: refs, preset: preset,
                                          style: .standard, seed: 1)
         }
@@ -50,7 +52,7 @@ public enum DebugFixtureBook {
         // Keep a handful deliberately unplaced so the screenshot tray shows
         // real choices. They remain in the library (and resolve normally via
         // AppImageStore) but are not handed to the initial layout engine.
-        let unplacedCount = min(8, max(4, refs.count / 6))
+        let unplacedCount = requested > 0 ? min(requested, refs.count) : min(8, max(4, refs.count / 6))
         let placed = Array(refs.dropLast(unplacedCount))
         let unplaced = Array(refs.suffix(unplacedCount))
         var book = BookEngine().makeBook(title: title, photos: placed, preset: preset,
