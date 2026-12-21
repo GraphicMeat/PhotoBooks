@@ -173,6 +173,7 @@ jobs:
             gh release upload "$TAG" "$DMG" "$APPCAST" --clobber
           else
             gh release create "$TAG" "$DMG" "$APPCAST" \
+              --target "$GITHUB_SHA" \
               --title "PhotoBooks $TAG" \
               --generate-notes \
               $DRAFT_FLAG
