@@ -201,6 +201,41 @@ private final class CreditsHarness {
         #expect(model.phase == .preflight)
     }
 
+    @Test func backWalksThroughEveryStepOfALockedBook() async throws {
+        let h = CreditsHarness()
+        let model = model(BookDocument(book: book()), credits: try await h.account(books: 1))
+        model.goBack()
+        #expect(model.phase == .idle)
+        model.begin(.digital)
+        model.goBack()
+        #expect(model.phase == .preflight, "The first step has nothing before it")
+        model.continueFromPreflight()
+        model.continueFromBook()
+        model.goBack()
+        #expect(model.phase == .book)
+        model.goBack()
+        #expect(model.phase == .preflight)
+
+        // Paid on the step: back and forward again still works.
+        model.continueFromPreflight()
+        await model.useCredit(undoManager: nil)
+        #expect(model.entitlement == .unlocked(newPhotos: 0))
+        model.goBack()
+        #expect(model.phase == .preflight)
+        model.continueFromPreflight()
+        #expect(model.phase == .book)
+    }
+
+    @Test func backSkipsTheBookStepWhenTheExportHasNone() async throws {
+        let h = CreditsHarness()
+        let model = model(BookDocument(book: book()), credits: try await h.account(books: 0, lifetime: true))
+        model.begin(.digital)
+        model.continueFromPreflight()
+        #expect(model.phase == .choosingDestination)
+        model.goBack()
+        #expect(model.phase == .preflight)
+    }
+
     @Test func aBookWithoutPlacedPhotosIsLocked() async throws {
         let h = CreditsHarness()
         let model = model(BookDocument(book: book(photos: 0)), credits: try await h.account(books: 3))

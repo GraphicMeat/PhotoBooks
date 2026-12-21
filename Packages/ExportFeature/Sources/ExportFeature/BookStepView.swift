@@ -220,6 +220,7 @@ struct BookStepView: View {
         let storeKind = storeKind
         return BookStepScreen.Actions(
             cancel: { model.dismissFlow() },
+            back: { model.goBack() },
             continueExport: { model.continueFromBook() },
             useCredit: {
                 Task { await controller.useCredit(undoManager: undoManager, storeKind: storeKind, shown: shown) }
@@ -237,6 +238,7 @@ struct BookStepView: View {
 struct BookStepScreen: View {
     struct Actions {
         var cancel: () -> Void
+        var back: () -> Void
         var continueExport: () -> Void
         var useCredit: () -> Void
         var tryAgain: () -> Void
@@ -261,7 +263,8 @@ struct BookStepScreen: View {
     @FocusState private var focus: Focus?
 
     var body: some View {
-        ExportStepLayout(tracker: tracker, title: title) {
+        ExportStepLayout(tracker: tracker, title: title, onBack: actions.back,
+                         onOpenAccount: opensAccountFromFooter ? nil : actions.openProfile) {
             content
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("export-book-step")
@@ -269,6 +272,11 @@ struct BookStepScreen: View {
             footerButtons
         }
         .defaultFocus($focus, .cancel)
+    }
+
+    /// The recovery code state asks for the account in the footer already.
+    private var opensAccountFromFooter: Bool {
+        footer.buttons.contains { $0.role == .openProfile }
     }
 
     // MARK: Text

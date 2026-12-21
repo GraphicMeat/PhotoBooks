@@ -50,17 +50,24 @@ enum ScrollEdge {
 
 /// One export step: tracker, title, a scrolling reading area, and a
 /// trailing action row that wraps onto lines of its own when it is too
-/// wide (iPhone).
+/// wide (iPhone). Back stands apart at the leading edge.
 struct ExportStepLayout<Content: View, Actions: View>: View {
     let tracker: ExportStepTracker
     let title: String
+    /// Goes to the step before; nil on the first one.
+    let onBack: (() -> Void)?
+    /// Opens "Books and purchases" from a button next to the title.
+    let onOpenAccount: (() -> Void)?
     let content: Content
     let actions: Actions
 
     init(tracker: ExportStepTracker, title: String,
+         onBack: (() -> Void)? = nil, onOpenAccount: (() -> Void)? = nil,
          @ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions) {
         self.tracker = tracker
         self.title = title
+        self.onBack = onBack
+        self.onOpenAccount = onOpenAccount
         self.content = content()
         self.actions = actions()
     }
@@ -69,11 +76,15 @@ struct ExportStepLayout<Content: View, Actions: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             tracker
                 .padding(.bottom, 24)
-            Text(title)
-                .font(.title2.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 24)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(title)
+                    .font(.title2.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let onOpenAccount { AccountButton(action: onOpenAccount) }
+            }
+            .padding(.bottom, 24)
             ScrollView {
                 content
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -85,14 +96,66 @@ struct ExportStepLayout<Content: View, Actions: View>: View {
             // One layout, not ViewThatFits: ViewThatFits keeps a copy of
             // every button for its other candidate, so each keyboard
             // shortcut would be registered twice.
-            ExportFooterLayout {
-                actions
+            HStack(alignment: .top, spacing: 12) {
+                if let onBack {
+                    Button(String(localized: "Back", bundle: .module), action: onBack)
+                        .fixedSize()
+                        .help(Text("Go to the step before", bundle: .module))
+                        .accessibilityIdentifier("export-step-back")
+                }
+                ExportFooterLayout {
+                    actions
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .trailing)
             .controlSize(.large)
             .buttonStyle(.bordered)
             .padding(.top, 16)
+        }
+    }
+}
+
+/// Opens "Books and purchases": the books left, and the recovery code for
+/// someone who paid before. Its name shows where there is room for it.
+private struct AccountButton: View {
+    let action: () -> Void
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var isCompact: Bool { sizeClass == .compact }
+    #else
+    private let isCompact = false
+    #endif
+
+    private var name: Text { Text("Books and purchases", bundle: .module) }
+
+    var body: some View {
+        Button(action: action) {
+            if isCompact {
+                Image(systemName: "person.crop.circle")
+                    .font(.title2)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            } else {
+                Label { name } icon: { Image(systemName: "person.crop.circle") }
+            }
+        }
+        .modifier(AccountButtonStyle(isCompact: isCompact))
+        .fixedSize()
+        .accessibilityLabel(name)
+        .help(Text("See your books left or enter a recovery code", bundle: .module))
+        .accessibilityIdentifier("export-account")
+    }
+}
+
+private struct AccountButtonStyle: ViewModifier {
+    let isCompact: Bool
+
+    func body(content: Content) -> some View {
+        if isCompact {
+            content.buttonStyle(.borderless)
+        } else {
+            content.buttonStyle(.bordered).controlSize(.large)
         }
     }
 }

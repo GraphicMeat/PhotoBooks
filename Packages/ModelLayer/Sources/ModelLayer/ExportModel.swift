@@ -175,8 +175,12 @@ public final class ExportModel {
         destinationAccess = nil
         bookStepError = nil
         showsBookStep = !entitlement.isClean
+        checkBook()
+    }
+
+    private func checkBook() {
         issues = Preflight.check(document.book, preset: preset,
-                                 sponsorPages: showsBookStep ? Sponsorship.printedPageCount : 0)
+                                 sponsorPages: entitlement.isClean ? 0 : Sponsorship.printedPageCount)
         phase = .preflight
     }
 
@@ -191,6 +195,22 @@ public final class ExportModel {
     public func continueFromBook() {
         guard phase == .book else { return }
         phase = .choosingDestination
+    }
+
+    /// One step back. The first step, a running export and a finished one
+    /// have none: a running export is cancelled instead.
+    public func goBack() {
+        switch phase {
+        case .book:
+            // Checked again: a credit used on the step removed the sponsor pages.
+            checkBook()
+        case .choosingDestination:
+            if showsBookStep { phase = .book } else { checkBook() }
+        case .failed:
+            phase = .choosingDestination
+        case .idle, .preflight, .exporting, .finished:
+            break
+        }
     }
 
     /// Spends a credit on the photos placed now and adds the receipt to the

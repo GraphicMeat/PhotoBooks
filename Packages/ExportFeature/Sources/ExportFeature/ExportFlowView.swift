@@ -117,10 +117,11 @@ public struct ExportFlowView: View {
 
     /// A stable reading area and trailing action row across export steps.
     private func stepLayout<Content: View, Actions: View>(
-        title: String, @ViewBuilder content: () -> Content,
+        title: String, canGoBack: Bool = false, @ViewBuilder content: () -> Content,
         @ViewBuilder actions: () -> Actions
     ) -> some View {
-        ExportStepLayout(tracker: tracker, title: title, content: content, actions: actions)
+        ExportStepLayout(tracker: tracker, title: title, onBack: canGoBack ? { model.goBack() } : nil,
+                         content: content, actions: actions)
     }
 
     private var cancelButton: some View {
@@ -217,7 +218,7 @@ public struct ExportFlowView: View {
             BookStepView(model: model, credits: credits, tracker: tracker, onOpenProfile: onOpenProfile)
         } else {
             // No account in this window (never in the app): the free export only.
-            stepLayout(title: String(localized: "Remove the sponsor pages", bundle: .module)) {
+            stepLayout(title: String(localized: "Remove the sponsor pages", bundle: .module), canGoBack: true) {
                 Text("Free exports include sponsor pages. Pay once for this book to remove them, in every format.", bundle: .module)
                     .fixedSize(horizontal: false, vertical: true)
             } actions: {
@@ -231,7 +232,7 @@ public struct ExportFlowView: View {
     // MARK: 3 — destination
 
     private var destinationStep: some View {
-        stepLayout(title: String(localized: "Choose export type", bundle: .module)) {
+        stepLayout(title: String(localized: "Choose export type", bundle: .module), canGoBack: true) {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(ExportModel.ExportTarget.allCases, id: \.self) { target in
                     Button {
@@ -310,7 +311,7 @@ public struct ExportFlowView: View {
     // MARK: 5 — failure (success lives in ThankYouView)
 
     private func failureStep(message: String, retryIDs: [PhotoID]) -> some View {
-        stepLayout(title: String(localized: "Export failed", bundle: .module)) {
+        stepLayout(title: String(localized: "Export failed", bundle: .module), canGoBack: true) {
             Label(message, systemImage: "exclamationmark.octagon.fill")
                 .foregroundStyle(.secondary)
         } actions: {

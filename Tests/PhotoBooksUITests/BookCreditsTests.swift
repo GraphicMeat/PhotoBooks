@@ -82,6 +82,24 @@ final class BookCreditsTests: XCTestCase {
         XCTAssertEqual(app.buttons["export-buy-lifetime"].label, "Lifetime, $99.99")
         XCTAssertFalse(app.buttons["export-use-credit"].exists)
         picture("01-book-step-prices")
+
+        // The account opens from the step, and closing it comes back here.
+        app.buttons["export-account"].click()
+        XCTAssertTrue(app.buttons["profile-done"].waitForExistence(timeout: 10), "The account did not open")
+        app.buttons["profile-done"].click()
+        XCTAssertTrue(app.buttons["profile-done"].waitForNonExistence(timeout: 5))
+
+        // Back walks the steps, and Continue returns to each.
+        app.buttons["export-book-continue"].click()
+        XCTAssertTrue(app.buttons["export-single-file"].waitForExistence(timeout: 10))
+        picture("01b-export-type")
+        app.buttons["export-step-back"].click()
+        XCTAssertTrue(three.waitForExistence(timeout: 20), "Back did not return to the book step")
+        app.buttons["export-step-back"].click()
+        XCTAssertTrue(app.buttons["preflight-continue"].waitForExistence(timeout: 10), "Back did not return to the check")
+        XCTAssertFalse(app.buttons["export-step-back"].exists, "The first step has a Back button")
+        app.buttons["preflight-continue"].click()
+        XCTAssertTrue(three.waitForExistence(timeout: 20))
         app.buttons["export-book-continue"].click()
         let free = try export(to: exports.appendingPathComponent("free.pdf"), checkingThankYou: true)
 
