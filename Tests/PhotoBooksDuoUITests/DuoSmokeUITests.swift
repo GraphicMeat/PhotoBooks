@@ -105,7 +105,7 @@ final class DuoSmokeUITests: XCTestCase {
     /// instead, which the caller's own wait then finds).
     private func createDocumentFromBrowser(capture: Bool = false) {
         let create = app.buttons.matching(
-            NSPredicate(format: "label IN[c] {'Create Document', 'Dokument erstellen'} OR identifier ==[c] 'Create Document'"))
+            NSPredicate(format: "label IN[c] {'Create Document', 'Dokument erstellen', 'Créer un document'} OR identifier ==[c] 'Create Document'"))
             .firstMatch
         guard create.waitForExistence(timeout: 20) else {
             add(XCTAttachment(string: app.debugDescription))
@@ -362,6 +362,34 @@ final class DuoSmokeUITests: XCTestCase {
         let title = waitFor("setup-title")
         XCTAssertLessThan(title.frame.height, 50,
                           "setup title wraps to two lines on the folded display: \(title.frame)")
+    }
+
+    /// The cover title editor on a phone: five style controls do not fit one
+    /// row, and the size label used to wrap one character per line.
+    @MainActor
+    func testTextStyleBarFitsPhoneWidth() throws {
+        try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        launch(["-newBookFromFixtureFolder", fixtures])
+        createDocumentFromBrowser()
+        waitFor("slot-text-0", timeout: 40).doubleTap()
+        _ = waitFor("text-editor-field")
+
+        let size = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' pt'")).firstMatch
+        XCTAssertTrue(size.waitForExistence(timeout: 5), "no size label")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "text-style-bar"
+        shot.lifetime = .keepAlways
+        add(shot)
+        // One body line is about 20 pt high.
+        continueAfterFailure = true
+        XCTAssertLessThan(size.frame.height, 30, "size label wraps: \(size.frame)")
+        // iOS caps a menu label's width, so a long name (French) takes two lines.
+        XCTAssertLessThan(waitFor("text-editor-font").frame.height, 60, "font name is squeezed")
+        for id in ["text-editor-font", "text-editor-size", "text-editor-color", "text-editor-alignment"] {
+            let frame = waitFor(id).frame
+            XCTAssertTrue(frame.minX >= windowFrame.minX && frame.maxX <= windowFrame.maxX,
+                          "\(id) at \(frame) leaves the window \(windowFrame)")
+        }
     }
 
     /// Unfolded, the photo tray opens beside the spread, which stays whole

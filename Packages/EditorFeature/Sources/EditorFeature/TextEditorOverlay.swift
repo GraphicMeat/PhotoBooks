@@ -66,47 +66,84 @@ struct TextEditorOverlay: View {
             : Text("Save this caption to the frame", bundle: .module)
     }
 
+    /// One row where it fits. A phone is too narrow for all four controls, so
+    /// they take two rows there instead of squeezing their labels.
     private var styleBar: some View {
-        HStack(spacing: 16) {
-            Picker(String(localized: "Font", bundle: .module), selection: $draft.fontName) {
-                Text("Book Default", bundle: .module).tag("")
-                ForEach(FontCatalog.families()) { family in
-                    Text(family.displayName).tag(family.postScriptName)
+        #if os(macOS)
+        singleRowStyleBar
+        #else
+        ViewThatFits(in: .horizontal) {
+            singleRowStyleBar
+            VStack(spacing: 12) {
+                HStack(spacing: 16) {
+                    fontPicker
+                    Spacer(minLength: 0)
+                    colorPicker
+                }
+                HStack(spacing: 16) {
+                    sizeStepper
+                    Spacer(minLength: 0)
+                    alignmentPicker
                 }
             }
-            .frame(maxWidth: 200)
-            .help(Text("Choose the typeface for this text", bundle: .module))
-            .accessibilityIdentifier("text-editor-font")
-
-            // 0.005-factor steps, DISPLAYED as print points on the current
-            // trim height (D13: 7 in trim → 0.05 shows as 25.2 pt).
-            Stepper {
-                Text(verbatim: displayPoints(pointSizeFactor: draft.pointSizeFactor, trimHeightInches: trimHeightInches)
-                    .formatted(.number.precision(.fractionLength(1))) + " pt")
-                    .monospacedDigit()
-            } onIncrement: {
-                draft.pointSizeFactor = min(0.2, draft.pointSizeFactor + 0.005)
-            } onDecrement: {
-                draft.pointSizeFactor = max(0.005, draft.pointSizeFactor - 0.005)
-            }
-            .help(Text("Adjust the text size (shown in print points)", bundle: .module))
-            .accessibilityIdentifier("text-editor-size")
-
-            ColorPicker(String(localized: "Color", bundle: .module), selection: colorBinding, supportsOpacity: false)
-                .labelsHidden()
-                .help(Text("Set the text color", bundle: .module))
-                .accessibilityIdentifier("text-editor-color")
-
-            Picker(String(localized: "Alignment", bundle: .module), selection: $draft.alignment) {
-                Image(systemName: "text.alignleft").tag(PhotoBookCore.TextAlignment.leading)
-                Image(systemName: "text.aligncenter").tag(PhotoBookCore.TextAlignment.center)
-                Image(systemName: "text.alignright").tag(PhotoBookCore.TextAlignment.trailing)
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 140)
-            .help(Text("Align the text left, center, or right", bundle: .module))
-            .accessibilityIdentifier("text-editor-alignment")
         }
+        #endif
+    }
+
+    private var singleRowStyleBar: some View {
+        HStack(spacing: 16) {
+            fontPicker.frame(maxWidth: 200)
+            sizeStepper
+            colorPicker
+            alignmentPicker
+        }
+    }
+
+    private var fontPicker: some View {
+        Picker(String(localized: "Font", bundle: .module), selection: $draft.fontName) {
+            Text("Book Default", bundle: .module).tag("")
+            ForEach(FontCatalog.families()) { family in
+                Text(family.displayName).tag(family.postScriptName)
+            }
+        }
+        .help(Text("Choose the typeface for this text", bundle: .module))
+        .accessibilityIdentifier("text-editor-font")
+    }
+
+    /// 0.005-factor steps, DISPLAYED as print points on the current
+    /// trim height (D13: 7 in trim → 0.05 shows as 25.2 pt).
+    private var sizeStepper: some View {
+        Stepper {
+            Text(verbatim: displayPoints(pointSizeFactor: draft.pointSizeFactor, trimHeightInches: trimHeightInches)
+                .formatted(.number.precision(.fractionLength(1))) + " pt")
+                .monospacedDigit()
+        } onIncrement: {
+            draft.pointSizeFactor = min(0.2, draft.pointSizeFactor + 0.005)
+        } onDecrement: {
+            draft.pointSizeFactor = max(0.005, draft.pointSizeFactor - 0.005)
+        }
+        .fixedSize()
+        .help(Text("Adjust the text size (shown in print points)", bundle: .module))
+        .accessibilityIdentifier("text-editor-size")
+    }
+
+    private var colorPicker: some View {
+        ColorPicker(String(localized: "Color", bundle: .module), selection: colorBinding, supportsOpacity: false)
+            .labelsHidden()
+            .help(Text("Set the text color", bundle: .module))
+            .accessibilityIdentifier("text-editor-color")
+    }
+
+    private var alignmentPicker: some View {
+        Picker(String(localized: "Alignment", bundle: .module), selection: $draft.alignment) {
+            Image(systemName: "text.alignleft").tag(PhotoBookCore.TextAlignment.leading)
+            Image(systemName: "text.aligncenter").tag(PhotoBookCore.TextAlignment.center)
+            Image(systemName: "text.alignright").tag(PhotoBookCore.TextAlignment.trailing)
+        }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 140)
+        .help(Text("Align the text left, center, or right", bundle: .module))
+        .accessibilityIdentifier("text-editor-alignment")
     }
 
     /// SwiftUI `Color` ↔ model "#RRGGBB" bridge (AppColorHex, round-trip
