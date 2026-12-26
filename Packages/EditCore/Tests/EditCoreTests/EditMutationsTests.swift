@@ -388,6 +388,79 @@ import Testing
         #expect(book.style.backgroundColorHex == "#00FF00")
     }
 
+    // MARK: Remove a photo from its page
+
+    private static let squarePreset = PresetLibrary.preset(id: "blurb-small-square")!
+
+    private static func remove(_ slotID: UUID, from book: inout Book) {
+        EditMutations.removePhotoClosingGap(in: &book, fromSlot: slotID,
+                                            engine: BookEngine(), preset: squarePreset)
+    }
+
+    @Test func removeClosingGapLetsTheOtherPhotosFillThePage() {
+        var book = Self.fixtureBook()
+        let before = book
+        book.pages[1].photoSlots[0].isLocked = true   // its own lock must not keep it
+        Self.remove(Self.slot1aID, from: &book)
+        #expect(book.pages[1].photoSlots.map(\.photoID) == [PhotoID(rawValue: "p3")])
+        #expect(book.pages[1].photoSlots[0].frame != before.pages[1].photoSlots[1].frame)
+        #expect(book.pages[1].id == Self.page1ID)
+        #expect(EditMutations.unplacedPhotoIDs(in: book).contains(PhotoID(rawValue: "p2")))
+        #expect(book.pages[0] == before.pages[0])
+        #expect(book.pages[2] == before.pages[2])
+    }
+
+    @Test func removeClosingGapLeavesLockedNeighborsInPlace() {
+        var book = Self.fixtureBook()
+        book.pages[1].photoSlots[1].isLocked = true
+        let neighbor = book.pages[1].photoSlots[1]
+        Self.remove(Self.slot1aID, from: &book)
+        #expect(book.pages[1].photoSlots == [neighbor])
+    }
+
+    @Test func removeClosingGapKeepsWrittenText() {
+        var book = Self.fixtureBook()
+        EditMutations.addTextSlot(in: &book, pageID: Self.page1ID)
+        let texts = book.pages[1].textSlots
+        let neighbor = book.pages[1].photoSlots[1]
+        Self.remove(Self.slot1aID, from: &book)
+        #expect(book.pages[1].textSlots == texts)
+        #expect(book.pages[1].photoSlots == [neighbor])
+    }
+
+    @Test func removeClosingGapKeepsTheFrameOfAnOnlyPhotoAndTheCover() {
+        var book = Self.fixtureBook()
+        Self.remove(Self.slot2aID, from: &book)
+        #expect(book.pages[2].photoSlots.map(\.id) == [Self.slot2aID, Self.emptySlotID])
+        #expect(book.pages[2].photoSlots[0].photoID == nil)
+        Self.remove(Self.coverSlotID, from: &book)
+        #expect(book.pages[0].photoSlots.map(\.id) == [Self.coverSlotID])
+        #expect(book.pages[0].photoSlots[0].photoID == nil)
+    }
+
+    @Test func removeClosingGapClearsBothHalvesOfASpreadPhotoForGood() throws {
+        let spreadID = Self.uuid("E0")
+        let spread = Spread(id: spreadID, origin: .template(id: "test"), photoSlots: [
+            SpreadPhotoSlot(frame: NormRect(x: 0.1, y: 0, width: 0.8, height: 0.5),
+                            photoID: PhotoID(rawValue: "p2")),
+            SpreadPhotoSlot(frame: NormRect(x: 0, y: 0.5, width: 0.4, height: 0.5),
+                            photoID: PhotoID(rawValue: "p3"))
+        ])
+        let halves = spread.slice()
+        var book = Self.fixtureBook()
+        book.spreads = [spread]
+        for (index, slots, half) in [(1, halves.left, SpreadHalf.left), (2, halves.right, .right)] {
+            book.pages[index].photoSlots = slots.photoSlots
+            book.pages[index].spreadID = spreadID
+            book.pages[index].half = half
+        }
+        let slot = try #require(book.pages[2].photoSlots.first)
+        Self.remove(slot.id, from: &book)
+        let placed = book.pages[1...2].flatMap(\.photoSlots).compactMap(\.photoID)
+        #expect(placed == [PhotoID(rawValue: "p3")])
+        #expect(book.spreads[0].photoSlots.map(\.photoID) == [nil, PhotoID(rawValue: "p3")])
+    }
+
     // MARK: Remove-from-book cleanup
 
     @Test func removePhotoFromBookClearsSlotsAndDropsLibraryRef() {

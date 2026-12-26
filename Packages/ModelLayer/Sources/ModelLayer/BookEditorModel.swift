@@ -307,8 +307,9 @@ public final class BookEditorModel {
         selectedSlotID = nil
     }
 
+    /// Also works on an empty frame, where the next pick fills it.
     public func beginReplaceSelectedPhoto() {
-        guard selectedSlotID != nil, selectedSlotHasPhoto else { return }
+        guard selectedSlotID != nil else { return }
         replaceSourceSlotID = selectedSlotID
     }
 
@@ -341,7 +342,10 @@ public final class BookEditorModel {
     public func removeSelectedPhoto() {
         cancelReplace()
         guard let slotID = selectedSlotID else { return }
-        apply { EditMutations.removePhoto(in: &$0, fromSlot: slotID) }
+        let preset = preset
+        apply { EditMutations.removePhotoClosingGap(in: &$0, fromSlot: slotID,
+                                                    engine: self.engine, preset: preset) }
+        if photoSlot(slotID) == nil { selectedSlotID = nil }
     }
 
     // MARK: Add photos to the library mid-edit (Replace dead-end fix)

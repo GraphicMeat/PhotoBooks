@@ -1230,8 +1230,9 @@ private struct PhotoActionsInlineOverlay: ViewModifier {
             GeometryReader { proxy in
                 if let anchor, editor.selectedSlotID != nil, !editor.isReplacing {
                     let rect = proxy[anchor]
-                    let gap: CGFloat = 44
-                    let placeAbove = rect.minY > 72
+                    // Half the two-row card plus clearance for the resize handles.
+                    let gap: CGFloat = 62
+                    let placeAbove = rect.minY > 108
                     let centerY = placeAbove ? rect.minY - gap : rect.maxY + gap
                     PhotoActionsPopover(editor: editor,
                                         slotIsLocked: slotIsLocked,

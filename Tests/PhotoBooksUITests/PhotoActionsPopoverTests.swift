@@ -104,7 +104,17 @@ final class PhotoActionsPopoverTests: XCTestCase {
         expectation(for: gone, evaluatedWith: snackbar)
         waitForExpectations(timeout: 5)
 
-        // 7. App stays stable.
-        XCTAssertTrue(app.windows.firstMatch.exists, "Window vanished after replace/cancel")
+        // 7. Remove takes the photo away; the actions follow the selection.
+        let removeButton = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'photo-action-remove'")).firstMatch
+        XCTAssertTrue(removeButton.waitForExistence(timeout: 5), "Remove action missing")
+        XCTAssertTrue(removeButton.isEnabled, "Remove is disabled for a placed photo")
+        removeButton.click()
+        expectation(for: NSPredicate(format: "exists == false OR isEnabled == false"),
+                    evaluatedWith: removeButton)
+        waitForExpectations(timeout: 5)
+
+        // 8. App stays stable.
+        XCTAssertTrue(app.windows.firstMatch.exists, "Window vanished after replace/cancel/remove")
     }
 }

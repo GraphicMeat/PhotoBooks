@@ -100,14 +100,29 @@ import Testing
         #expect(model.unplacedPhotoIDs.isEmpty)
     }
 
-    @Test func removeSelectedPhotoEmptiesSlotAndPhotoReturnsToTray() {
-        let (model, document, _) = makeModel()
+    @Test func removeSelectedPhotoClosesGapAndPhotoReturnsToTray() {
+        let (model, document, undo) = makeModel()
+        let before = document.book
         model.tapPhotoSlot(EditMutationsTests.slot1aID)
         #expect(model.selectedSlotHasPhoto)
         model.removeSelectedPhoto()
-        #expect(document.book.pages[1].photoSlots[0].photoID == nil)
+        #expect(document.book.pages[1].photoSlots.map(\.photoID) == [PhotoID(rawValue: "p3")])
         #expect(model.unplacedPhotoIDs == [PhotoID(rawValue: "p2"), PhotoID(rawValue: "p5")])
+        #expect(model.selectedSlotID == nil)
+        undo.undo()
+        #expect(document.book == before)
+    }
+
+    @Test func removingAPagesOnlyPhotoKeepsTheFrameReadyForAnother() {
+        let (model, document, _) = makeModel()
+        model.tapPhotoSlot(EditMutationsTests.slot2aID)
+        model.removeSelectedPhoto()
+        #expect(model.selectedSlotID == EditMutationsTests.slot2aID)
         #expect(!model.selectedSlotHasPhoto)
+        model.beginReplaceSelectedPhoto()
+        #expect(model.isReplacing)
+        model.assignFromTray(PhotoID(rawValue: "p5"))
+        #expect(document.book.pages[2].photoSlots[0].photoID == PhotoID(rawValue: "p5"))
     }
 
     // MARK: Crop + text commits

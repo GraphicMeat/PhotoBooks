@@ -1,23 +1,50 @@
 import SwiftUI
 import ModelLayer
 
-/// The action row shown in a popover over the selected photo slot.
+/// The actions shown over the selected photo slot: Replace and Remove with
+/// their names, the finer adjustments as icons below.
 struct PhotoActionsPopover: View {
     @Bindable var editor: BookEditorModel
     let slotIsLocked: Bool
     let pageIsLocked: Bool
 
     var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                button(editor.selectedSlotHasPhoto
+                           ? String(localized: "Replace photo", bundle: .module)
+                           : String(localized: "Choose photo", bundle: .module),
+                       systemImage: "arrow.triangle.2.circlepath",
+                       help: String(localized: "Replace this photo — then tap another photo or a tray photo to swap it in", bundle: .module),
+                       id: "photo-action-replace") {
+                    editor.beginReplaceSelectedPhoto()
+                }
+                Divider().frame(height: 20)
+                button(String(localized: "Remove photo", bundle: .module), systemImage: "trash",
+                       help: String(localized: "Take this photo off the page. It stays available in the tray.", bundle: .module),
+                       id: "photo-action-remove",
+                       disabled: !editor.selectedSlotHasPhoto) {
+                    editor.removeSelectedPhoto()
+                }
+            }
+            .labelStyle(.titleAndIcon)
+            .font(.callout)
+            iconRow
+                .labelStyle(.iconOnly)
+        }
+        .padding(6)
+        // Don't draw a keyboard-focus ring on the first button when the popover
+        // opens — the row is pointer-driven, so a pre-highlighted button reads
+        // as a spurious selection.
+        .focusEffectDisabled()
+    }
+
+    private var iconRow: some View {
         HStack(spacing: 4) {
             button(String(localized: "Adjust photo", bundle: .module), systemImage: "crop",
                    help: String(localized: "Zoom and position this photo (or double-click the photo)", bundle: .module),
                    id: "photo-action-crop") {
                 editor.beginCropEditingSelectedPhoto()
-            }
-            button(String(localized: "Replace", bundle: .module), systemImage: "arrow.triangle.2.circlepath",
-                   help: String(localized: "Replace this photo — then tap another photo or a tray photo to swap it in", bundle: .module),
-                   id: "photo-action-replace") {
-                editor.beginReplaceSelectedPhoto()
             }
             button(String(localized: "More", bundle: .module), systemImage: "plus.rectangle",
                    help: String(localized: "Add a photo to this page (pulled from the next page)", bundle: .module),
@@ -64,12 +91,6 @@ struct PhotoActionsPopover: View {
                 editor.toggleSelectedPageLock()
             }
         }
-        .padding(6)
-        .labelStyle(.iconOnly)
-        // Don't draw a keyboard-focus ring on the first button when the popover
-        // opens — the row is pointer-driven, so a pre-highlighted button reads
-        // as a spurious selection.
-        .focusEffectDisabled()
     }
 
     @ViewBuilder

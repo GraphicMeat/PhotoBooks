@@ -99,6 +99,50 @@ public enum EditMutations {
         book.updatePage(at: location.page) { $0.photoSlots[location.slotIndex] = slot }
     }
 
+    /// Takes a photo off its page without leaving a hole that would print as a
+    /// gray box. The photo goes back to the tray.
+    /// - The other photos on the page fill the space when nothing is locked.
+    /// - With a lock on the page or on a neighbor, only this frame goes away and
+    ///   everything else stays where the user put it.
+    /// - Covers, spreads and a page's only photo have a fixed frame, so it stays
+    ///   empty, ready for another photo.
+    public static func removePhotoClosingGap(in book: inout Book, fromSlot slotID: UUID,
+                                             engine: BookEngine, preset: PrintPreset) {
+        guard let location = locatePhotoSlot(slotID, in: book),
+              let page = book.page(at: location.page),
+              let photoID = page.photoSlots[location.slotIndex].photoID else { return }
+
+        if let spreadID = page.spreadID {
+            // A photo across the gutter is one slot on each member page.
+            let halves = book.pages.filter { $0.spreadID == spreadID }
+                .flatMap(\.photoSlots).filter { $0.photoID == photoID }
+            for half in halves { removePhoto(in: &book, fromSlot: half.id) }
+            // The spread is what templates re-slice from: clear it there too.
+            if let s = book.spreads.firstIndex(where: { $0.id == spreadID }) {
+                for i in book.spreads[s].photoSlots.indices
+                where book.spreads[s].photoSlots[i].photoID == photoID {
+                    book.spreads[s].photoSlots[i].photoID = nil
+                    book.spreads[s].photoSlots[i].crop = .full
+                }
+            }
+            return
+        }
+
+        removePhoto(in: &book, fromSlot: slotID)
+        let others = page.photoSlots.filter { $0.id != slotID }
+        guard page.role == .standard, others.contains(where: { $0.photoID != nil }) else { return }
+
+        let nothingLocked = !page.isLocked
+            && others.allSatisfy { !$0.isLocked } && page.textSlots.allSatisfy { !$0.isLocked }
+        if nothingLocked,
+           let layout = engine.alternatives(for: page.id, in: book, preset: preset, limit: 1).first,
+           layout.textSlotFrames.count >= page.textSlots.count {
+            applyAlternative(in: &book, candidate: layout, pageID: page.id, pageSize: preset.trimSize)
+        } else {
+            book.updatePage(at: location.page) { $0.photoSlots.removeAll { $0.id == slotID } }
+        }
+    }
+
     // MARK: Crop / text commits
 
     /// Commits a crop editor result; the slot locks (manual edit).
