@@ -61,21 +61,17 @@ struct TextActionsInlineOverlay: ViewModifier {
         content.overlayPreferenceValue(SelectedSlotBoundsKey.self) { anchor in
             GeometryReader { proxy in
                 if let anchor, editor.selectedTextSlotID != nil, !editor.isReplacing {
-                    let rect = proxy[anchor]
-                    let gap: CGFloat = 44
-                    let placeAbove = rect.minY > 72
-                    let centerY = placeAbove ? rect.minY - gap : rect.maxY + gap
-                    TextActionsPopover(editor: editor)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
-                        .shadow(radius: 8, y: 2)
-                        .fixedSize()
-                        .position(x: rect.midX, y: centerY)
-                        // `.contain` first: a bare `accessibilityIdentifier` on a container
-                        // OVERWRITES every descendant's identifier, which is what hid the
-                        // spine, the back cover and these action buttons from the UI tests.
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("text-actions-popover")
+                    ActionsCardLayout(slot: proxy[anchor]) {
+                        TextActionsPopover(editor: editor)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
+                            .shadow(radius: 8, y: 2)
+                            // `.contain` first: a bare `accessibilityIdentifier` on a container
+                            // OVERWRITES every descendant's identifier, which is what hid the
+                            // spine, the back cover and these action buttons from the UI tests.
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("text-actions-popover")
+                    }
                 }
             }
         }

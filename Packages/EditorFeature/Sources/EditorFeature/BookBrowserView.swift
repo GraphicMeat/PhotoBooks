@@ -556,10 +556,6 @@ public struct BookBrowserView: View {
                                    customColor: Color(hex: canvasBackgroundHex))
                 .ignoresSafeArea(edges: [.bottom, .leading, .trailing])
         }
-        .modifier(PhotoActionsInlineOverlay(editor: editor,
-                                            slotIsLocked: editor.selectedSlotIsLocked,
-                                            pageIsLocked: editor.selectedPageIsLocked))
-        .modifier(TextActionsInlineOverlay(editor: editor))
         .snackbar(editor.isReplacing
             ? SnackbarConfig(message: String(localized: "Pick a photo from the tray to swap it in", bundle: .module),
                              actionTitle: String(localized: "Cancel", bundle: .module),
@@ -611,6 +607,10 @@ public struct BookBrowserView: View {
                              pageCount: pageCount,
                              extraWidthInches: extraWidthInches,
                              content: content)
+        .modifier(PhotoActionsInlineOverlay(editor: editor,
+                                            slotIsLocked: editor.selectedSlotIsLocked,
+                                            pageIsLocked: editor.selectedPageIsLocked))
+        .modifier(TextActionsInlineOverlay(editor: editor))
     }
 
     @ViewBuilder
@@ -1216,10 +1216,9 @@ struct ZoomablePageView: View {
 /// pointer the way a transient macOS popover does — the page's move/resize
 /// handles underneath stay draggable. Only the card itself is hit-testable;
 /// the surrounding (empty) `GeometryReader` space passes clicks through to the
-/// handles. The card sits just above the selected slot, flipping below when
-/// the slot is near the top edge. Selection is sticky: it is no longer cleared
-/// by dismissing the panel (there is nothing to dismiss) — tapping the photo
-/// again toggles it off.
+/// handles. `ActionsCardLayout` keeps the card inside the canvas. Selection is
+/// sticky: it is no longer cleared by dismissing the panel (there is nothing
+/// to dismiss) — tapping the photo again toggles it off.
 private struct PhotoActionsInlineOverlay: ViewModifier {
     let editor: BookEditorModel
     let slotIsLocked: Bool
@@ -1229,24 +1228,19 @@ private struct PhotoActionsInlineOverlay: ViewModifier {
         content.overlayPreferenceValue(SelectedSlotBoundsKey.self) { anchor in
             GeometryReader { proxy in
                 if let anchor, editor.selectedSlotID != nil, !editor.isReplacing {
-                    let rect = proxy[anchor]
-                    // Half the two-row card plus clearance for the resize handles.
-                    let gap: CGFloat = 62
-                    let placeAbove = rect.minY > 108
-                    let centerY = placeAbove ? rect.minY - gap : rect.maxY + gap
-                    PhotoActionsPopover(editor: editor,
-                                        slotIsLocked: slotIsLocked,
-                                        pageIsLocked: pageIsLocked)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
-                        .shadow(radius: 8, y: 2)
-                        .fixedSize()
-                        .position(x: rect.midX, y: centerY)
-                        // `.contain` first: a bare `accessibilityIdentifier` on a
-                        // container OVERWRITES every descendant's identifier, which
-                        // would erase the action buttons' own ids.
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("photo-actions-popover")
+                    ActionsCardLayout(slot: proxy[anchor]) {
+                        PhotoActionsPopover(editor: editor,
+                                            slotIsLocked: slotIsLocked,
+                                            pageIsLocked: pageIsLocked)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
+                            .shadow(radius: 8, y: 2)
+                            // `.contain` first: a bare `accessibilityIdentifier` on a
+                            // container OVERWRITES every descendant's identifier, which
+                            // would erase the action buttons' own ids.
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("photo-actions-popover")
+                    }
                 }
             }
         }

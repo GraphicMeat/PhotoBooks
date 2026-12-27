@@ -130,6 +130,82 @@ final class BackCoverAndSpineUITests: XCTestCase {
         XCTAssertTrue(app.windows.firstMatch.exists, "Window vanished after back-cover replace")
     }
 
+    /// A cover photo fills the canvas height, so the card has no room above or
+    /// below it. It must stay inside the window anyway, zoomed in too.
+    @MainActor
+    func testCoverPhotoActionsStayInsideTheWindow() throws {
+        let folder = try makeFixtureFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = launchOnCoverSpread(fixtures: folder)
+        selectFrontCoverPhotoInWideWindow(app)
+        assertActionsInsideWindow(app, "fit")
+
+        element(app, "canvas-zoom-menu").click()
+        app.menuItems["200%"].firstMatch.click()
+        assertActionsInsideWindow(app, "200%")
+    }
+
+    /// Wide and short: the covers fit by height, as in the bug report.
+    @MainActor
+    private func selectFrontCoverPhotoInWideWindow(_ app: XCUIApplication) {
+        let window = app.windows.firstMatch
+        let title = window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: 10))
+        title.click(forDuration: 0.2, thenDragTo: title.withOffset(
+            CGVector(dx: 60 - window.frame.minX, dy: 60 - window.frame.minY)))
+        let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
+            .withOffset(CGVector(dx: -2, dy: -2))
+        corner.click(forDuration: 0.2, thenDragTo: corner.withOffset(
+            CGVector(dx: 1440 - window.frame.width, dy: 650 - window.frame.height)))
+        Thread.sleep(forTimeInterval: 1)
+
+        let slot = element(app, "slot-photo-0")
+        XCTAssertTrue(slot.waitForExistence(timeout: 10), "front cover photo missing")
+        // Upper part: the title box covers the centre.
+        window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: slot.frame.midX - window.frame.minX,
+            dy: slot.frame.minY + slot.frame.height * 0.2 - window.frame.minY)).click()
+    }
+
+    @MainActor
+    private func assertActionsInsideWindow(_ app: XCUIApplication, _ zoom: String) {
+        XCTAssertTrue(element(app, "photo-action-replace").waitForExistence(timeout: 5),
+                      "\(zoom): photo actions missing")
+        Thread.sleep(forTimeInterval: 1) // zoom animation
+        let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        shot.name = "cover-actions-\(zoom)"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let window = app.windows.firstMatch.frame
+        for id in ["photo-action-replace", "photo-action-remove",
+                   "photo-action-crop", "photo-action-lock-page"] {
+            let frame = element(app, id).frame
+            XCTAssertTrue(window.contains(frame), "\(zoom): \(id) \(frame) outside window \(window)")
+        }
+    }
+
+    /// Double-clicking where the card appears opens the crop editor; the second
+    /// click must not land on the card (Remove photo sits right there).
+    @MainActor
+    func testDoubleClickUnderTheActionsCardStillOpensCrop() throws {
+        let folder = try makeFixtureFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = launchOnCoverSpread(fixtures: folder)
+        let window = app.windows.firstMatch
+        selectFrontCoverPhotoInWideWindow(app)
+
+        let slot = element(app, "slot-photo-0")
+        let remove = element(app, "photo-action-remove")
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        let target = CGPoint(x: remove.frame.midX, y: min(remove.frame.midY, slot.frame.maxY - 12))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 5))
+
+        window.coordinate(withNormalizedOffset: .zero).withOffset(
+            CGVector(dx: target.x - window.frame.minX, dy: target.y - window.frame.minY)).doubleClick()
+        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 5), "crop editor did not open")
+    }
+
     /// The second half of the report: the spine title was not editable in the
     /// UI at all. Clicking it opens the FULL text editor — the same font /
     /// size / color / alignment bar every caption gets — and the new title
