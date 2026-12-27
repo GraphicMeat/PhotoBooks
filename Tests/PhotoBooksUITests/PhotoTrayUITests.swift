@@ -50,7 +50,9 @@ final class PhotoTrayUITests: XCTestCase {
     func testALongTrayLoadsOnlyWhatIsSeenAndPlacesItsLastPhoto() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-newBookFromFixtureFolder", folder.path, "-unplacedPhotos", "\(Self.unplaced)",
-                               "-ApplePersistenceIgnoreState", "YES"]
+                               "-ApplePersistenceIgnoreState", "YES",
+                               // The checks below read English labels.
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         if !app.windows.firstMatch.waitForExistence(timeout: 10) { app.typeKey("n", modifierFlags: .command) }
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15), "No document window appeared")
