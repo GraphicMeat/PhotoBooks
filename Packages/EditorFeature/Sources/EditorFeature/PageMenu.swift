@@ -124,6 +124,8 @@ struct TemplatePageSheet: View {
             .navigationTitle(Text("Insert from Template", bundle: .module))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            // The document app adds a "<" here that closes the sheet, beside our own way back.
+            .navigationBarBackButtonHidden()
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
