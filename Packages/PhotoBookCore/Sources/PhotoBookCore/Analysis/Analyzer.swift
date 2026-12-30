@@ -30,7 +30,7 @@ public enum PhotoAnalyzer {
             }
         let undated = indexed.filter { $0.element.captureDate == nil }
         let chapters = Dictionary(grouping: dated.map(\.element) + undated.map(\.element)) { $0.chapter ?? "" }
-        let ordered = chapters.sorted { precedes($0.key, $1.key) }.flatMap(\.value)
+        let ordered = chapters.sorted { folderPrecedes($0.key, $1.key) }.flatMap(\.value)
 
         var result: [AnalyzedPhoto] = []
         var clusterIndex = 0
@@ -61,7 +61,7 @@ public enum PhotoAnalyzer {
 
     /// Folder order, compared name by name so a subfolder always stays next to
     /// its parent. Locale-independent, so a book lays out the same everywhere.
-    private static func precedes(_ a: String, _ b: String) -> Bool {
+    public static func folderPrecedes(_ a: String, _ b: String) -> Bool {
         for (x, y) in zip(a.split(separator: "/"), b.split(separator: "/")) {
             let order = String(x).compare(String(y), options: [.numeric, .caseInsensitive])
             if order != .orderedSame { return order == .orderedAscending }

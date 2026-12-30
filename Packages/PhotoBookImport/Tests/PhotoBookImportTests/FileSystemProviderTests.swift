@@ -441,4 +441,16 @@ import Testing
         let plain = try await provider.photoRefs(inFolders: folders, root: root)
         #expect(plain.map(\.chapter) == [nil, nil])
     }
+
+    @Test func scanListsFoldersInChapterOrder() async throws {
+        let root = try FixtureFactory.makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["10 Stalls", "2 Rides"] {
+            let folder = root.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FixtureFactory.writeImage(at: folder.appendingPathComponent("a.tif"), pixelWidth: 8, pixelHeight: 8)
+        }
+        let folders = try await FileSystemProvider().scanFolders(at: root)
+        #expect(folders.map(\.relativePath) == ["2 Rides", "10 Stalls"])
+    }
 }

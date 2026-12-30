@@ -340,7 +340,7 @@ public struct FileSystemProvider: PhotoProvider {
     // MARK: - Enumeration
 
     /// Deep scan of a user-picked folder: every folder that directly
-    /// contains ≥1 image file, sorted by relative path (root row "" first).
+    /// contains ≥1 image file, in the order chapters take (root row "" first).
     /// Filenames only — no pixel decodes — so large trees scan fast.
     /// `.skipsPackageDescendants` keeps `.photoslibrary`/app bundles out.
     ///
@@ -404,7 +404,7 @@ public struct FileSystemProvider: PhotoProvider {
             FolderInfo(url: folderURL, relativePath: Self.relativePath(of: folderURL, in: rootURL),
                        imageCount: count)
         }
-        .sorted { $0.relativePath < $1.relativePath }
+        .sorted { PhotoAnalyzer.folderPrecedes($0.relativePath, $1.relativePath) }
     }
 
     /// "" for the root itself.
