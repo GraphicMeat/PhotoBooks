@@ -115,7 +115,7 @@
    "onColor": "#FFFFFF",
    "dark": "#1F1A17",
    "styles": {
-    "title": {"font": "Futura-Medium", "points": 21, "color": "accent", "align": "center", "tracking": 0.16, "isRuled": true, "isCaps": true},
+    "title": {"font": "Futura-Medium", "points": 21, "color": "accent", "align": "center", "tracking": 0.16, "isRuled": true, "isCaps": true, "width": 1.06, "line": 1.33},
     "heading": {"font": "Futura-Medium", "points": 11, "color": "accent", "align": "center", "tracking": 0.12, "isCaps": true},
     "body": {"font": "HoeflerText-Regular", "points": 11.5, "color": "ink", "align": "justified", "hasLeadIn": true},
     "caption": {"font": "HoeflerText-Regular", "points": 8, "color": "ink", "align": "leading", "hasLeadIn": true},
@@ -133,7 +133,7 @@
    "onColor": "#FFFFFF",
    "dark": "#111111",
    "styles": {
-    "title": {"font": "HelveticaNeue-Bold", "points": 24, "color": "ink", "align": "leading"},
+    "title": {"font": "HelveticaNeue-Bold", "points": 24, "color": "ink", "align": "leading", "width": 1.27, "line": 1.22},
     "heading": {"font": "HelveticaNeue-Medium", "points": 12, "color": "ink", "align": "leading"},
     "body": {"font": "HelveticaNeue", "points": 9.5, "color": "ink", "align": "leading"},
     "caption": {"font": "HelveticaNeue", "points": 7.5, "color": "ink", "align": "leading"},
@@ -151,7 +151,7 @@
    "onColor": "#FFFFFF",
    "dark": "#141414",
    "styles": {
-    "title": {"font": "Didot", "points": 34, "color": "ink", "align": "center", "width": 0.95},
+    "title": {"font": "Didot", "points": 34, "color": "ink", "align": "center", "width": 1.18, "line": 1.26},
     "heading": {"font": "Didot-Italic", "points": 15, "color": "ink", "align": "center"},
     "body": {"font": "Didot", "points": 11, "color": "ink", "align": "justified"},
     "caption": {"font": "Didot-Italic", "points": 8.5, "color": "ink", "align": "leading"},
@@ -169,7 +169,7 @@
    "onColor": "#FFFFFF",
    "dark": "#2B2B2B",
    "styles": {
-    "title": {"font": "GillSans-Light", "points": 26, "color": "ink", "align": "leading"},
+    "title": {"font": "GillSans-Light", "points": 26, "color": "ink", "align": "leading", "width": 1.04},
     "heading": {"font": "GillSans", "points": 13, "color": "ink", "align": "leading"},
     "body": {"font": "GillSans", "points": 11, "color": "ink", "align": "leading"},
     "caption": {"font": "GillSans-Light", "points": 8.5, "color": "ink", "align": "leading"},
@@ -187,7 +187,7 @@
    "onColor": "#141414",
    "dark": "#000000",
    "styles": {
-    "title": {"font": "AvenirNext-DemiBold", "points": 26, "color": "accent", "align": "leading", "tracking": 0.04},
+    "title": {"font": "AvenirNext-DemiBold", "points": 26, "color": "accent", "align": "leading", "tracking": 0.04, "width": 1.25, "line": 1.37},
     "heading": {"font": "AvenirNext-Medium", "points": 13, "color": "accent", "align": "leading"},
     "body": {"font": "AvenirNext-Regular", "points": 10, "color": "ink", "align": "leading"},
     "caption": {"font": "AvenirNext-Regular", "points": 8, "color": "ink", "align": "leading"},
@@ -206,7 +206,7 @@
    "onColor": "#FFF8EC",
    "dark": "#3B2A1E",
    "styles": {
-    "title": {"font": "Cochin", "points": 27, "color": "accent", "align": "leading"},
+    "title": {"font": "Cochin", "points": 27, "color": "accent", "align": "leading", "width": 1.16},
     "heading": {"font": "Cochin-Italic", "points": 15, "color": "accent", "align": "leading"},
     "body": {"font": "Cochin", "points": 12, "color": "ink", "align": "leading"},
     "caption": {"font": "Cochin-Italic", "points": 9, "color": "ink", "align": "leading"},
@@ -224,7 +224,7 @@
    "onColor": "#FFFFFF",
    "dark": "#1D4E9E",
    "styles": {
-    "title": {"font": "Futura-Bold", "points": 28, "color": "ink", "align": "leading", "width": 1.15},
+    "title": {"font": "Futura-Bold", "points": 28, "color": "ink", "align": "leading", "width": 1.46, "line": 1.33},
     "heading": {"font": "Futura-Medium", "points": 14, "color": "accent", "align": "leading"},
     "body": {"font": "Futura-Medium", "points": 9.5, "color": "ink", "align": "leading"},
     "caption": {"font": "Futura-Medium", "points": 7.5, "color": "ink", "align": "leading"},
@@ -242,7 +242,7 @@
    "onColor": "#FFF7E6",
    "dark": "#2E2A24",
    "styles": {
-    "title": {"font": "AmericanTypewriter-Bold", "points": 22, "color": "accent", "align": "leading", "width": 1.1},
+    "title": {"font": "AmericanTypewriter-Bold", "points": 22, "color": "accent", "align": "leading", "width": 1.39, "line": 1.23},
     "heading": {"font": "AmericanTypewriter", "points": 13, "color": "ink", "align": "leading"},
     "body": {"font": "AmericanTypewriter", "points": 9.5, "color": "ink", "align": "leading", "width": 1.2},
     "caption": {"font": "AmericanTypewriter", "points": 7.5, "color": "ink", "align": "leading", "width": 1.2},
@@ -260,7 +260,7 @@
    "onColor": "#FFFFFF",
    "dark": "#161616",
    "styles": {
-    "title": {"font": "TimesNewRomanPS-BoldMT", "points": 34, "color": "ink", "align": "leading", "width": 0.9},
+    "title": {"font": "TimesNewRomanPS-BoldMT", "points": 34, "color": "ink", "align": "leading", "width": 1.2},
     "heading": {"font": "TimesNewRomanPS-BoldItalicMT", "points": 16, "color": "ink", "align": "leading"},
     "body": {"font": "TimesNewRomanPSMT", "points": 10, "color": "ink", "align": "justified"},
     "caption": {"font": "TimesNewRomanPS-ItalicMT", "points": 8.5, "color": "ink", "align": "leading"},
@@ -278,7 +278,7 @@
    "onColor": "#FFF9F0",
    "dark": "#222222",
    "styles": {
-    "title": {"font": "Baskerville", "points": 24, "color": "ink", "align": "center", "tracking": 0.02},
+    "title": {"font": "Baskerville", "points": 24, "color": "ink", "align": "center", "tracking": 0.02, "width": 1.16},
     "heading": {"font": "Baskerville-Italic", "points": 14, "color": "accent", "align": "center"},
     "body": {"font": "Baskerville", "points": 12, "color": "ink", "align": "justified", "hasLeadIn": true},
     "caption": {"font": "Baskerville-Italic", "points": 9, "color": "ink", "align": "leading"},
@@ -296,7 +296,7 @@
    "onColor": "#FFFFFF",
    "dark": "#33312E",
    "styles": {
-    "title": {"font": "Optima-Regular", "points": 28, "color": "ink", "align": "leading", "tracking": 0.03},
+    "title": {"font": "Optima-Regular", "points": 28, "color": "ink", "align": "leading", "tracking": 0.03, "width": 1.18, "line": 1.21},
     "heading": {"font": "Optima-Italic", "points": 14, "color": "ink", "align": "leading"},
     "body": {"font": "Optima-Regular", "points": 11, "color": "ink", "align": "leading"},
     "caption": {"font": "Optima-Regular", "points": 8.5, "color": "ink", "align": "leading"},
@@ -314,7 +314,7 @@
    "onColor": "#E9CF95",
    "dark": "#14233F",
    "styles": {
-    "title": {"font": "Copperplate", "points": 25, "color": "ink", "align": "center", "tracking": 0.06, "isRuled": true, "width": 1.15},
+    "title": {"font": "Copperplate", "points": 25, "color": "ink", "align": "center", "tracking": 0.06, "isRuled": true, "width": 1.17},
     "heading": {"font": "Copperplate-Light", "points": 12, "color": "ink", "align": "center", "tracking": 0.08},
     "body": {"font": "Baskerville", "points": 11.5, "color": "ink", "align": "justified"},
     "caption": {"font": "Baskerville-Italic", "points": 9, "color": "ink", "align": "leading"},
@@ -332,7 +332,7 @@
    "onColor": "#FFFFFF",
    "dark": "#1B1B1B",
    "styles": {
-    "title": {"font": "DINCondensed-Bold", "points": 54, "color": "accent", "align": "leading", "width": 0.62, "isCaps": true},
+    "title": {"font": "DINCondensed-Bold", "points": 54, "color": "accent", "align": "leading", "isCaps": true, "width": 0.61, "line": 1.2},
     "heading": {"font": "DINCondensed-Bold", "points": 20, "color": "ink", "align": "leading", "width": 0.62, "isCaps": true},
     "body": {"font": "AvenirNext-Regular", "points": 10, "color": "ink", "align": "leading"},
     "caption": {"font": "AvenirNext-Medium", "points": 7.5, "color": "ink", "align": "leading"},
@@ -350,7 +350,7 @@
    "onColor": "#1E2B24",
    "dark": "#141D18",
    "styles": {
-    "title": {"font": "BodoniSvtyTwoOSITCTT-Book", "points": 32, "color": "accent", "align": "center"},
+    "title": {"font": "BodoniSvtyTwoOSITCTT-Book", "points": 32, "color": "accent", "align": "center", "width": 0.98, "line": 1.2},
     "heading": {"font": "BodoniSvtyTwoOSITCTT-BookIt", "points": 16, "color": "ink", "align": "center"},
     "body": {"font": "BodoniSvtyTwoOSITCTT-Book", "points": 12.5, "color": "ink", "align": "leading"},
     "caption": {"font": "BodoniSvtyTwoOSITCTT-BookIt", "points": 9.5, "color": "ink", "align": "leading"},
@@ -369,7 +369,7 @@
    "onColor": "#FFFFFF",
    "dark": "#2F3A2A",
    "styles": {
-    "title": {"font": "Palatino-Roman", "points": 25, "color": "accent", "align": "leading"},
+    "title": {"font": "Palatino-Roman", "points": 25, "color": "accent", "align": "leading", "width": 1.23},
     "heading": {"font": "Palatino-Italic", "points": 14, "color": "ink", "align": "leading"},
     "body": {"font": "Palatino-Roman", "points": 11, "color": "ink", "align": "leading"},
     "caption": {"font": "Palatino-Italic", "points": 8.5, "color": "ink", "align": "leading"},
@@ -387,7 +387,7 @@
    "onColor": "#111111",
    "dark": "#000000",
    "styles": {
-    "title": {"font": "Limelight-Regular", "points": 30, "color": "accent", "align": "center", "tracking": 0.03, "isRuled": true},
+    "title": {"font": "Limelight-Regular", "points": 30, "color": "accent", "align": "center", "tracking": 0.03, "isRuled": true, "width": 1.44, "line": 1.22},
     "heading": {"font": "JosefinSans-SemiBold", "points": 13, "color": "ink", "align": "center", "tracking": 0.18, "isCaps": true},
     "body": {"font": "JosefinSans-Regular", "points": 11.5, "color": "ink", "align": "center"},
     "caption": {"font": "JosefinSans-Regular", "points": 9, "color": "ink", "align": "center"},
@@ -406,7 +406,7 @@
    "onColor": "#1A1A1A",
    "dark": "#1A1A1A",
    "styles": {
-    "title": {"font": "PlayfairDisplay-Bold", "points": 38, "color": "ink", "align": "leading", "width": 1},
+    "title": {"font": "PlayfairDisplay-Bold", "points": 38, "color": "ink", "align": "leading", "width": 1.24, "line": 1.33},
     "heading": {"font": "PlayfairDisplay-Italic", "points": 17, "color": "ink", "align": "leading"},
     "body": {"font": "PlayfairDisplay-Regular", "points": 10.5, "color": "ink", "align": "leading"},
     "caption": {"font": "PlayfairDisplay-Italic", "points": 8.5, "color": "ink", "align": "leading"},
@@ -424,7 +424,7 @@
    "onColor": "#0B0B0B",
    "dark": "#0B0B0B",
    "styles": {
-    "title": {"font": "ArchivoBlack-Regular", "points": 32, "color": "ink", "align": "leading", "width": 1.2, "isCaps": true},
+    "title": {"font": "ArchivoBlack-Regular", "points": 32, "color": "ink", "align": "leading", "isCaps": true, "width": 1.08},
     "heading": {"font": "IBMPlexMono-SemiBold", "points": 11, "color": "ink", "align": "leading", "width": 1.2},
     "body": {"font": "IBMPlexMono-Regular", "points": 8.5, "color": "ink", "align": "leading", "width": 1.25},
     "caption": {"font": "IBMPlexMono-Regular", "points": 7, "color": "ink", "align": "leading", "width": 1.25},
@@ -442,7 +442,7 @@
    "onColor": "#FFFFFF",
    "dark": "#10241B",
    "styles": {
-    "title": {"font": "SpaceGrotesk-Bold", "points": 27, "color": "ink", "align": "leading"},
+    "title": {"font": "SpaceGrotesk-Bold", "points": 27, "color": "ink", "align": "leading", "width": 1.23, "line": 1.28},
     "heading": {"font": "SpaceGrotesk-Bold", "points": 12, "color": "accent", "align": "leading"},
     "body": {"font": "SpaceGrotesk-Regular", "points": 9.5, "color": "ink", "align": "leading"},
     "caption": {"font": "SpaceGrotesk-Regular", "points": 7.5, "color": "ink", "align": "leading"},
@@ -460,7 +460,7 @@
    "onColor": "#F8E9DC",
    "dark": "#3A1420",
    "styles": {
-    "title": {"font": "CormorantGaramond-SemiBold", "points": 34, "color": "accent", "align": "center", "width": 0.88},
+    "title": {"font": "CormorantGaramond-SemiBold", "points": 34, "color": "accent", "align": "center", "width": 1.08, "line": 1.21},
     "heading": {"font": "CormorantGaramond-MediumItalic", "points": 18, "color": "ink", "align": "center", "width": 0.85},
     "body": {"font": "CormorantGaramond-Medium", "points": 13, "color": "ink", "align": "leading", "width": 0.88},
     "caption": {"font": "CormorantGaramond-MediumItalic", "points": 10.5, "color": "ink", "align": "leading", "width": 0.85},
@@ -478,7 +478,7 @@
    "onColor": "#FFFFFF",
    "dark": "#0A0A0A",
    "styles": {
-    "title": {"font": "Anton-Regular", "points": 60, "color": "ink", "align": "leading", "width": 0.68, "isCaps": true},
+    "title": {"font": "Anton-Regular", "points": 60, "color": "ink", "align": "leading", "isCaps": true, "width": 0.78, "line": 1.5},
     "heading": {"font": "LibreFranklin-ExtraBold", "points": 13, "color": "accent", "align": "leading"},
     "body": {"font": "LibreFranklin-Regular", "points": 9.5, "color": "ink", "align": "leading"},
     "caption": {"font": "LibreFranklin-Regular", "points": 7.5, "color": "ink", "align": "leading"},
@@ -496,7 +496,7 @@
    "onColor": "#FFF6EA",
    "dark": "#3D2B24",
    "styles": {
-    "title": {"font": "Fraunces-SemiBold", "points": 29, "color": "accent", "align": "leading", "width": 1.05},
+    "title": {"font": "Fraunces-SemiBold", "points": 29, "color": "accent", "align": "leading", "width": 1.29, "line": 1.23},
     "heading": {"font": "Fraunces-Italic", "points": 15, "color": "ink", "align": "leading"},
     "body": {"font": "Karla-Regular", "points": 10.5, "color": "ink", "align": "leading"},
     "caption": {"font": "Karla-Regular", "points": 8.5, "color": "ink", "align": "leading"},
@@ -514,7 +514,7 @@
    "onColor": "#FFFFFF",
    "dark": "#000000",
    "styles": {
-    "title": {"font": "BebasNeue-Regular", "points": 50, "color": "ink", "align": "leading", "tracking": 0.02, "width": 0.76},
+    "title": {"font": "BebasNeue-Regular", "points": 50, "color": "ink", "align": "leading", "tracking": 0.02, "width": 0.8, "line": 1.2},
     "heading": {"font": "BebasNeue-Regular", "points": 18, "color": "ink", "align": "leading", "tracking": 0.04, "width": 0.66},
     "body": {"font": "WorkSans-Regular", "points": 9.5, "color": "ink", "align": "leading"},
     "caption": {"font": "WorkSans-Regular", "points": 7.5, "color": "ink", "align": "leading"},
@@ -533,7 +533,7 @@
    "onColor": "#FFF4DC",
    "dark": "#17363B",
    "styles": {
-    "title": {"font": "AlfaSlabOne-Regular", "points": 26, "color": "accent", "align": "leading", "width": 1.2},
+    "title": {"font": "AlfaSlabOne-Regular", "points": 26, "color": "accent", "align": "leading", "width": 1.48, "line": 1.37},
     "heading": {"font": "Lora-Italic", "points": 14, "color": "ink", "align": "leading"},
     "body": {"font": "Lora-Regular", "points": 10.5, "color": "ink", "align": "leading"},
     "caption": {"font": "Lora-Italic", "points": 8.5, "color": "ink", "align": "leading"},
@@ -551,7 +551,7 @@
    "onColor": "#FFFFFF",
    "dark": "#101010",
    "styles": {
-    "title": {"font": "Georgia-Bold", "points": 23, "color": "ink", "align": "leading"},
+    "title": {"font": "Georgia-Bold", "points": 23, "color": "ink", "align": "leading", "width": 1.39},
     "heading": {"font": "Georgia-Italic", "points": 13, "color": "accent", "align": "leading"},
     "body": {"font": "Georgia", "points": 10.5, "color": "ink", "align": "leading"},
     "caption": {"font": "Georgia-Italic", "points": 8.5, "color": "ink", "align": "leading"},
@@ -569,7 +569,7 @@
    "onColor": "#26282A",
    "dark": "#26282A",
    "styles": {
-    "title": {"font": "AvenirNext-Medium", "points": 15, "color": "ink", "align": "leading"},
+    "title": {"font": "AvenirNext-Medium", "points": 15, "color": "ink", "align": "leading", "width": 1.23, "line": 1.37},
     "heading": {"font": "AvenirNext-Regular", "points": 11, "color": "ink", "align": "leading"},
     "body": {"font": "AvenirNext-Regular", "points": 9, "color": "ink", "align": "leading"},
     "caption": {"font": "AvenirNext-Regular", "points": 7, "color": "ink", "align": "leading"},
@@ -587,7 +587,7 @@
    "onColor": "#FFFFFF",
    "dark": "#121212",
    "styles": {
-    "title": {"font": "HelveticaNeue-CondensedBlack", "points": 50, "color": "ink", "align": "leading", "width": 0.72},
+    "title": {"font": "HelveticaNeue-CondensedBlack", "points": 50, "color": "ink", "align": "leading", "width": 1.1, "line": 1.23},
     "heading": {"font": "HelveticaNeue-Bold", "points": 22, "color": "accent", "align": "leading"},
     "body": {"font": "HelveticaNeue", "points": 8.5, "color": "ink", "align": "leading"},
     "caption": {"font": "HelveticaNeue", "points": 7, "color": "ink", "align": "leading"},
@@ -605,7 +605,7 @@
    "onColor": "#111111",
    "dark": "#000000",
    "styles": {
-    "title": {"font": "Futura-CondensedExtraBold", "points": 44, "color": "ink", "align": "leading", "width": 0.75, "isCaps": true},
+    "title": {"font": "Futura-CondensedExtraBold", "points": 44, "color": "ink", "align": "leading", "isCaps": true, "width": 0.93, "line": 1.3},
     "heading": {"font": "Futura-CondensedMedium", "points": 16, "color": "ink", "align": "leading", "width": 0.75},
     "body": {"font": "Futura-Medium", "points": 9.5, "color": "ink", "align": "leading"},
     "caption": {"font": "Futura-Medium", "points": 7.5, "color": "ink", "align": "leading"},

@@ -28,6 +28,8 @@ public struct StarterTemplate: Decodable, Sendable, Identifiable {
         var hasLeadIn: Bool?
         /// How wide the font runs against an ordinary one, to estimate what fits.
         var width: Double?
+        /// The font's own line height in ems, for one taller than the usual 1.15.
+        var line: Double?
         /// Sample text and titles are typed in capitals.
         var isCaps: Bool?
     }
@@ -390,7 +392,8 @@ private struct StarterBuilder {
     /// Sets a title smaller until its lines and its longest word fit the box.
     private func shrink(_ text: inout StyledText, to frame: NormRect, design: StarterTemplate.Style, boxed: Bool) {
         let padding = boxed ? 0.06 : 0      // the frame's, in shares of the page height
-        let width = (frame.width - padding / page.aspectRatio) / (design.width ?? 1), height = frame.height - padding
+        let width = (frame.width - padding / page.aspectRatio) / (design.width ?? 1)
+        let height = (frame.height - padding) / max(1, (design.line ?? 1) / 1.15)
         let longest = text.string.split(whereSeparator: \.isWhitespace)
             .map { Page.emWidth($0) * 0.95 + Double($0.count) * (text.tracking ?? 0) }.max() ?? 0
         let smallest = 8 / (page.height * 72)

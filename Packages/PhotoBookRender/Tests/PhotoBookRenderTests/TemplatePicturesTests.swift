@@ -59,10 +59,10 @@ import PhotoBookCore
             let rows = [[book.pages[0]]] + stride(from: 1, to: min(book.pages.count, 23), by: 2).map {
                 Array(book.pages[$0..<min($0 + 2, book.pages.count)])
             }
-            let opening = rows.dropFirst().first { pair in
-                pair.contains { !$0.photoSlots.isEmpty }
-                    && pair.contains { $0.textSlots.contains { $0.isTitle == true && $0.isContents != true } }
-            } ?? rows[1]
+            // A chapter's first pages, or the first ones after them with a photo and text.
+            let first = book.pages.firstIndex { $0.chapterTitle != nil } ?? 1
+            let chapter = rows.dropFirst((first + 1) / 2).filter { $0.contains { !$0.photoSlots.isEmpty } && $0.contains { !$0.textSlots.isEmpty } }
+            let opening = try #require(chapter.first)
             try await write([opening], of: book, trim: preset.trimSize, pageHeight: 264, gap: 0, store: store,
                             to: out.appending(path: "Designs/\(template.id).jpg"))
             try await write(rows, of: book, trim: preset.trimSize, pageHeight: 420, gap: 14, store: store,

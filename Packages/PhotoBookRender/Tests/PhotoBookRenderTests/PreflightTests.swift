@@ -208,8 +208,9 @@ import Testing
     @Test(arguments: PresetLibrary.all().map(\.id))
     func templatesFitTheirText(presetID: String) {
         let preset = PresetLibrary.preset(id: presetID)!
-        for template in StarterTemplate.all {
-            let book = BookEngine().makeBook(title: "Our Long Summer in Lithuania", photos: [], preset: preset,
+        let titles = ["Our Long Summer in Lithuania", "Slow Roads", "Mamma Mia"]
+        for (template, title) in StarterTemplate.all.flatMap({ template in titles.map { (template, $0) } }) {
+            let book = BookEngine().makeBook(title: title, photos: [], preset: preset,
                                              template: template, seed: 7, contentsTitle: "Contents")
             for (i, page) in book.pages.enumerated() {
                 for slot in page.textSlots where Preflight.textOverflows(slot, trimSize: preset.trimSize, style: book.style) {
