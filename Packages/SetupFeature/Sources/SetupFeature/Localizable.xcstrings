@@ -6140,6 +6140,122 @@
         }
       }
     },
+    "Each folder opens with a page for its name and a short intro. Photos sort by date inside it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Ordner beginnt mit einer Seite für seinen Namen und eine kurze Einleitung. Darin sind die Fotos nach Datum sortiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each folder opens with a page for its name and a short intro. Photos sort by date inside it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada carpeta empieza con una página para su nombre y una breve introducción. Dentro, las fotos se ordenan por fecha."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque dossier s’ouvre sur une page avec son nom et une courte introduction. Les photos y sont triées par date."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ogni cartella si apre con una pagina per il nome e una breve introduzione. Al suo interno le foto sono ordinate per data."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各フォルダは、名前と短い紹介文のページから始まります。写真はその中で日付順に並びます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "각 폴더는 이름과 짧은 소개를 담은 페이지로 시작합니다. 사진은 그 안에서 날짜순으로 정렬됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada pasta começa com uma página para o nome e uma breve introdução. Dentro dela, as fotos são ordenadas por data."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个文件夹以一页开头，用于显示名称和简短介绍。其中的照片按日期排序。"
+          }
+        }
+      }
+    },
+    "Make each folder a chapter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeden Ordner zu einem Kapitel machen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make each folder a chapter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convertir cada carpeta en un capítulo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faire de chaque dossier un chapitre"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea un capitolo per ogni cartella"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダごとに章を作成"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더마다 챕터 만들기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transformar cada pasta em um capítulo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将每个文件夹设为一章"
+          }
+        }
+      }
+    },
     "Select where your story lives": {
       "extractionState": "stale",
       "localizations": {

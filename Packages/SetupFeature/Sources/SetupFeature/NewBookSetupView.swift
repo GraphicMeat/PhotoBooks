@@ -353,7 +353,8 @@ public struct NewBookSetupView: View {
                     onImport: { urls, excluded in
                         self.subfolderModel = nil
                         importFolders(urls, root: pendingFolderRoot,
-                                      title: pendingFolderTitle, excluding: excluded)
+                                      title: pendingFolderTitle, excluding: excluded,
+                                      asChapters: subfolderModel.foldersAreChapters)
                         self.pendingFolderRoot = nil
                     }
                 )
@@ -366,11 +367,11 @@ public struct NewBookSetupView: View {
     /// `excluding` carries per-photo deselections made in the sheet's
     /// preview grid.
     private func importFolders(_ urls: [URL], root: URL, title: String,
-                               excluding excluded: Set<PhotoID> = []) {
+                               excluding excluded: Set<PhotoID> = [], asChapters: Bool = false) {
         errorMessage = nil
         Task {
             do {
-                let refs = try await providers.fileSystem.photoRefs(inFolders: urls, root: root)
+                let refs = try await providers.fileSystem.photoRefs(inFolders: urls, root: root, asChapters: asChapters)
                     .filter { !excluded.contains($0.id) }
                 guard !refs.isEmpty else {
                     errorMessage = String(localized: "No importable images found in \"\(title)\".", bundle: .module)

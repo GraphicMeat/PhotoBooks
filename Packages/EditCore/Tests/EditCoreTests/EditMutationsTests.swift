@@ -503,4 +503,12 @@ import Testing
         #expect(slot?.isLocked == false)
         #expect(!book.photoLibrary.contains { $0.id == PhotoID(rawValue: "pback") })
     }
+
+    @Test func relinkedPhotoStaysInItsChapter() {
+        var book = Self.fixtureBook()
+        book.photoLibrary[0].chapter = "Rides"
+        EditMutations.relinkPhoto(in: &book, photoID: PhotoID(rawValue: "p1"),
+                                  with: Self.photo("new", width: 10, height: 10))
+        #expect(book.photoLibrary[0].chapter == "Rides")
+    }
 }

@@ -35,6 +35,15 @@ struct SubfolderPickerView: View {
             .padding(.horizontal)
             .padding(.vertical, 8)
 
+            Toggle(isOn: $model.foldersAreChapters) {
+                Text("Make each folder a chapter", bundle: .module)
+            }
+            .help(Text("Each folder opens with a page for its name and a short intro. Photos sort by date inside it.", bundle: .module))
+            .accessibilityIdentifier("subfolders-as-chapters")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+
             List(model.folders, id: \.url) { folder in
                 folderRow(folder)
                     .listRowBackground(

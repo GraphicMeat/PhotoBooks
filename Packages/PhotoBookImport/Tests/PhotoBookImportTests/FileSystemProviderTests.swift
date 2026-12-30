@@ -423,4 +423,22 @@ import Testing
         let refs = try await FileSystemProvider().photoRefs(inFolders: [sub], root: root)
         #expect(refs.count == 1)
     }
+
+    @Test func photoRefsRememberTheirFolderOnlyWhenAsked() async throws {
+        let root = try FixtureFactory.makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let nested = root.appendingPathComponent("Rides/Waltzers", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try FixtureFactory.writeImage(at: nested.appendingPathComponent("w.tif"), pixelWidth: 8, pixelHeight: 8,
+                                      captureDate: Date(timeIntervalSince1970: 1_000))
+        try FixtureFactory.writeImage(at: root.appendingPathComponent("r.tif"), pixelWidth: 8, pixelHeight: 8,
+                                      captureDate: Date(timeIntervalSince1970: 2_000))
+
+        let provider = FileSystemProvider()
+        let folders = try await provider.scanFolders(at: root).map(\.url)
+        let chapters = try await provider.photoRefs(inFolders: folders, root: root, asChapters: true)
+        #expect(chapters.map(\.chapter) == ["Rides/Waltzers", nil])
+        let plain = try await provider.photoRefs(inFolders: folders, root: root)
+        #expect(plain.map(\.chapter) == [nil, nil])
+    }
 }

@@ -74,8 +74,15 @@ public struct BookEngine: Sendable {
         // qualifying hero consumes exactly the seeds/ids it did pre-B4.
         var heroClusters = Set<Int>()
         var pagesSinceHero = Self.heroSpreadMinSpacing   // first hero: no spacing gate
+        var chapterTitle: String? = nil
         for indices in packedGroups(analyzed, preset: preset, style: style) {
             let groupPhotos = indices.map { analyzed[$0] }
+            if let title = groupPhotos[0].ref.chapterTitle, title != chapterTitle {
+                let opener = makeChapterPage(title: title, preset: preset, style: style, ids: &ids)
+                book.pages.append(opener)
+                previousPage = opener
+                chapterTitle = title
+            }
             // Auto-promote a lone ultra-wide panorama to a 2-page spread. The
             // master seed is consumed UNCONDITIONALLY for this group either way
             // so downstream pages stay byte-stable regardless of the branch.
@@ -292,6 +299,21 @@ public struct BookEngine: Sendable {
                                                    colorHex: "#FFFFFF", alignment: .center),
                                   isLocked: false)],
              isLocked: false)
+    }
+
+    /// Opens a chapter: its folder's name and an empty box for an intro. Locked
+    /// like any written text, so no rebuild flows photos across it.
+    private func makeChapterPage(title: String, preset: PrintPreset, style: BookStyle,
+                                 ids: inout DeterministicIDGenerator) -> Page {
+        let layout = TextLayouts.opener(style: style, seed: 0)
+        let pageID = ids.next()
+        let slots = zip(layout.textRoles, layout.textSlotFrames).map { role, frame in
+            TextSlot(id: ids.next(), frame: frame,
+                     text: StyledText(string: role == .title ? title : "",
+                                      style: role.style(pageHeight: preset.trimSize.height)),
+                     isLocked: true, isTopAligned: role == .body ? true : nil)
+        }
+        return Page(id: pageID, origin: layout.origin, textSlots: slots)
     }
 
     /// The back cover: a full-bleed hero, no text (the title lives on the front
@@ -619,25 +641,31 @@ public struct BookEngine: Sendable {
     public func resequence(_ book: Book, order: PhotoOrder, preset: PrintPreset, seed: UInt64) -> Book {
         var result = book
         result.style.photoOrder = order
-        var runPages: [Int] = []
+        // One section for the whole book, or one per chapter: text pages then
+        // separate them, and no photo may cross an opener.
+        let hasChapters = book.photoLibrary.contains { $0.chapter != nil }
+        var sections: [[Int]] = [[]]
         var index = 0
         while index < result.pages.count {
             if let end = reflowableRunEnd(in: result.pages, from: index) {
-                runPages.append(contentsOf: index..<end)
+                sections[sections.count - 1].append(contentsOf: index..<end)
                 index = end
             } else {
+                if hasChapters, result.pages[index].hasTextLayout { sections.append([]) }
                 index += 1
             }
         }
-        let ids = runPages.flatMap { result.pages[$0].photoSlots.compactMap(\.photoID) }
         let library = Dictionary(book.photoLibrary.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let refs = ids.compactMap { library[$0] }
-        // An id missing from the library has no date to sort by: keep the order.
-        guard refs.count == ids.count else { return repaginateBook(result, preset: preset, seed: seed) }
-        var sorted = PhotoAnalyzer.analyze(refs, order: order).map(\.id)[...]
-        for p in runPages {
-            for s in result.pages[p].photoSlots.indices where result.pages[p].photoSlots[s].photoID != nil {
-                result.pages[p].photoSlots[s].photoID = sorted.popFirst()
+        for section in sections {
+            let ids = section.flatMap { result.pages[$0].photoSlots.compactMap(\.photoID) }
+            let refs = ids.compactMap { library[$0] }
+            // An id missing from the library has no date to sort by: keep the order.
+            guard refs.count == ids.count else { continue }
+            var sorted = PhotoAnalyzer.analyze(refs, order: order).map(\.id)[...]
+            for p in section {
+                for s in result.pages[p].photoSlots.indices where result.pages[p].photoSlots[s].photoID != nil {
+                    result.pages[p].photoSlots[s].photoID = sorted.popFirst()
+                }
             }
         }
         return repaginateBook(result, preset: preset, seed: seed)
@@ -871,9 +899,18 @@ public struct BookEngine: Sendable {
     /// Pack photos into page groups using the void-fill greedy packer.
     private func packedGroups(_ analyzed: [AnalyzedPhoto], preset: PrintPreset,
                               style: BookStyle) -> [[Int]] {
-        PagePacker.pack(photos: analyzed) { pagePhotos in
-            self.coverage(of: pagePhotos, preset: preset, style: style)
+        // Folder by folder, so no page mixes two of them.
+        var groups: [[Int]] = []
+        var start = 0
+        while start < analyzed.count {
+            let end = analyzed[start...].firstIndex { $0.ref.chapter != analyzed[start].ref.chapter }
+                ?? analyzed.count
+            groups += PagePacker.pack(photos: Array(analyzed[start..<end])) { pagePhotos in
+                self.coverage(of: pagePhotos, preset: preset, style: style)
+            }.map { $0.map { $0 + start } }
+            start = end
         }
+        return groups
     }
 
     private func analyzedLibrary(of book: Book) -> [PhotoID: AnalyzedPhoto] {

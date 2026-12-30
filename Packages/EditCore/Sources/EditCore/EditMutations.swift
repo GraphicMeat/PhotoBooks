@@ -413,6 +413,7 @@ public enum EditMutations {
         var updated = fresh
         updated.id = photoID
         updated.isMissing = false
+        updated.chapter = book.photoLibrary[index].chapter
         book.photoLibrary[index] = updated
     }
 

@@ -12,6 +12,9 @@ public final class SubfolderSelectionModel {
     public let folders: [FolderInfo]
     private var checked: Set<URL>
 
+    /// Off by default: folders named by a camera make poor chapters.
+    public var foldersAreChapters = false
+
     /// Folder currently shown in the preview grid.
     public var previewFolder: FolderInfo?
 

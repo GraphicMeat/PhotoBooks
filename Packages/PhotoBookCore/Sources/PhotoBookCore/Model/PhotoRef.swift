@@ -48,6 +48,10 @@ public struct PhotoRef: Codable, Hashable, Sendable, Identifiable {
     /// space; nil = not analyzed. Stamped by the import-time Vision pre-pass
     /// (ImageContentAnalyzer); consumed by gutter-safe spread cropping.
     public var salientCenter: NormPoint?
+    /// Path of the photo's folder inside the imported one ("Rides/Waltzers"),
+    /// when the book was made with folders as chapters; nil = no chapter. The
+    /// first component names the chapter, the full path keeps subfolders apart.
+    public var chapter: String?
 
     public init(
         id: PhotoID,
@@ -58,7 +62,8 @@ public struct PhotoRef: Codable, Hashable, Sendable, Identifiable {
         isMissing: Bool = false,
         importance: Double? = nil,
         userWeight: Int? = nil,
-        salientCenter: NormPoint? = nil
+        salientCenter: NormPoint? = nil,
+        chapter: String? = nil
     ) {
         self.id = id
         self.source = source
@@ -69,6 +74,12 @@ public struct PhotoRef: Codable, Hashable, Sendable, Identifiable {
         self.importance = importance
         self.userWeight = userWeight
         self.salientCenter = salientCenter
+        self.chapter = chapter
+    }
+
+    /// Name printed on the chapter's opening page.
+    var chapterTitle: String? {
+        chapter?.split(separator: "/").first.map(String.init)
     }
 
     public var aspectRatio: Double { Double(pixelWidth) / Double(pixelHeight) }

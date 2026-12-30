@@ -123,8 +123,10 @@ public struct FileSystemProvider: PhotoProvider {
     /// selection from `scanFolders` — each selected folder contributes only
     /// its own files). Merged and sorted by capture date ascending, nil
     /// dates last, stable. Security scope is held on `root` (the
-    /// user-granted folder) for the whole read.
-    public func photoRefs(inFolders urls: [URL], root: URL) async throws -> [PhotoRef] {
+    /// user-granted folder) for the whole read. `asChapters` stamps each photo
+    /// with its folder's path, which makes the engine build chapters.
+    public func photoRefs(inFolders urls: [URL], root: URL,
+                          asChapters: Bool = false) async throws -> [PhotoRef] {
         let rootURL = scopedRoot(for: root)
         let didStartScope = rootURL.startAccessingSecurityScopedResource()
         defer { if didStartScope { rootURL.stopAccessingSecurityScopedResource() } }
@@ -150,8 +152,13 @@ public struct FileSystemProvider: PhotoProvider {
                     // Same skip policy as photoRefs(in:): a broken file must
                     // not abort the import.
                     guard let bookmark = try? Self.makeBookmark(for: fileURL),
-                          let ref = try? MetadataReader.photoRef(forFileAt: fileURL, bookmark: bookmark)
+                          var ref = try? MetadataReader.photoRef(forFileAt: fileURL, bookmark: bookmark)
                     else { return (index, nil) }
+                    if asChapters {
+                        let folder = Self.relativePath(
+                            of: fileURL.deletingLastPathComponent().standardizedFileURL, in: rootURL)
+                        ref.chapter = folder.isEmpty ? nil : folder
+                    }
                     return (index, ref)
                 }
             }
@@ -393,13 +400,16 @@ public struct FileSystemProvider: PhotoProvider {
             counts[fileURL.deletingLastPathComponent().standardizedFileURL, default: 0] += 1
         }
 
-        let rootPath = rootURL.path
         return counts.map { folderURL, count in
-            var relative = String(folderURL.path.dropFirst(rootPath.count))
-            if relative.hasPrefix("/") { relative.removeFirst() }
-            return FolderInfo(url: folderURL, relativePath: relative, imageCount: count)
+            FolderInfo(url: folderURL, relativePath: Self.relativePath(of: folderURL, in: rootURL),
+                       imageCount: count)
         }
         .sorted { $0.relativePath < $1.relativePath }
+    }
+
+    /// "" for the root itself.
+    private static func relativePath(of folder: URL, in root: URL) -> String {
+        String(folder.path.dropFirst(root.path.count).drop { $0 == "/" })
     }
 
     /// Non-recursive enumeration of image files, sorted by filename — plain

@@ -22,20 +22,14 @@ enum TextLayouts {
         let gap = style.gutter * 2
         let page = NormRect.full.inset(by: style.pageMargin)
 
-        func layout(photos: NormRect?, _ texts: [(TextRole, NormRect)]) -> LayoutCandidate {
-            let boxes = photos.map {
-                pack(aspects, into: $0, pageAspect: pageAspect, gutter: style.gutter)
-            } ?? []
-            return LayoutCandidate(
-                origin: .generated(GeneratedLayoutParams(seed: seed, boxes: boxes)),
-                photoSlotFrames: boxes, textSlotFrames: texts.map(\.1), textRoles: texts.map(\.0))
+        func layout(photos: NormRect, _ texts: [(TextRole, NormRect)]) -> LayoutCandidate {
+            candidate(boxes: pack(aspects, into: photos, pageAspect: pageAspect, gutter: style.gutter),
+                      texts, seed: seed)
         }
 
         guard !aspects.isEmpty else {
-            let text = NormRect.full.inset(by: style.pageMargin * 2)
-            let (title, body) = split(text, top: 0.4, gap: gap)
-            return [layout(photos: nil, [(.body, text)]),
-                    layout(photos: nil, [(.title, title), (.body, body)])]
+            return [candidate(boxes: [], [(.body, textPage(style))], seed: seed),
+                    opener(style: style, seed: seed)]
         }
         let (left, right) = split(page, left: 0.5, gap: gap)
         let (top, bottom) = split(page, top: 0.55, gap: gap)
@@ -46,6 +40,23 @@ enum TextLayouts {
                 layout(photos: top, [(.body, bottom)]),
                 layout(photos: lower, [(.body, upper)]),
                 layout(photos: top, [(.title, title), (.body, intro)])]
+    }
+
+    /// A chapter's opening page: its title above room for an intro.
+    static func opener(style: BookStyle, seed: UInt64) -> LayoutCandidate {
+        let (title, body) = split(textPage(style), top: 0.4, gap: style.gutter * 2)
+        return candidate(boxes: [], [(.title, title), (.body, body)], seed: seed)
+    }
+
+    private static func textPage(_ style: BookStyle) -> NormRect {
+        NormRect.full.inset(by: style.pageMargin * 2)
+    }
+
+    private static func candidate(boxes: [NormRect], _ texts: [(TextRole, NormRect)],
+                                  seed: UInt64) -> LayoutCandidate {
+        LayoutCandidate(origin: .generated(GeneratedLayoutParams(seed: seed, boxes: boxes)),
+                        photoSlotFrames: boxes, textSlotFrames: texts.map(\.1),
+                        textRoles: texts.map(\.0))
     }
 
     /// The masonry or justified arrangement that shows the photos largest.

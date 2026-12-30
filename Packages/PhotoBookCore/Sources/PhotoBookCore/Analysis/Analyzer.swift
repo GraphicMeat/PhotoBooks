@@ -15,6 +15,8 @@ public enum PhotoAnalyzer {
     /// Sorts by `captureDate` in `order`'s direction (equal dates keep their
     /// library order in both directions). Photos with nil dates keep their library order and go
     /// to the END of the sequence, forming their own trailing cluster.
+    /// Chapters come first: each is sorted like that on its own, in folder
+    /// order ("2 Rides" before "10 Stalls"), photos without a chapter leading.
     public static func analyze(_ photos: [PhotoRef],
                                order: PhotoOrder = .oldestFirst) -> [AnalyzedPhoto] {
         let indexed = Array(photos.enumerated())
@@ -27,14 +29,17 @@ public enum PhotoAnalyzer {
                 return a.offset < b.offset             // stable tie-break: library order
             }
         let undated = indexed.filter { $0.element.captureDate == nil }
-        let ordered = dated.map(\.element) + undated.map(\.element)
+        let chapters = Dictionary(grouping: dated.map(\.element) + undated.map(\.element)) { $0.chapter ?? "" }
+        let ordered = chapters.sorted { precedes($0.key, $1.key) }.flatMap(\.value)
 
         var result: [AnalyzedPhoto] = []
         var clusterIndex = 0
         var previousDate: Date?
         for (position, ref) in ordered.enumerated() {
             if position > 0 {
-                if let previous = previousDate, let current = ref.captureDate {
+                if ref.chapter != ordered[position - 1].chapter {
+                    clusterIndex += 1
+                } else if let previous = previousDate, let current = ref.captureDate {
                     if abs(current.timeIntervalSince(previous)) > clusterGapSeconds {
                         clusterIndex += 1
                     }
@@ -52,6 +57,17 @@ public enum PhotoAnalyzer {
             previousDate = ref.captureDate
         }
         return result
+    }
+
+    /// Folder order, compared name by name so a subfolder always stays next to
+    /// its parent. Locale-independent, so a book lays out the same everywhere.
+    private static func precedes(_ a: String, _ b: String) -> Bool {
+        for (x, y) in zip(a.split(separator: "/"), b.split(separator: "/")) {
+            let order = String(x).compare(String(y), options: [.numeric, .caseInsensitive])
+            if order != .orderedSame { return order == .orderedAscending }
+            if x != y { return x < y }
+        }
+        return a.count < b.count
     }
 
     static func orientation(of ref: PhotoRef) -> Orientation {
