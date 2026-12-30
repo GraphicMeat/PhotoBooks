@@ -47,8 +47,9 @@ import PhotoBookCore
         let store = FileStore(files: Dictionary(uniqueKeysWithValues: files.map { (PhotoID(rawValue: $0.lastPathComponent), $0) }))
         let preset = try #require(PresetLibrary.preset(id: "blurb-standard-portrait"))
         for (index, template) in StarterTemplate.all.enumerated() {
+            let start = index == 0 ? 3 : index      // the first design's title box would cover a face
             let refs = files.indices.map { n in
-                let k = (n + index * 5) % files.count
+                let k = (n + start * 5) % files.count
                 return PhotoRef(id: PhotoID(rawValue: files[k].lastPathComponent), source: .file(bookmark: Data()),
                                 pixelWidth: sizes[k].0, pixelHeight: sizes[k].1,
                                 captureDate: Date(timeIntervalSince1970: Double(n) * 3600))
