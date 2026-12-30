@@ -134,6 +134,44 @@ import Testing
         #expect(!model.book.pages.contains { $0.id == EditMutationsTests.page2ID })
     }
 
+    // MARK: Fitting photos and text
+
+    @Test func writingLongTextFitsThePageInOneUndoStep() throws {
+        var book = EditMutationsTests.fixtureBook()
+        for i in book.pages[1].photoSlots.indices { book.pages[1].photoSlots[i].isLocked = false }
+        let model = BookEditorModel(document: BookDocument(book: book), photoKitProvider: PhotoKitProvider())
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        model.undoManager = undo
+        model.selectPage(EditMutationsTests.page1ID)
+        #expect(!model.canFitSelectedPageText)
+        undo.beginUndoGrouping()
+        model.applyTextLayout(try #require(model.textLayoutOptions.first { $0.textRoles == [.body] }))
+        undo.endUndoGrouping()
+        #expect(model.canFitSelectedPageText && model.selectedPageFitsText)
+
+        let before = model.book
+        let slot = model.book.pages[1].textSlots[0]
+        var text = slot.text
+        text.string = Array(repeating: "The night train to the coast left at nine.", count: 30).joined(separator: " ")
+        undo.beginUndoGrouping()
+        model.commitText(TextEditorContext(target: .slot(slot.id), text: slot.text), text: text)
+        undo.endUndoGrouping()
+        #expect(model.book.pages[1].photoSlots.map(\.frame) != before.pages[1].photoSlots.map(\.frame))
+        model.runPreflightNow()
+        #expect(!model.preflightIssues.contains { $0.kind == .textOverflow(pageID: EditMutationsTests.page1ID) })
+        undo.undo()
+        #expect(model.book == before)
+
+        // Off: the page stays as the user made it.
+        model.setSelectedPageFitsText(false)
+        model.commitText(TextEditorContext(target: .slot(slot.id), text: slot.text), text: text)
+        #expect(!model.selectedPageFitsText)
+        #expect(model.book.pages[1].photoSlots == before.pages[1].photoSlots)
+        model.setSelectedPageFitsText(true)
+        #expect(model.book.pages[1].photoSlots != before.pages[1].photoSlots)
+    }
+
     // MARK: Contents page
 
     @Test func contentsPageUpdatesItselfInTheSameUndoStep() throws {

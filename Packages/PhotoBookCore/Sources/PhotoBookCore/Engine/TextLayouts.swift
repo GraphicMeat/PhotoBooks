@@ -21,34 +21,60 @@ enum TextLayouts {
 
     /// `texts` = how many texts the page has: two need a title box each time.
     static func candidates(aspects: [Double], pageSize: SizeInches, style: BookStyle,
-                           seed: UInt64, texts: Int) -> [LayoutCandidate] {
+                           seed: UInt64, texts: Int, room: TextRoom? = nil) -> [LayoutCandidate] {
         guard !aspects.isEmpty else {
             return [candidate(boxes: [], [(.body, column(style, pageSize, from: 0))], seed: seed),
                     opener(style: style, pageSize: pageSize, seed: seed)]
         }
-        // Pages with text get the wider margins of a book: 8% of the
-        // shorter side, or the book's own if that is more.
-        let margin = max(style.pageMargin, 0.08), aspect = pageSize.aspectRatio
-        let page = NormRect(x: margin / max(1, aspect), y: margin * min(1, aspect),
-                            width: 1 - 2 * margin / max(1, aspect), height: 1 - 2 * margin * min(1, aspect))
+        let page = self.page(style, pageSize)
         let tiles = TextTiles.arrangements(aspects: aspects, page: page, pageAspect: pageSize.aspectRatio,
-                                           gutter: style.gutter, limit: 10)
+                                           gutter: style.gutter, limit: 10, room: room)
         // The tallest text tiles also come with a title on top.
         let titled = texts > 1 ? tiles : Array(tiles.sorted { $0.text.height > $1.text.height }.prefix(3))
-        let quiet = quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter)
+        let quiet = self.quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter)
+            .filter { room?.holds($0.text) ?? true }
+            // More text than any of these hold: a smaller row of photos over it.
+            + (room != nil && !tiles.contains { room!.holds($0.text) }
+                ? overColumn(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter).filter { room!.holds($0.text) }.prefix(2) : [])
+        let withTitle = (texts > 1 ? quiet + titled : titled)
+            .map { self.titled($0.text, boxes: $0.photos, style: style, pageHeight: pageSize.height, seed: seed) }
         return (quiet + tiles).map { candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed) }
-            + (texts > 1 ? quiet + titled : titled).map { self.titled($0.text, boxes: $0.photos, style: style, pageHeight: pageSize.height, seed: seed) }
+            // Room for a title that isn't written yet comes off the text's.
+            + withTitle.filter { texts > 1 || room?.holds($0.textSlotFrames[1]) ?? true }
+    }
+
+    /// The page's own photos and text, re-laid as little as it takes to give
+    /// the text the room it needs. nil = fine as it is.
+    static func refit(photos: [NormRect], text: NormRect, titled hasTitle: Bool, aspects: [Double],
+                      pageSize: SizeInches, style: BookStyle, seed: UInt64, room: TextRoom) -> LayoutCandidate? {
+        let page = self.page(style, pageSize)
+        let quiet = [1, 0.9, 0.8, 0.7, 0.6].flatMap {
+            self.quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter, scale: $0)
+        } + overColumn(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter)
+        return TextTiles.refit(TextTiles.Tile(photos: photos, text: text), others: quiet, aspects: aspects, page: page,
+                               pageAspect: pageSize.aspectRatio, gutter: style.gutter, room: room).map {
+            hasTitle ? titled($0.text, boxes: $0.photos, style: style, pageHeight: pageSize.height, seed: seed)
+                : candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed)
+        }
+    }
+
+    /// Pages with text get the wider margins of a book: 8% of the shorter
+    /// side, or the book's own if that is more.
+    private static func page(_ style: BookStyle, _ pageSize: SizeInches) -> NormRect {
+        let margin = max(style.pageMargin, 0.08), aspect = pageSize.aspectRatio
+        return NormRect(x: margin / max(1, aspect), y: margin * min(1, aspect),
+                        width: 1 - 2 * margin / max(1, aspect), height: 1 - 2 * margin * min(1, aspect))
     }
 
     /// The way photographers' books show one photo, or a row of two or three:
     /// large with a few lines under it, or small and a little above the middle.
     private static func quiet(aspects: [Double], page: NormRect, pageSize: SizeInches,
-                              gutter: Double) -> [TextTiles.Tile] {
+                              gutter: Double, scale: Double = 1) -> [TextTiles.Tile] {
         guard aspects.count <= 3 else { return [] }
         let gap = gutter / max(1, pageSize.aspectRatio), gaps = Double(aspects.count - 1) * gap
         let shape = aspects.reduce(0, +) / pageSize.aspectRatio       // the row's width for its height
         return [(width: page.width, height: 0.62, top: page.y), (width: 0.62, height: 0.48, top: 0.14)].map { room in
-            let height = min(room.height, (room.width - gaps) / shape)
+            let height = min(room.height, (room.width - gaps) / shape) * scale
             let width = height * shape + gaps
             var x = (1 - width) / 2
             let left = x, y = room.top, under = y + height + gutter * 2
@@ -60,6 +86,27 @@ enum TextLayouts {
             let text = NormRect(x: left, y: under, width: min(width, 5.25 / pageSize.width),
                                 height: min(page.maxY - under, 2.4 / pageSize.height))
             return TextTiles.Tile(photos: boxes, text: text)
+        }
+    }
+
+    /// One to three photos in a row over a full column of text, largest first:
+    /// as wide as the text, then smaller to leave it more room.
+    private static func overColumn(aspects: [Double], page: NormRect, pageSize: SizeInches,
+                                   gutter: Double) -> [TextTiles.Tile] {
+        guard aspects.count <= 3 else { return [] }
+        let gap = gutter / max(1, pageSize.aspectRatio), gaps = Double(aspects.count - 1) * gap
+        let width = min(page.width, 5.25 / pageSize.width), left = (1 - width) / 2
+        let shape = aspects.reduce(0, +) / pageSize.aspectRatio
+        return stride(from: 1, through: 0.4, by: -0.1).map { scale in
+            let height = min(page.height * 0.6, (width - gaps) / shape) * scale
+            var x = left
+            let boxes = aspects.map { aspect -> NormRect in
+                let width = height * aspect / pageSize.aspectRatio
+                defer { x += width + gap }
+                return NormRect(x: x, y: page.y, width: width, height: height)
+            }
+            let top = page.y + height + gutter * 2
+            return TextTiles.Tile(photos: boxes, text: NormRect(x: left, y: top, width: width, height: page.maxY - top))
         }
     }
 

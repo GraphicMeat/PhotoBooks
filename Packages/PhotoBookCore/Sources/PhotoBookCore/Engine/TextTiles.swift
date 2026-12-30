@@ -10,22 +10,46 @@ enum TextTiles {
 
     /// The best arrangements, best first, no two of them alike.
     static func arrangements(aspects: [Double], page: NormRect, pageAspect: Double,
-                             gutter: Double, limit: Int) -> [Tile] {
+                             gutter: Double, limit: Int, room: TextRoom? = nil) -> [Tile] {
         guard !aspects.isEmpty else { return [] }
         // Fill the whole page if that gives a choice. One wide photo can't do
         // that and leave room for text: then fill a band across the middle.
-        let shares: [(w: Double, h: Double)] = [(1, 1), (1, 0.85), (0.85, 1), (1, 0.7), (0.7, 1), (1, 0.55)]
         var found: [(tile: Tile, score: Double)] = [], picked: [Tile] = []
         for share in shares where picked.count < 4 {
-            let band = NormRect(x: page.x + page.width * (1 - share.w) / 2, y: page.y + page.height * (1 - share.h) / 2,
-                                width: page.width * share.w, height: page.height * share.h)
-            var search = Search(aspects: aspects, page: page, pageAspect: pageAspect, gutter: gutter)
-            search.cut(band, photos: 0..<aspects.count, touching: [],
-                       boxes: Array(repeating: band, count: aspects.count))
-            found += search.found.map { ($0, score($0, page: page) - (1 - share.w * share.h) * 0.6) }
+            found += search(aspects, page, pageAspect, gutter, share)
+                .filter { room?.holds($0.text) ?? true }
+                .map { ($0, score($0, page: page, room: room) - (1 - share.w * share.h) * 0.6) }
             picked = pick(from: found, limit: limit)
         }
         return picked
+    }
+
+    /// The arrangement most like `current` whose text tile suits the text, or
+    /// nil when that is `current` itself.
+    static func refit(_ current: Tile, others: [Tile], aspects: [Double], page: NormRect,
+                      pageAspect: Double, gutter: Double, room: TextRoom) -> Tile? {
+        func score(_ tile: Tile) -> Double {
+            // The fit counts most, then the look, then how little changes.
+            likeness(tile, current) + room.suits(tile.text) * 3 + min(1, evenness(tile) * 1.5) * 0.5
+                - max(0, tile.text.width / page.width - 0.6) * 2
+        }
+        guard room.suits(current.text) < -0.05 else { return nil }
+        let found = others + shares.flatMap { search(aspects, page, pageAspect, gutter, $0) }
+        guard let best = found.map({ (tile: $0, score: score($0)) }).max(by: { $0.score < $1.score }),
+              best.score > score(current) + 0.2 else { return nil }
+        return best.tile
+    }
+
+    private static let shares: [(w: Double, h: Double)] = [(1, 1), (1, 0.85), (0.85, 1), (1, 0.7), (0.7, 1), (1, 0.55)]
+
+    private static func search(_ aspects: [Double], _ page: NormRect, _ pageAspect: Double,
+                               _ gutter: Double, _ share: (w: Double, h: Double)) -> [Tile] {
+        let band = NormRect(x: page.x + page.width * (1 - share.w) / 2, y: page.y + page.height * (1 - share.h) / 2,
+                            width: page.width * share.w, height: page.height * share.h)
+        var search = Search(aspects: aspects, page: page, pageAspect: pageAspect, gutter: gutter)
+        search.cut(band, photos: 0..<aspects.count, touching: [],
+                   boxes: Array(repeating: band, count: aspects.count))
+        return search.found
     }
 
     /// The best, then whatever scores best among those unlike it, and so on.
@@ -41,11 +65,11 @@ enum TextTiles {
     }
 
     /// Photos should be large and near one size; the text a comfortable column.
-    private static func score(_ tile: Tile, page: NormRect) -> Double {
+    private static func score(_ tile: Tile, page: NormRect, room: TextRoom?) -> Double {
         let text = tile.text.width * tile.text.height / (page.width * page.height)
         let column = tile.text.width / page.width
         return min(1, evenness(tile) * 1.5) * 0.5
-            - abs(text - 0.28)
+            + (room?.suits(tile.text) ?? -abs(text - 0.28))
             - max(0, column - 0.5)
     }
 

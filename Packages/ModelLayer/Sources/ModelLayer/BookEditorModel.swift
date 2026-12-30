@@ -462,9 +462,43 @@ public final class BookEditorModel {
     public func commitText(_ context: TextEditorContext, text: StyledText) {
         switch context.target {
         case .slot(let slotID):
-            apply { EditMutations.setText(in: &$0, slotID: slotID, text: text) }
+            let pageID = document.book.pages.first { $0.textSlots.contains { $0.id == slotID } }?.id
+            apply {
+                EditMutations.setText(in: &$0, slotID: slotID, text: text)
+                if let pageID { self.fitText(in: &$0, pageID: pageID) }
+            }
         case .spine:
             apply { EditMutations.setSpineText(in: &$0, text) }
+        }
+    }
+
+    // MARK: Fitting photos and text to each other
+
+    private func textHeight(_ style: BookStyle) -> TextHeight {
+        let trimSize = preset.trimSize
+        return { TextMeasure.height(of: $0, width: $1, trimSize: trimSize, style: style) }
+    }
+
+    private func fitText(in book: inout Book, pageID: UUID, movesPhotos: Bool = true) {
+        EditMutations.fitText(in: &book, pageID: pageID, engine: engine, preset: preset,
+                              movesPhotos: movesPhotos, height: textHeight(book.style))
+    }
+
+    /// True when the selected page has text that photos and text size can follow.
+    public var canFitSelectedPageText: Bool {
+        document.book.pages.contains { $0.id == selectedPageID && $0.hasBodyText && !$0.isLocked }
+    }
+
+    public var selectedPageFitsText: Bool {
+        document.book.pages.contains { $0.id == selectedPageID && $0.hasBodyText && $0.fitsText != false }
+    }
+
+    /// On: fits the selected page now and after every change to its text.
+    public func setSelectedPageFitsText(_ fits: Bool) {
+        guard canFitSelectedPageText, let pageID = selectedPageID else { return }
+        apply {
+            EditMutations.setFitsText(in: &$0, pageID: pageID, fits)
+            self.fitText(in: &$0, pageID: pageID)
         }
     }
 
@@ -795,7 +829,11 @@ public final class BookEditorModel {
 
     func applyAlternative(_ candidate: LayoutCandidate, to pageID: UUID) {
         let pageSize = pageSize
-        apply { EditMutations.applyAlternative(in: &$0, candidate: candidate, pageID: pageID, pageSize: pageSize) }
+        apply {
+            EditMutations.applyAlternative(in: &$0, candidate: candidate, pageID: pageID, pageSize: pageSize)
+            // The user picked where the photos go; only the size may follow.
+            self.fitText(in: &$0, pageID: pageID, movesPhotos: false)
+        }
     }
 
     func applySelectedPageAlternative(_ candidate: LayoutCandidate) {
@@ -1054,7 +1092,8 @@ public final class BookEditorModel {
         alternativeCandidates = engine.alternatives(for: pageID, in: document.book,
                                                     preset: preset, limit: 8)
         layoutOptionsByCount = engine.layoutOptions(for: pageID, in: document.book, preset: preset)
-        textLayoutOptions = engine.textLayouts(for: pageID, in: document.book, preset: preset)
+        textLayoutOptions = engine.textLayouts(for: pageID, in: document.book, preset: preset,
+                                               height: textHeight(document.book.style))
         if let spreadID = page.spreadID {
             spreadTemplateOptions = engine.spreadLayoutOptions(for: spreadID, in: document.book,
                                                                preset: preset)

@@ -747,19 +747,27 @@ public struct BookEngine: Sendable {
     /// Layouts that give text a block of its own on the page, around the
     /// photos it already has (none = a text-only page). Offered even when the
     /// page's slots are locked, since picking one is a deliberate edit. Never
-    /// offers a layout with fewer boxes than the page has written texts.
-    public func textLayouts(for pageID: UUID, in book: Book, preset: PrintPreset)
-        -> [LayoutCandidate] {
+    /// offers a layout with fewer boxes than the page has written texts. With
+    /// `height`, the photos leave the text already written the room it needs.
+    public func textLayouts(for pageID: UUID, in book: Book, preset: PrintPreset,
+                            height: TextHeight? = nil) -> [LayoutCandidate] {
         guard let page = book.pages.first(where: { $0.id == pageID }),
               page.role == .standard, page.spreadID == nil, !page.isLocked else { return [] }
         let library = analyzedLibrary(of: book)
         let written = page.textSlots.count { !$0.text.string.isEmpty }
-        return TextLayouts.candidates(
-            aspects: page.photoSlots.compactMap { slot in
-                slot.photoID.map { library[$0]?.ref.aspectRatio ?? 1 }
-            },
-            pageSize: preset.trimSize, style: book.style, seed: Self.stableSeed(for: pageID), texts: written)
-            .filter { $0.textSlotFrames.count >= written }
+        func layouts(_ room: TextRoom?) -> [LayoutCandidate] {
+            TextLayouts.candidates(
+                aspects: page.photoSlots.compactMap { slot in
+                    slot.photoID.map { library[$0]?.ref.aspectRatio ?? 1 }
+                },
+                pageSize: preset.trimSize, style: book.style, seed: Self.stableSeed(for: pageID),
+                texts: written, room: room)
+                .filter { $0.textSlotFrames.count >= written }
+        }
+        let room = height.flatMap { page.textRoom(pageSize: preset.trimSize, gutter: book.style.gutter, keepsBoxes: false, height: $0) }
+        let fitting = layouts(room)
+        // Text too long for any layout: offer them all, and the page warns.
+        return fitting.isEmpty ? layouts(nil) : fitting
     }
 
     // MARK: - convert / revert spreads
@@ -1029,7 +1037,7 @@ public struct BookEngine: Sendable {
 
     /// First 8 UUID bytes, big-endian — a stable per-page seed for
     /// `alternatives` that survives document save/load.
-    private static func stableSeed(for id: UUID) -> UInt64 {
+    static func stableSeed(for id: UUID) -> UInt64 {
         let bytes = id.uuid
         var seed: UInt64 = 0
         for byte in [bytes.0, bytes.1, bytes.2, bytes.3,

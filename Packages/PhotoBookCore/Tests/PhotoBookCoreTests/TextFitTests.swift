@@ -1,0 +1,144 @@
+import Foundation
+import Testing
+@testable import PhotoBookCore
+
+@Suite struct TextFitTests {
+
+    private let engine = BookEngine()
+    private let preset = PresetLibrary.preset(id: "blurb-standard-landscape")!
+
+    /// A stand-in for Core Text: letters half an em wide, in full lines.
+    private func height(_ slot: TextSlot, _ width: Double) -> Double {
+        let points = slot.text.pointSizeFactor * preset.trimSize.height * 72
+        let perLine = (width * preset.trimSize.width * 72 / (points * 0.45)).rounded(.down)
+        let lines = (Double(slot.text.string.count) / max(1, perLine)).rounded(.up)
+        return lines * points * 1.4 / (preset.trimSize.height * 72)
+    }
+
+    private func points(_ page: Page) -> Double {
+        page.textSlots.last!.text.pointSizeFactor * preset.trimSize.height * 72
+    }
+
+    /// A page laid out for no text in particular, then given `letters` of it.
+    private func page(photos count: Int, letters: Int, style: Int = 0) -> Book {
+        var book = Book(title: "T", presetID: preset.id, style: .standard)
+        book.photoLibrary = (0..<count).map {
+            PhotoRef(id: PhotoID(rawValue: "p\($0)"), source: .file(bookmark: Data()),
+                     pixelWidth: $0.isMultiple(of: 2) ? 3000 : 2000,
+                     pixelHeight: $0.isMultiple(of: 2) ? 2000 : 3000)
+        }
+        book.pages = [Page(origin: .template(id: "x"),
+                           photoSlots: book.photoLibrary.map { PhotoSlot(frame: .full, photoID: $0.id) })]
+        let layout = engine.textLayouts(for: book.pages[0].id, in: book, preset: preset)
+            .filter { $0.textRoles == [.body] }[style]
+        for i in 0..<count { book.pages[0].photoSlots[i].frame = layout.photoSlotFrames[i] }
+        book.pages[0].textSlots = [TextSlot(
+            frame: layout.textSlotFrames[0],
+            text: StyledText(string: String(repeating: "a", count: letters),
+                             style: TextRole.body.style(pageHeight: preset.trimSize.height)),
+            isLocked: true, isTopAligned: true)]
+        return book
+    }
+
+    private func refit(_ book: Book) -> LayoutCandidate? {
+        engine.refitLayout(for: book.pages[0].id, in: book, preset: preset, height: height)
+    }
+
+    @Test(arguments: 1...6) func photosMakeRoomForLongText(count: Int) throws {
+        for style in 0..<4 {
+            let book = page(photos: count, letters: 1500, style: style)
+            let old = book.pages[0].textSlots[0]
+            guard height(old, old.frame.width) > old.frame.height * 1.5 else { continue }
+            let layout = try #require(refit(book))
+            let body = layout.textSlotFrames[0]
+            // Down to 10 points the size takes up the last bit.
+            #expect(height(old, body.width) <= body.height * 1.44)
+            #expect(body.width * body.height > old.frame.width * old.frame.height)
+            for (ref, box) in zip(book.photoLibrary, layout.photoSlotFrames) {
+                #expect(abs(box.width * preset.trimSize.width / (box.height * preset.trimSize.height) - ref.aspectRatio) < 1e-6)
+            }
+        }
+    }
+
+    @Test func photosGrowWhenThereIsLittleText() throws {
+        func area(_ frames: [NormRect]) -> Double { frames.map { $0.width * $0.height }.reduce(0, +) }
+        let long = page(photos: 3, letters: 1500, style: 2)
+        var book = long
+        let roomy = try #require(engine.textLayouts(for: book.pages[0].id, in: book, preset: preset, height: height)
+            .filter { $0.textRoles == [.body] }.min { area($0.photoSlotFrames) < area($1.photoSlotFrames) })
+        for i in 0..<3 { book.pages[0].photoSlots[i].frame = roomy.photoSlotFrames[i] }
+        book.pages[0].textSlots[0].frame = roomy.textSlotFrames[0]
+        book.pages[0].textSlots[0].text.string = "A few words."
+        let layout = try #require(refit(book))
+        #expect(area(layout.photoSlotFrames) > area(roomy.photoSlotFrames))
+    }
+
+    @Test func aPageThatFitsStaysAsItIs() throws {
+        var book = page(photos: 3, letters: 900)
+        if let layout = refit(book) {
+            for i in 0..<3 { book.pages[0].photoSlots[i].frame = layout.photoSlotFrames[i] }
+            book.pages[0].textSlots[0].frame = layout.textSlotFrames[0]
+        }
+        #expect(refit(book) == nil)
+    }
+
+    @Test func handMadePagesKeepTheirPhotos() {
+        let long = page(photos: 3, letters: 1500)
+        #expect(refit(long) != nil)
+        var book = long; book.pages[0].photoSlots[0].isLocked = true
+        #expect(refit(book) == nil)
+        book = long; book.pages[0].fitsText = false
+        #expect(refit(book) == nil)
+        book = long; book.pages[0].isLocked = true
+        #expect(refit(book) == nil)
+        // A caption the user placed would be in the way.
+        book = long; book.pages[0].textSlots.append(TextSlot(frame: .full, text: StyledText(string: "x", pointSizeFactor: 0.05)))
+        #expect(refit(book) == nil)
+        book = long; book.pages[0].textSlots[0].text.string = ""
+        #expect(refit(book) == nil)
+    }
+
+    @Test(arguments: 1...6) func offeredStylesFitTheWrittenText(count: Int) {
+        let book = page(photos: count, letters: 1200)
+        let options = engine.textLayouts(for: book.pages[0].id, in: book, preset: preset, height: height)
+        #expect(options.count >= 2)
+        for option in options {
+            let body = option.textSlotFrames.last!
+            #expect(height(book.pages[0].textSlots[0], body.width) <= body.height * 1.44)
+        }
+    }
+
+    @Test func sizeTakesUpTheLastBit() {
+        func fitted(_ fill: Double) -> Double {
+            var page = page(photos: 0, letters: 1500).pages[0]
+            let needed = height(page.textSlots[0], page.textSlots[0].frame.width)
+            page.textSlots[0].frame.height = needed / fill
+            page.fitTextSize(pageSize: preset.trimSize, height: height)
+            return points(page)
+        }
+        #expect(abs(fitted(0.95) - 12) < 0.6)
+        #expect(fitted(1.2) < 12 && fitted(1.2) >= 10)
+        #expect(abs(fitted(3) - 10) < 1e-6)        // never tiny: the page warns instead
+        #expect(fitted(0.8) > 12 && fitted(0.8) <= 14)
+        #expect(abs(fitted(0.3) - 12) < 1e-6)      // short text is not blown up
+    }
+
+    @Test func contentsAndHandSizedTextKeepTheirSize() {
+        var page = page(photos: 0, letters: 9000).pages[0]
+        page.textSlots[0].isContents = true
+        let before = page
+        page.fitTextSize(pageSize: preset.trimSize, height: height)
+        #expect(page == before)
+        page.textSlots[0].isContents = nil
+        page.fitsText = false
+        page.fitTextSize(pageSize: preset.trimSize, height: height)
+        #expect(points(page) == points(before))
+    }
+
+    @Test func fitsTextSurvivesSavingAndOldBooksHaveIt() throws {
+        var page = Page(origin: .template(id: "x"))
+        #expect(!String(decoding: try JSONEncoder().encode(page), as: UTF8.self).contains("fitsText"))
+        page.fitsText = false
+        #expect(try JSONDecoder().decode(Page.self, from: JSONEncoder().encode(page)) == page)
+    }
+}

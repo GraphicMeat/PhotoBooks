@@ -16,20 +16,25 @@ extension Page {
               let b = textSlots.firstIndex(where: { $0.isTopAligned == true && $0.isTitle != true }) else { return }
         let title = textSlots[t].frame, body = textSlots[b].frame, gap = body.y - title.maxY
         guard abs(title.x - body.x) < 1e-6, abs(title.width - body.width) < 1e-6, gap > -1e-6, gap < 0.05 else { return }
-        let factor = textSlots[t].text.pointSizeFactor
-        guard factor > 0, !textSlots[t].text.string.isEmpty else { return }
-        // Ems in a line. `emWidth` is on the safe side; book faces run narrower.
-        let room = title.width * pageSize.aspectRatio / factor / 0.87
-        var lines = 1.0, used = 0.0
-        for word in textSlots[t].text.string.split(whereSeparator: \.isWhitespace) {
-            let width = Self.emWidth(word)
-            if used > 0, used + 0.3 + width > room { lines += 1; used = 0 }
-            used += (used > 0 ? 0.3 : 0) + width
-        }
-        let height = min((lines * 1.15 + 0.15) * factor, (body.maxY - title.y) * 0.5)
+        guard textSlots[t].text.pointSizeFactor > 0, !textSlots[t].text.string.isEmpty else { return }
+        let height = min(Self.titleHeight(textSlots[t].text, width: title.width, pageSize: pageSize),
+                         (body.maxY - title.y) * 0.5)
         textSlots[t].frame.height = height
         textSlots[b].frame.y = title.y + height + gap
         textSlots[b].frame.height = body.maxY - textSlots[b].frame.y
+    }
+
+    /// How much of the page's height a title takes, set `width` wide.
+    static func titleHeight(_ text: StyledText, width: Double, pageSize: SizeInches) -> Double {
+        // Ems in a line. `emWidth` is on the safe side; book faces run narrower.
+        let room = width * pageSize.aspectRatio / text.pointSizeFactor / 0.87
+        var lines = 1.0, used = 0.0
+        for word in text.string.split(whereSeparator: \.isWhitespace) {
+            let width = emWidth(word)
+            if used > 0, used + 0.3 + width > room { lines += 1; used = 0 }
+            used += (used > 0 ? 0.3 : 0) + width
+        }
+        return (lines * 1.15 + 0.15) * text.pointSizeFactor
     }
 
     /// About how wide a line of text runs: ideographs are square, capitals wide.

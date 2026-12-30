@@ -94,4 +94,62 @@ import Testing
         apply([.title, .body], to: Fixture.page1ID, in: &book)
         #expect(page(Fixture.page1ID, in: book).textSlots.map(\.isContents) == [nil, true])
     }
+
+    // MARK: Fitting
+
+    /// Half-em letters on 1.4 em lines.
+    private func height(_ slot: TextSlot, _ width: Double) -> Double {
+        let em = slot.text.pointSizeFactor * preset.trimSize.height
+        return (Double(slot.text.string.count) * em * 0.45 / (width * preset.trimSize.width)).rounded(.up)
+            * em * 1.4 / preset.trimSize.height
+    }
+
+    /// The fixture's page with its photos unlocked and a text layout applied.
+    private func textPage(_ roles: [TextRole] = [.body]) -> Book {
+        var book = Fixture.fixtureBook()
+        for i in book.pages[1].photoSlots.indices { book.pages[1].photoSlots[i].isLocked = false }
+        book.pages[1].textSlots = []
+        apply(roles, to: Fixture.page1ID, in: &book)
+        return book
+    }
+
+    private func write(_ letters: Int, in book: inout Book) {
+        let slot = book.pages[1].textSlots.last!
+        var text = slot.text
+        text.string = String(repeating: "a", count: letters)
+        EditMutations.setText(in: &book, slotID: slot.id, text: text)
+        EditMutations.fitText(in: &book, pageID: Fixture.page1ID, engine: engine, preset: preset, height: height)
+    }
+
+    @Test(arguments: [[TextRole.body], [.title, .body]]) func longTextMovesPhotosAndKeepsSlots(roles: [TextRole]) {
+        var book = textPage(roles)
+        let before = book.pages[1]
+        write(1300, in: &book)
+        let after = book.pages[1]
+        // Titled layouts are the tallest already: there the size may do it alone.
+        if roles == [.body] { #expect(after.photoSlots.map(\.frame) != before.photoSlots.map(\.frame)) }
+        #expect(after.photoSlots.map(\.id) == before.photoSlots.map(\.id))
+        #expect(after.photoSlots.map(\.photoID) == before.photoSlots.map(\.photoID))
+        #expect(after.textSlots.map(\.id) == before.textSlots.map(\.id))
+        let text = after.textSlots.last!
+        #expect(height(text, text.frame.width) <= text.frame.height + 1e-9)
+    }
+
+    @Test func handSizedTextStopsTheFit() {
+        var book = textPage()
+        var text = book.pages[1].textSlots[0].text
+        text.pointSizeFactor *= 1.5
+        EditMutations.setText(in: &book, slotID: book.pages[1].textSlots[0].id, text: text)
+        #expect(book.pages[1].fitsText == false)
+        let before = book.pages[1].photoSlots
+        write(1100, in: &book)
+        #expect(book.pages[1].photoSlots == before)
+        #expect(book.pages[1].textSlots[0].text.pointSizeFactor == text.pointSizeFactor)
+
+        book = textPage()
+        EditMutations.setTextFrame(in: &book, slotID: book.pages[1].textSlots[0].id, frame: .full)
+        #expect(book.pages[1].fitsText == false)
+        EditMutations.setFitsText(in: &book, pageID: Fixture.page1ID, true)
+        #expect(book.pages[1].fitsText == nil)
+    }
 }

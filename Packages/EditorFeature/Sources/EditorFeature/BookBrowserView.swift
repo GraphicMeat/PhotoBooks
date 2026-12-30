@@ -690,6 +690,14 @@ public struct BookBrowserView: View {
                 .accessibilityIdentifier("density-decrease")
 
                 Divider()
+                Toggle(String(localized: "Fit Photos and Text", bundle: .module), isOn: Binding(
+                    get: { editor.selectedPageFitsText },
+                    set: { editor.setSelectedPageFitsText($0) }
+                ))
+                .disabled(!editor.canFitSelectedPageText)
+                .help(Text("Photos and text size follow the length of the text", bundle: .module))
+                .accessibilityIdentifier("toolbar-fit-text")
+
                 Picker(String(localized: "Photo Edges", bundle: .module), selection: Binding(
                     get: { editor.selectedPageEdgeStyle },
                     set: { editor.setSelectedPageEdgeStyle($0) }

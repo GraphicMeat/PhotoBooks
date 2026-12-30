@@ -168,10 +168,45 @@ public enum EditMutations {
         guard let location = locateTextSlot(slotID, in: book) else { return }
         let pageSize = PresetLibrary.preset(id: book.presetID)?.trimSize
         book.updatePage(at: location.page) {
+            let old = $0.textSlots[location.slotIndex]
+            // A size the user picks stays.
+            if old.isBody, abs(old.text.pointSizeFactor - text.pointSizeFactor) > 1e-6 { $0.fitsText = false }
             $0.textSlots[location.slotIndex].text = text
             $0.textSlots[location.slotIndex].isLocked = true
             if $0.textSlots[location.slotIndex].isTitle == true, let pageSize { $0.fitTitle(pageSize: pageSize) }
         }
+    }
+
+    // MARK: Fitting photos and text to each other
+
+    /// Moves the page's photos to give its text the room it needs, then sets
+    /// the text's size to fill it. Slots keep their ids, so the selection
+    /// stays. `movesPhotos` = false right after the user picked a layout.
+    public static func fitText(in book: inout Book, pageID: UUID, engine: BookEngine, preset: PrintPreset,
+                               movesPhotos: Bool = true, height: @escaping TextHeight) {
+        guard let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return }
+        var page = book.pages[index]
+        if movesPhotos, let layout = engine.refitLayout(for: pageID, in: book, preset: preset, height: height) {
+            for (i, frame) in layout.photoSlotFrames.enumerated() {
+                page.photoSlots[i].frame = frame
+                page.photoSlots[i].crop = recomputedCrop(photoID: page.photoSlots[i].photoID, frame: frame,
+                                                         in: book, pageSize: preset.trimSize)
+            }
+            for (role, frame) in zip(layout.textRoles, layout.textSlotFrames) {
+                let slot = page.textSlots.firstIndex { ($0.isTitle == true) == (role == .title) }
+                if let slot { page.textSlots[slot].frame = frame }
+            }
+            page.origin = layout.origin
+            page.fitTitle(pageSize: preset.trimSize)
+        }
+        page.fitTextSize(pageSize: preset.trimSize, height: height)
+        book.pages[index] = page
+    }
+
+    /// Whether photos and text size follow the text on a page.
+    public static func setFitsText(in book: inout Book, pageID: UUID, _ fits: Bool) {
+        guard let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return }
+        book.pages[index].fitsText = fits ? nil : false
     }
 
     // MARK: Text slot lifecycle (freeform placement)
@@ -199,6 +234,7 @@ public enum EditMutations {
         book.updatePage(at: location.page) {
             $0.textSlots[location.slotIndex].frame = frame
             $0.textSlots[location.slotIndex].isLocked = true
+            if $0.textSlots[location.slotIndex].isTopAligned == true { $0.fitsText = false }
         }
     }
 

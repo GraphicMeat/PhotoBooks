@@ -44,6 +44,9 @@ public struct Page: Codable, Equatable, Sendable, Identifiable {
     /// Absent in JSON → nil (synthesized Codable, back-compat — same as the
     /// other optional fields above).
     public var backgroundColorHex: String?
+    /// false = photos and text size no longer follow the length of the text,
+    /// once the user sizes either by hand. Absent in JSON → nil (they do).
+    public var fitsText: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -88,7 +91,7 @@ extension Page {
         case id, role, origin, photoSlots, textSlots, isLocked
         case edgeStyleOverride
         case borderlessOverride   // legacy, decode-only
-        case spreadID, half, backgroundColorHex
+        case spreadID, half, backgroundColorHex, fitsText
     }
 
     public init(from decoder: Decoder) throws {
@@ -109,6 +112,7 @@ extension Page {
         spreadID           = try c.decodeIfPresent(UUID.self, forKey: .spreadID)
         half               = try c.decodeIfPresent(SpreadHalf.self, forKey: .half)
         backgroundColorHex = try c.decodeIfPresent(String.self, forKey: .backgroundColorHex)
+        fitsText           = try c.decodeIfPresent(Bool.self, forKey: .fitsText)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -123,6 +127,7 @@ extension Page {
         try c.encodeIfPresent(spreadID, forKey: .spreadID)
         try c.encodeIfPresent(half, forKey: .half)
         try c.encodeIfPresent(backgroundColorHex, forKey: .backgroundColorHex)
+        try c.encodeIfPresent(fitsText, forKey: .fitsText)
         // legacy "borderlessOverride" intentionally not re-emitted.
     }
 }
