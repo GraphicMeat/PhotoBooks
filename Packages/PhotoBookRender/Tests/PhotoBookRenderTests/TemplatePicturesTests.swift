@@ -11,7 +11,7 @@ import PhotoBookCore
 /// `Designs/<id>.jpg` goes to SetupFeature, `sheets/<id>.jpg` shows the whole start of the book.
 @MainActor @Suite struct TemplatePicturesTests {
 
-    private static let environment = ProcessInfo.processInfo.environment
+    private nonisolated static let environment = ProcessInfo.processInfo.environment
 
     private struct FileStore: ImageStore {
         let files: [PhotoID: URL]
@@ -71,7 +71,7 @@ import PhotoBookCore
     }
 
     /// Up to four facing pairs a row.
-    private func write(_ pairs: [[Page]], of book: Book, trim: SizeInches, pageHeight: Int, gap: Int,
+    private nonisolated func write(_ pairs: [[Page]], of book: Book, trim: SizeInches, pageHeight: Int, gap: Int,
                        store: FileStore, to url: URL) async throws {
         let columns = min(pairs.count, 4), lines = (pairs.count + columns - 1) / columns
         let media = CGSize(width: trim.width * 72, height: trim.height * 72)
