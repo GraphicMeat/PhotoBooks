@@ -1051,7 +1051,7 @@
    "styles": {
     "title": {"font": "HoeflerText-Black", "points": 26, "color": "ink", "align": "leading", "width": 1.37},
     "heading": {"font": "HoeflerText-Italic", "points": 15, "color": "accent", "align": "leading", "width": 1.16},
-    "body": {"font": "HoeflerText-Regular", "points": 11, "color": "ink", "align": "justified", "hasLeadIn": true},
+    "body": {"font": "HoeflerText-Regular", "points": 11, "color": "ink", "align": "justified", "hasLeadIn": true, "width": 1.2},
     "caption": {"font": "HoeflerText-Italic", "points": 9, "color": "ink", "align": "leading"},
     "footer": {"font": "HoeflerText-Regular", "points": 8.5, "color": "ink", "align": "leading"}},
    "footer": {"pages": "all", "leftName": "bookTitle", "rightName": "section", "isDotted": false, "firstNumber": 1},
@@ -1144,7 +1144,7 @@
    "onColor": "#FFFFFF",
    "dark": "#111111",
    "styles": {
-    "title": {"font": "Helvetica-Bold", "points": 34, "color": "ink", "align": "leading", "width": 1.27},
+    "title": {"font": "Helvetica-Bold", "points": 34, "color": "ink", "align": "leading", "width": 1.46},
     "heading": {"font": "Helvetica-Bold", "points": 12, "color": "ink", "align": "leading", "width": 1.27},
     "body": {"font": "Helvetica", "points": 8.5, "color": "ink", "align": "leading"},
     "caption": {"font": "Helvetica", "points": 7, "color": "ink", "align": "leading"},
@@ -1449,9 +1449,9 @@
    "onColor": "#000000",
    "dark": "#000000",
    "styles": {
-    "title": {"font": "Helvetica-Bold", "points": 30, "color": "ink", "align": "leading", "width": 1.27},
+    "title": {"font": "Helvetica-Bold", "points": 30, "color": "ink", "align": "leading", "width": 1.46},
     "heading": {"font": "Helvetica-Bold", "points": 11, "color": "ink", "align": "leading", "width": 1.27},
-    "body": {"font": "Helvetica", "points": 8.5, "color": "ink", "align": "leading"},
+    "body": {"font": "Helvetica", "points": 8.5, "color": "ink", "align": "leading", "width": 1.25},
     "caption": {"font": "Helvetica", "points": 7, "color": "ink", "align": "leading"},
     "footer": {"font": "Helvetica", "points": 6.5, "color": "ink", "align": "leading"}},
    "footer": {"pages": "none", "leftName": "none", "rightName": "none", "isDotted": false, "firstNumber": 1},
@@ -1758,7 +1758,7 @@
    "onColor": "#FFF0D6",
    "dark": "#4A2A18",
    "styles": {
-    "title": {"font": "Gloock-Regular", "points": 34, "color": "accent", "align": "leading", "width": 1.35, "line": 1.2},
+    "title": {"font": "Gloock-Regular", "points": 34, "color": "accent", "align": "leading", "width": 1.65, "line": 1.2},
     "heading": {"font": "Gloock-Regular", "points": 14, "color": "ink", "align": "leading", "width": 1.35, "line": 1.2},
     "body": {"font": "Bitter-Regular", "points": 9.5, "color": "ink", "align": "leading"},
     "caption": {"font": "Bitter-Regular", "points": 7.5, "color": "ink", "align": "leading"},
@@ -1913,7 +1913,7 @@
    "styles": {
     "title": {"font": "DMSerifDisplay-Regular", "points": 32, "color": "accent", "align": "leading", "width": 1.2, "line": 1.37},
     "heading": {"font": "DMSerifDisplay-Italic", "points": 15, "color": "ink", "align": "leading", "width": 1.23, "line": 1.37},
-    "body": {"font": "Karla-Regular", "points": 10, "color": "ink", "align": "leading"},
+    "body": {"font": "Karla-Regular", "points": 10, "color": "ink", "align": "leading", "width": 1.15},
     "caption": {"font": "Karla-Regular", "points": 8, "color": "ink", "align": "leading"},
     "footer": {"font": "Karla-Bold", "points": 7.5, "color": "accent", "align": "leading", "width": 1.07}},
    "footer": {"pages": "all", "leftName": "none", "rightName": "section", "isDotted": false, "firstNumber": 1},
@@ -1968,7 +1968,7 @@
    "onColor": "#FFFFFF",
    "dark": "#3D3632",
    "styles": {
-    "title": {"font": "GreatVibes-Regular", "points": 44, "color": "accent", "align": "center", "width": 1.14, "line": 1.25},
+    "title": {"font": "GreatVibes-Regular", "points": 44, "color": "accent", "align": "center", "width": 1.35, "line": 1.25},
     "heading": {"font": "CormorantGaramond-MediumItalic", "points": 17, "color": "ink", "align": "center", "width": 1.03, "line": 1.21},
     "body": {"font": "CormorantGaramond-Medium", "points": 13, "color": "ink", "align": "leading"},
     "caption": {"font": "CormorantGaramond-MediumItalic", "points": 10.5, "color": "ink", "align": "center"},
