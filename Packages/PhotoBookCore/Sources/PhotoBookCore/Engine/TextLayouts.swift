@@ -31,7 +31,7 @@ enum TextLayouts {
                                            gutter: style.gutter, limit: 10, room: room)
         // The tallest text tiles also come with a title on top.
         let titled = texts > 1 ? tiles : Array(tiles.sorted { $0.text.height > $1.text.height }.prefix(3))
-        let quiet = self.quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter)
+        let quiet = self.quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter, room: room)
             .filter { room?.holds($0.text) ?? true }
             // More text than any of these hold: a smaller row of photos over it.
             + (room != nil && !tiles.contains { room!.holds($0.text) }
@@ -49,7 +49,7 @@ enum TextLayouts {
                       pageSize: SizeInches, style: BookStyle, seed: UInt64, room: TextRoom) -> LayoutCandidate? {
         let page = self.page(style, pageSize)
         let quiet = [1, 0.9, 0.8, 0.7, 0.6].flatMap {
-            self.quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter, scale: $0)
+            self.quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter, room: room, scale: $0)
         } + overColumn(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter)
         return TextTiles.refit(TextTiles.Tile(photos: photos, text: text), others: quiet, aspects: aspects, page: page,
                                pageAspect: pageSize.aspectRatio, gutter: style.gutter, room: room).map {
@@ -69,7 +69,7 @@ enum TextLayouts {
     /// The way photographers' books show one photo, or a row of two or three:
     /// large with a few lines under it, or small and a little above the middle.
     private static func quiet(aspects: [Double], page: NormRect, pageSize: SizeInches,
-                              gutter: Double, scale: Double = 1) -> [TextTiles.Tile] {
+                              gutter: Double, room textRoom: TextRoom?, scale: Double = 1) -> [TextTiles.Tile] {
         guard aspects.count <= 3 else { return [] }
         let gap = gutter / max(1, pageSize.aspectRatio), gaps = Double(aspects.count - 1) * gap
         let shape = aspects.reduce(0, +) / pageSize.aspectRatio       // the row's width for its height
@@ -82,9 +82,10 @@ enum TextLayouts {
                 defer { x += height * aspect / pageSize.aspectRatio + gap }
                 return NormRect(x: x, y: y, width: height * aspect / pageSize.aspectRatio, height: height)
             }
-            // At most ten lines: more would crowd the photo.
-            let text = NormRect(x: left, y: under, width: min(width, 5.25 / pageSize.width),
+            // Ten lines, so the photo stays the subject; more if that's written.
+            var text = NormRect(x: left, y: under, width: min(width, 5.25 / pageSize.width),
                                 height: min(page.maxY - under, 2.4 / pageSize.height))
+            if textRoom?.overflows(text) == true { text.height = page.maxY - under }
             return TextTiles.Tile(photos: boxes, text: text)
         }
     }

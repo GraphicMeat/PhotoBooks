@@ -108,6 +108,32 @@ import Testing
         }
     }
 
+    /// From a line to a full page of text: nothing cut, and no photo ends up a
+    /// thumbnail.
+    @Test(arguments: [1, 2, 3, 4, 6]) func photosStayPhotosAtAnyLength(count: Int) {
+        for style in 0..<5 {
+            for letters in stride(from: 200, through: 1400, by: 200) {
+                var book = page(photos: count, letters: letters, style: style)
+                func smallest(_ frames: [NormRect]) -> Double { frames.map { $0.width * $0.height }.min()! }
+                let before = smallest(book.pages[0].photoSlots.map(\.frame))
+                if let layout = refit(book) {
+                    #expect(smallest(layout.photoSlotFrames) >= min(before, 0.03) - 1e-9)
+                    book.pages[0].textSlots[0].frame = layout.textSlotFrames[0]
+                }
+                book.pages[0].fitTextSize(pageSize: preset.trimSize, height: height)
+                let text = book.pages[0].textSlots[0]
+                #expect(height(text, text.frame.width) <= text.frame.height + 1e-9)
+            }
+        }
+    }
+
+    /// Text under a row of photos uses the page below it before it shrinks.
+    @Test func textUnderPhotosTakesTheSpaceBelow() throws {
+        let book = page(photos: 3, letters: 800)
+        let layout = try #require(refit(book))
+        #expect(layout.textSlotFrames[0].maxY > 0.9)
+    }
+
     @Test func sizeTakesUpTheLastBit() {
         func fitted(_ fill: Double) -> Double {
             var page = page(photos: 0, letters: 1500).pages[0]

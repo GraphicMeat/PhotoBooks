@@ -164,6 +164,7 @@ import Testing
         #expect(model.book == before)
 
         // Off: the page stays as the user made it.
+        undo.groupsByEvent = true
         model.setSelectedPageFitsText(false)
         model.commitText(TextEditorContext(target: .slot(slot.id), text: slot.text), text: text)
         #expect(!model.selectedPageFitsText)

@@ -32,6 +32,8 @@ enum TextTiles {
             // The fit counts most, then the look, then how little changes.
             likeness(tile, current) + room.suits(tile.text) * 3 + min(1, evenness(tile) * 1.5) * 0.5
                 - max(0, tile.text.width / page.width - 0.6) * 2
+                // Under 3% of the page a photo is a thumbnail.
+                - max(0, 0.03 - tile.photos.map { $0.width * $0.height }.min()!) * 50
         }
         guard room.suits(current.text) < -0.05 else { return nil }
         let found = others + shares.flatMap { search(aspects, page, pageAspect, gutter, $0) }

@@ -25,6 +25,9 @@ final class TextRoom {
 
     func holds(_ tile: NormRect) -> Bool { fill(tile) <= most }
 
+    /// True when the text fits only at a smaller size, if at all.
+    func overflows(_ tile: NormRect) -> Bool { fill(tile) > 1 }
+
     /// 0 = just right, less = too full or too empty.
     func suits(_ tile: NormRect) -> Double {
         let fill = fill(tile)
