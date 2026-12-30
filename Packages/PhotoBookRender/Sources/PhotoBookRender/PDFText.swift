@@ -63,6 +63,33 @@ enum PDFText {
         return attributed
     }
 
+    /// Space between a framed box's edge and its text, and the frame's width,
+    /// as shares of the page height.
+    static let framePadding = 0.03, frameWidth = 0.006
+
+    /// The part of `rect` that holds the slot's text.
+    static func textRect(of slot: TextSlot, in rect: CGRect, renderHeight: Double) -> CGRect {
+        guard slot.isBoxed == true else { return rect }
+        let padding = min(framePadding * renderHeight, rect.width / 4, rect.height / 4)
+        return rect.insetBy(dx: padding, dy: padding)
+    }
+
+    /// Draws a slot as printed: its white framed box, if any, then its text.
+    static func draw(_ slot: TextSlot, style: BookStyle, slotRect: CGRect, renderHeight: Double,
+                     in context: CGContext) {
+        if slot.isBoxed == true {
+            let line = frameWidth * renderHeight
+            context.saveGState()
+            context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+            context.fill(slotRect)
+            context.setStrokeColor(CGColor(srgbRed: 0.13, green: 0.13, blue: 0.13, alpha: 1))
+            context.stroke(slotRect.insetBy(dx: line / 2, dy: line / 2), width: line)
+            context.restoreGState()
+        }
+        draw(slot.text, style: style, slotRect: textRect(of: slot, in: slotRect, renderHeight: renderHeight),
+             renderHeight: renderHeight, topAligned: slot.isTopAligned == true, lineHeight: slot.lineHeight, in: context)
+    }
+
     /// Height Core Text needs to lay the whole string out at `width`.
     static func suggestedHeight(of attributed: NSAttributedString,
                                 constrainedToWidth width: Double) -> Double {

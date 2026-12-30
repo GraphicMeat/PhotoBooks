@@ -278,10 +278,9 @@ public struct BookEngine: Sendable {
         else { return result }   // defensive: spread with no member pages (shouldn't happen)
         result.pages[leftIdx].origin = origin
         result.pages[leftIdx].photoSlots = sliced.left.photoSlots
-        result.pages[leftIdx].textSlots = sliced.left.textSlots
         result.pages[rightIdx].origin = origin
         result.pages[rightIdx].photoSlots = sliced.right.photoSlots
-        result.pages[rightIdx].textSlots = sliced.right.textSlots
+        // Text the user put on the photos stays: templates have none of their own.
         return result
     }
 
@@ -857,10 +856,12 @@ public struct BookEngine: Sendable {
             return page
         }
 
-        let newLeft = rebuild(leftPhotos, reuseID: oldLeft.id,
+        var newLeft = rebuild(leftPhotos, reuseID: oldLeft.id,
                               background: oldLeft.backgroundColorHex, previous: beforePage)
-        let newRight = rebuild(rightPhotos, reuseID: oldRight.id,
+        var newRight = rebuild(rightPhotos, reuseID: oldRight.id,
                                background: oldRight.backgroundColorHex, previous: newLeft)
+        newLeft.textSlots += oldLeft.textSlots
+        newRight.textSlots += oldRight.textSlots
 
         var result = book
         // Replace in original positional order (left member then right member).

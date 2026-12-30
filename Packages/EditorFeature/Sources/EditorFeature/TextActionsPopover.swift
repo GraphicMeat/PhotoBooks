@@ -21,6 +21,12 @@ struct TextActionsPopover: View {
                    id: "text-action-lock") {
                 editor.toggleSelectedTextSlotLock()
             }
+            button(editor.selectedTextIsFramed ? String(localized: "Remove Frame", bundle: .module) : String(localized: "Add Frame", bundle: .module),
+                   systemImage: editor.selectedTextIsFramed ? "square.fill" : "square",
+                   help: String(localized: "White box with a frame, easy to read on a photo", bundle: .module),
+                   id: "text-action-frame") {
+                editor.toggleSelectedTextFrame()
+            }
             Divider().frame(height: 20)
             button(String(localized: "Delete", bundle: .module), systemImage: "trash",
                    help: String(localized: "Delete this text box", bundle: .module),

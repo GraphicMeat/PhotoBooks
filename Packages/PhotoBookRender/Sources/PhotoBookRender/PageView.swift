@@ -52,10 +52,13 @@ struct PhotoSlotContent: View {
     let cornerRadius: Double
     let isHighlighted: Bool
     var isReplaceSource: Bool = false
+    var hidesEmpty = false
 
     var body: some View {
         ZStack {
             switch state {
+            case .empty where hidesEmpty:
+                Color.clear
             case .empty, .loading:
                 Color(white: 0.85)
             case .loaded(let image):
@@ -113,12 +116,13 @@ struct PhotoSlotContent: View {
 /// print size, scaled to the screen. Font metrics round differently at other
 /// sizes, so this is what keeps lines breaking and spacing as they print.
 struct TextSlotContent: View {
-    let text: StyledText
+    let slot: TextSlot
     let book: Book
     let size: CGSize
     let renderHeight: Double
-    var isTopAligned = false
-    var lineHeight: Double?
+
+    private var text: StyledText { slot.text }
+    private var isTopAligned: Bool { slot.isTopAligned == true }
 
     var body: some View {
         let printHeight = PresetLibrary.preset(id: book.presetID)
@@ -131,10 +135,9 @@ struct TextSlotContent: View {
             guard scale > 0 else { return }
             context.scaleBy(x: scale, y: scale)
             context.withCGContext { cgContext in
-                PDFText.draw(text, style: book.style,
+                PDFText.draw(slot, style: book.style,
                              slotRect: CGRect(x: 0, y: above / scale, width: size.width / scale, height: size.height / scale),
-                             renderHeight: printHeight, topAligned: isTopAligned,
-                             lineHeight: lineHeight, in: cgContext)
+                             renderHeight: printHeight, in: cgContext)
             }
         }
         .frame(width: size.width, height: size.height + above)
@@ -169,7 +172,7 @@ struct PageNumberView: View {
     var body: some View {
         if let slot = book.printedPageNumber(on: page) {
             let rect = SlotGeometry.rect(for: slot.frame, in: renderSize)
-            TextSlotContent(text: slot.text, book: book,
+            TextSlotContent(slot: slot, book: book,
                             size: rect.size, renderHeight: Double(renderSize.height))
                 .position(x: rect.midX, y: rect.midY)
                 .allowsHitTesting(false)
@@ -182,7 +185,7 @@ extension Book {
     func printedPageNumber(on page: Page) -> TextSlot? {
         guard var slot = pageNumberSlot(for: page) else { return nil }
         slot.text.colorHex = PDFExporter.contrastingTextColorHex(
-            forBackground: page.effectiveBackgroundHex(bookDefault: style.backgroundColorHex))
+            forBackground: backgroundHex(of: page))
         return slot
     }
 }
@@ -196,6 +199,7 @@ extension Book {
 struct PageLayoutView<SlotView: View, TextView: View>: View {
     let page: Page
     let style: BookStyle
+    let background: String
     let renderSize: CGSize
     @ViewBuilder let photoSlotContent: (PhotoSlot, CGRect, Double) -> SlotView
     @ViewBuilder let textSlotContent: (TextSlot, CGRect) -> TextView
@@ -203,7 +207,7 @@ struct PageLayoutView<SlotView: View, TextView: View>: View {
     var body: some View {
         let radius = SlotGeometry.cornerRadius(style: style, in: renderSize)
         ZStack(alignment: .topLeading) {
-            Color(hex: page.effectiveBackgroundHex(bookDefault: style.backgroundColorHex))
+            Color(hex: background)
             ForEach(page.photoSlots) { slot in
                 let rect = SlotGeometry.rect(for: slot.frame, in: renderSize)
                 photoSlotContent(slot, rect, radius)
@@ -232,6 +236,7 @@ struct AsyncPhotoSlotView: View {
     let cornerRadius: Double
     let isHighlighted: Bool
     var isReplaceSource: Bool = false
+    var hidesEmpty = false
 
     @State private var loadedImage: CGImage?
     @State private var loadFailed = false
@@ -257,7 +262,7 @@ struct AsyncPhotoSlotView: View {
         let pixelSize = SlotGeometry.thumbnailPixelSize(for: size)
         PhotoSlotContent(state: displayState(pixelSize: pixelSize), crop: slot.crop, size: size,
                          cornerRadius: cornerRadius, isHighlighted: isHighlighted,
-                         isReplaceSource: isReplaceSource)
+                         isReplaceSource: isReplaceSource, hidesEmpty: hidesEmpty)
             .task(id: LoadKey(photoID: slot.photoID, pixelSize: pixelSize)) {
                 loadedImage = nil
                 loadFailed = false
@@ -395,7 +400,7 @@ public struct PageView: View {
         let refByID = Dictionary(book.photoLibrary.map { ($0.id, $0) },
                                  uniquingKeysWith: { first, _ in first })
         GeometryReader { proxy in
-            PageLayoutView(page: page, style: book.style, renderSize: proxy.size) { slot, rect, radius in
+            PageLayoutView(page: page, style: book.style, background: book.backgroundHex(of: page), renderSize: proxy.size) { slot, rect, radius in
                 let effectiveFrame = (previewFrame?.slotID == slot.id) ? previewFrame!.frame : slot.frame
                 let effectiveRect = SlotGeometry.rect(for: effectiveFrame, in: proxy.size)
                 AsyncPhotoSlotView(
@@ -405,7 +410,8 @@ public struct PageView: View {
                     size: effectiveRect.size,
                     cornerRadius: radius,
                     isHighlighted: slot.id == highlightedSlotID,
-                    isReplaceSource: slot.id == replaceSourceSlotID
+                    isReplaceSource: slot.id == replaceSourceSlotID,
+                    hidesEmpty: book.hidesEmptySlots(of: page)
                 )
                 .modifier(SlotEditingModifier(
                     slotID: slot.id, kind: .photo,
@@ -421,11 +427,10 @@ public struct PageView: View {
             } textSlotContent: { slot, rect in
                 let effectiveFrame = (previewFrame?.slotID == slot.id) ? previewFrame!.frame : slot.frame
                 let effectiveRect = SlotGeometry.rect(for: effectiveFrame, in: proxy.size)
-                TextSlotContent(text: slot.text,
+                TextSlotContent(slot: slot,
                                 book: book,
                                 size: effectiveRect.size,
-                                renderHeight: Double(proxy.size.height),
-                                isTopAligned: slot.isTopAligned == true, lineHeight: slot.lineHeight)
+                                renderHeight: Double(proxy.size.height))
                     .overlay {
                         // Screen only: an empty box of a text layout would be invisible.
                         if interactions != nil, page.hasTextLayout, slot.text.string.isEmpty {
@@ -575,15 +580,14 @@ struct PageSnapshotView: View {
     let images: [PhotoID: CGImage]
 
     var body: some View {
-        PageLayoutView(page: page, style: book.style, renderSize: renderSize) { slot, rect, radius in
+        PageLayoutView(page: page, style: book.style, background: book.backgroundHex(of: page), renderSize: renderSize) { slot, rect, radius in
             PhotoSlotContent(state: displayState(for: slot), crop: slot.crop, size: rect.size,
-                             cornerRadius: radius, isHighlighted: false)
+                             cornerRadius: radius, isHighlighted: false, hidesEmpty: book.hidesEmptySlots(of: page))
         } textSlotContent: { slot, rect in
-            TextSlotContent(text: slot.text,
+            TextSlotContent(slot: slot,
                             book: book,
                             size: rect.size,
-                            renderHeight: Double(renderSize.height),
-                            isTopAligned: slot.isTopAligned == true, lineHeight: slot.lineHeight)
+                            renderHeight: Double(renderSize.height))
         }
         .overlay { PageNumberView(page: page, book: book, renderSize: renderSize) }
     }

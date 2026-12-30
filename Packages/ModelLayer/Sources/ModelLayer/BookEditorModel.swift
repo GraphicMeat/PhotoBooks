@@ -534,6 +534,54 @@ public final class BookEditorModel {
         if let slotID = selectedTextSlotID { beginTextEditing(slotID) }
     }
 
+    /// True when the selected page's text is longer than its box.
+    public var canContinueSelectedPageText: Bool {
+        guard let page = document.book.pages.first(where: { $0.id == selectedPageID }), !page.isLocked,
+              let slot = page.textSlots.first(where: \.isBody) else { return false }
+        return TextMeasure.fittingLength(of: slot, trimSize: preset.trimSize, style: document.book.style)
+            < (slot.text.string as NSString).length
+    }
+
+    /// Carries the selected page's text on over new pages after it.
+    public func continueSelectedPageText() {
+        guard canContinueSelectedPageText, let pageID = selectedPageID else { return }
+        let preset = preset, style = document.book.style
+        deselectSlots()
+        apply { EditMutations.continueText(in: &$0, pageID: pageID, engine: self.engine, preset: preset) {
+            TextMeasure.fittingLength(of: $0, trimSize: preset.trimSize, style: style)
+        } }
+    }
+
+    /// Chapters open on pages of photos; pages with text have a title already.
+    public var canAddChapterTitle: Bool {
+        document.book.pages.contains {
+            $0.id == selectedPageID && $0.role == .standard && !$0.isLocked && !$0.hasTextLayout && $0.chapterTitle == nil
+        }
+    }
+
+    /// Puts a chapter title in a framed box on the selected page and selects
+    /// it. `title` comes from the UI, in the user's language.
+    public func addChapterTitle(_ title: String) {
+        guard canAddChapterTitle, let pageID = selectedPageID else { return }
+        let id = UUID()
+        apply { EditMutations.addChapterTitle(in: &$0, pageID: pageID, id: id, title: title) }
+        guard let page = document.book.pages.first(where: { $0.textSlots.contains { $0.id == id } }) else { return }
+        selectedSlotID = nil
+        selectedTextSlotID = id
+        selectedPageID = page.id
+        beginTextEditing(id)
+    }
+
+    public var selectedTextIsFramed: Bool {
+        guard let id = selectedTextSlotID, let at = EditMutations.locateTextSlot(id, in: document.book) else { return false }
+        return document.book.page(at: at.page)?.textSlots[at.slotIndex].isBoxed == true
+    }
+
+    public func toggleSelectedTextFrame() {
+        guard let id = selectedTextSlotID else { return }
+        apply { EditMutations.toggleTextFrame(in: &$0, slotID: id) }
+    }
+
     /// One contents page per book, once there is a chapter to list.
     public var canAddContentsPage: Bool {
         !document.book.hasContents && document.book.hasChapters

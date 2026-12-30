@@ -743,6 +743,18 @@ public struct BookBrowserView: View {
                 .disabled(editor.selectedPageID == nil)
                 .accessibilityIdentifier("toolbar-add-text-page")
 
+                Button(String(localized: "Continue Text on New Pages", bundle: .module), systemImage: "text.append") {
+                    editor.continueSelectedPageText()
+                }
+                .disabled(!editor.canContinueSelectedPageText)
+                .accessibilityIdentifier("toolbar-continue-text")
+
+                Button(String(localized: "Add Chapter Title", bundle: .module), systemImage: "textformat.size.larger") {
+                    editor.addChapterTitle(String(localized: "Chapter", bundle: .module))
+                }
+                .disabled(!editor.canAddChapterTitle)
+                .accessibilityIdentifier("toolbar-add-chapter-title")
+
                 Button(String(localized: "Add Contents Page", bundle: .module), systemImage: "list.number") {
                     editor.addContentsPage(title: String(localized: "Contents", bundle: .module))
                 }

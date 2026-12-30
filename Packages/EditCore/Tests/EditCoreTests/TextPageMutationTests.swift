@@ -185,4 +185,39 @@ import Testing
         EditMutations.setFitsText(in: &book, pageID: Fixture.page1ID, true)
         #expect(book.pages[1].fitsText == nil)
     }
+
+    /// Text that is too long runs on over new pages, and no word goes missing.
+    @Test func longTextContinuesOnNewPages() {
+        var book = Fixture.fixtureBook()
+        let id = UUID()
+        EditMutations.addTextPage(in: &book, after: Fixture.page1ID, id: id, engine: engine, preset: preset)
+        let words = (1...50).map { "word\($0)" }
+        let slotID = page(id, in: book).textSlots[0].id
+        EditMutations.setText(in: &book, slotID: slotID,
+                              text: StyledText(string: words.joined(separator: " "), fontName: "Georgia", pointSizeFactor: 0.03))
+        // Twenty words to a page.
+        EditMutations.continueText(in: &book, pageID: id, engine: engine, preset: preset) { slot in
+            let words = slot.text.string.split(separator: " ")
+            return words.count <= 20 ? slot.text.string.utf16.count : words.prefix(20).joined(separator: " ").utf16.count + 1
+        }
+        let first = book.pages.firstIndex { $0.id == id }!
+        let texts = book.pages[first...(first + 2)].map { $0.textSlots[0].text }
+        #expect(texts.map { $0.string.split(separator: " ").count } == [20, 20, 10])
+        #expect(texts.map(\.string).joined(separator: " ") == words.joined(separator: " "))
+        #expect(texts.allSatisfy { $0.fontName == "Georgia" })
+        #expect(book.pages[first + 3].id == Fixture.page2ID)
+    }
+
+    @Test func chapterTitleGoesInAFramedBoxOnTheRightHandPage() {
+        var book = Fixture.fixtureBook()
+        let spreadID = UUID(), id = UUID()
+        book.pages[1].spreadID = spreadID; book.pages[1].half = .left
+        book.pages[2].spreadID = spreadID; book.pages[2].half = .right
+        EditMutations.addChapterTitle(in: &book, pageID: Fixture.page1ID, id: id, title: "Waltzer")
+        #expect(book.pages[1].chapterTitle == nil && book.pages[2].chapterTitle == "Waltzer")
+        #expect(book.pages[2].textSlots.last?.isBoxed == true)
+        EditMutations.toggleTextFrame(in: &book, slotID: id)
+        #expect(book.pages[2].textSlots.last?.isBoxed == nil)
+        #expect(book.pages[2].chapterTitle == "Waltzer")
+    }
 }

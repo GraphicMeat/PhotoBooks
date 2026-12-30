@@ -34,7 +34,7 @@ public enum Preflight {
         // Page count counts STANDARD pages only — the cover is a separate
         // physical product (its own sheet for Blurb) and never counts
         // toward the interior page limits.
-        // Sponsor pages only count against the upper limit: paying for the
+        // Sponsor and blank pages only count against the upper limit: paying for the
         // book can still remove them, so they never satisfy the minimum.
         let standardCount = book.pages.count(where: { $0.role == .standard })
         let printedCount = standardCount + sponsorPages
@@ -117,7 +117,8 @@ public enum Preflight {
     static func textOverflows(_ slot: TextSlot, trimSize: SizeInches, style: BookStyle) -> Bool {
         guard !slot.text.string.isEmpty else { return false }
         let trimPoints = CGSize(width: trimSize.width * PDFExporter.pointsPerInch, height: trimSize.height * PDFExporter.pointsPerInch)
-        let frame = SlotGeometry.rect(for: slot.frame, in: trimPoints)
+        let frame = PDFText.textRect(of: slot, in: SlotGeometry.rect(for: slot.frame, in: trimPoints),
+                                     renderHeight: trimPoints.height)
         guard frame.width > 0, frame.height > 0 else { return false }
         let attributed = PDFText.attributedString(for: slot.text, style: style,
                                                   renderHeight: trimPoints.height,

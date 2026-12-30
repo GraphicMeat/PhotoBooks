@@ -179,4 +179,19 @@ import PhotoBookCore
         // None of these photos carry a salientCenter, so every slot stays .full.
         #expect(spread.photoSlots.allSatisfy { $0.crop == .full })
     }
+
+    /// Words set on a photo across two pages outlive a new layout and a split.
+    @Test func textOnASpreadSurvivesLayoutChangesAndSplitting() {
+        let engine = BookEngine()
+        var (book, spreadID) = bookWithSpread([ref("a")])
+        book.pages[0].textSlots = [TextSlot(frame: NormRect(x: 0.1, y: 0.1, width: 0.3, height: 0.3),
+                                            text: StyledText(string: "Left", pointSizeFactor: 0.03), isLocked: true)]
+        book.pages[1].textSlots = [TextSlot(frame: NormRect(x: 0.1, y: 0.1, width: 0.3, height: 0.3),
+                                            text: StyledText(string: "Right", pointSizeFactor: 0.03), isLocked: true)]
+        let restyled = engine.applySpreadTemplate("spread-panorama-text-left", to: spreadID, in: book, preset: preset)
+        #expect(restyled.pages.map(\.origin) != book.pages.map(\.origin))
+        #expect(restyled.pages.map(\.textSlots) == book.pages.map(\.textSlots))
+        let split = engine.revertSpread(restyled, spreadID: spreadID, preset: preset, seed: 1)
+        #expect(split.pages.flatMap(\.textSlots).filter { !$0.text.string.isEmpty }.map(\.text.string) == ["Left", "Right"])
+    }
 }

@@ -89,7 +89,7 @@ public struct CoverSheetView<Front: View>: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("cover-back")
         } else {
-            Color(hex: book.style.backgroundColorHex)
+            Color(hex: book.coverBackgroundHex)
                 .aspectRatio(preset.trimSize.aspectRatio, contentMode: .fit)
                 .accessibilityIdentifier("cover-back")
         }
@@ -135,7 +135,7 @@ public struct CoverSheetView<Front: View>: View {
         // does not clip hit-testing, and the spine sits above the back cover
         // in z-order, so that square ate every click on the back cover's right
         // half. An overlay never changes its parent's size.
-        return Color(hex: book.style.backgroundColorHex)
+        return Color(hex: book.coverBackgroundHex)
             .frame(width: width, height: height)
             .overlay {
                 Text(text.string)

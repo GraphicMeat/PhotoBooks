@@ -116,6 +116,9 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
     /// True for the table of contents: `Book.refreshContents` writes its text.
     /// Absent in JSON → nil (back-compat).
     public var isContents: Bool?
+    /// True for text in a white framed box, readable on top of a photo.
+    /// Absent in JSON → nil (back-compat).
+    public var isBoxed: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -124,7 +127,8 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
         isLocked: Bool = false,
         isTopAligned: Bool? = nil,
         isContents: Bool? = nil,
-        isTitle: Bool? = nil
+        isTitle: Bool? = nil,
+        isBoxed: Bool? = nil
     ) {
         self.id = id
         self.frame = frame
@@ -133,6 +137,7 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
         self.isTopAligned = isTopAligned
         self.isContents = isContents
         self.isTitle = isTitle
+        self.isBoxed = isBoxed
     }
 
     /// Line height in ems. nil = the font's own, as captions have; the text

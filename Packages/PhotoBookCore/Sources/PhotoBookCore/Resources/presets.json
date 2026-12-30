@@ -90,6 +90,17 @@
       "spinePerPage": 0.002252
     },
     {
+      "id": "generic-portrait-23x27",
+      "displayName": "Portrait 23×27 cm",
+      "trimSize": { "width": 9.0551, "height": 10.6299 },
+      "bleed": 0.125,
+      "safeMargin": 0.25,
+      "minPages": 20,
+      "maxPages": 240,
+      "spineBase": 0.25,
+      "spinePerPage": 0.002252
+    },
+    {
       "id": "trade-5x8",
       "displayName": "Trade 5×8",
       "trimSize": { "width": 5, "height": 8 },

@@ -145,4 +145,16 @@ import Testing
         #expect(top(6) > 0.25)
         #expect(abs(top(20) - 0.1) < 1e-9)
     }
+
+    /// "2" on the page that opens the chapter, then "3 Rides".
+    @Test func theChapterStandsNextToThePageNumber() throws {
+        var book = book(photos("Rides", 30))
+        for index in book.pages.indices { book.pages[index].photoSlots = [] }
+        #expect(try #require(book.pageNumberSlot(for: book.pages[2])).text.string == "2")
+        #expect(try #require(book.pageNumberSlot(for: book.pages[3])).text.string == "3\u{2003}Rides")
+        // Too long a name is left out, not cut.
+        let title = book.pages[2].textSlots.firstIndex { $0.isTitle == true }!
+        book.pages[2].textSlots[title].text.string = String(repeating: "Dodgems ", count: 40)
+        #expect(try #require(book.pageNumberSlot(for: book.pages[3])).text.string == "3")
+    }
 }

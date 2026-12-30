@@ -380,10 +380,10 @@ private final class CreditsHarness {
         let free = try await coverWidth(model(BookDocument(book: book()), credits: h.account()))
         let (document, credits) = try await paidDocument(h)
         let paid = try await coverWidth(model(document, credits: credits))
-        #expect(free.interior == 20 + Sponsorship.printedPageCount)
-        #expect(paid.interior == 20)
+        #expect(free.interior == 24)
+        #expect(paid.interior == 22)
         let preset = PresetLibrary.preset(id: "blurb-small-square")!
-        let added = CGFloat(Double(Sponsorship.printedPageCount) * preset.spinePerPage * 72)
+        let added = CGFloat(Double(free.interior - paid.interior) * preset.spinePerPage * 72)
         #expect(abs(free.cover - paid.cover - added) < 0.5)
     }
 

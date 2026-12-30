@@ -378,6 +378,52 @@ public enum EditMutations {
         }
     }
 
+    /// Cuts text that is too long for its page and carries it on over as many
+    /// new text pages as it takes, in the same style. `fits` = how many UTF-16
+    /// units of a slot's text its box holds.
+    public static func continueText(in book: inout Book, pageID: UUID, engine: BookEngine,
+                                    preset: PrintPreset, fits: (TextSlot) -> Int) {
+        guard let p = book.pages.firstIndex(where: { $0.id == pageID }),
+              let s = book.pages[p].textSlots.firstIndex(where: \.isBody) else { return }
+        // Text set small to squeeze it in goes back to its normal size.
+        if book.pages[p].fitsText != false {
+            book.pages[p].textSlots[s].text.pointSizeFactor = TextRole.body.style(pageHeight: preset.trimSize.height).pointSizeFactor
+        }
+        var last = pageID, slot = book.pages[p].textSlots[s]
+        while true {
+            let text = slot.text.string as NSString, count = fits(slot)
+            guard count > 0, count < text.length else { return }
+            let head = text.substring(to: count), rest = text.substring(from: count)
+            book.updateTextSlot(slot.id) { $0.text.string = head.trimmingCharacters(in: .whitespacesAndNewlines) }
+            let id = UUID()
+            addTextPage(in: &book, after: last, id: id, engine: engine, preset: preset)
+            guard var next = book.pages.first(where: { $0.id == id })?.textSlots.first else { return }
+            next.text = slot.text
+            next.text.string = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+            book.updateTextSlot(next.id) { $0 = next }
+            (last, slot) = (id, next)
+        }
+    }
+
+    /// Puts a chapter's title in a white framed box on a page of photos, on the
+    /// right-hand page when they run across two.
+    public static func addChapterTitle(in book: inout Book, pageID: UUID, id: UUID, title: String) {
+        guard let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return }
+        let page = book.pages[index].spreadID
+            .flatMap { spread in book.pages.firstIndex { $0.spreadID == spread && $0.half == .right } } ?? index
+        let height = PresetLibrary.preset(id: book.presetID)?.trimSize.height ?? 8
+        book.pages[page].textSlots.append(TextSlot(
+            id: id, frame: NormRect(x: 0.18, y: 0.38, width: 0.64, height: 0.24),
+            text: StyledText(string: title, fontName: TextRole.fontName, pointSizeFactor: 24 / (height * 72),
+                             alignment: .center),
+            isLocked: true, isTitle: true, isBoxed: true))
+    }
+
+    /// Puts a white framed box around a text box, or takes it away.
+    public static func toggleTextFrame(in book: inout Book, slotID: UUID) {
+        book.updateTextSlot(slotID) { $0.isBoxed = $0.isBoxed == true ? nil : true }
+    }
+
     /// Deletes an interior page; its photos return to the tray. Covers and
     /// spread halves stay.
     public static func deletePage(in book: inout Book, pageID: UUID) {
@@ -494,5 +540,12 @@ public enum EditMutations {
             }
         }
         book.photoLibrary.removeAll { $0.id == photoID }
+    }
+}
+
+private extension Book {
+    mutating func updateTextSlot(_ id: UUID, _ body: (inout TextSlot) -> Void) {
+        guard let location = EditMutations.locateTextSlot(id, in: self) else { return }
+        updatePage(at: location.page) { body(&$0.textSlots[location.slotIndex]) }
     }
 }

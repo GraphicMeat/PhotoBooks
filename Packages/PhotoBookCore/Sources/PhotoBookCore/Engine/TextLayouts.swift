@@ -67,12 +67,23 @@ enum TextLayouts {
     }
 
     /// The way photographers' books show one photo, or a row of two or three:
-    /// large with a few lines under it, or small and a little above the middle.
+    /// large with a few lines under it, small and a little above the middle, or
+    /// small under the text.
     private static func quiet(aspects: [Double], page: NormRect, pageSize: SizeInches,
                               gutter: Double, room textRoom: TextRoom?, scale: Double = 1) -> [TextTiles.Tile] {
         guard aspects.count <= 3 else { return [] }
         let gap = gutter / max(1, pageSize.aspectRatio), gaps = Double(aspects.count - 1) * gap
         let shape = aspects.reduce(0, +) / pageSize.aspectRatio       // the row's width for its height
+        // Or under a column of text, small.
+        let column = min(page.width, 5.25 / pageSize.width), small = min(0.28, (column - gaps) / shape) * scale
+        var x = (1 - small * shape - gaps) / 2
+        let under = aspects.map { aspect -> NormRect in
+            let width = small * aspect / pageSize.aspectRatio
+            defer { x += width + gap }
+            return NormRect(x: x, y: page.maxY - small, width: width, height: small)
+        }
+        let below = TextTiles.Tile(photos: under, text: NormRect(x: (1 - column) / 2, y: page.y, width: column,
+                                                                 height: page.height - small - gutter * 2))
         return [(width: page.width, height: 0.62, top: page.y), (width: 0.62, height: 0.48, top: 0.14)].map { room in
             let height = min(room.height, (room.width - gaps) / shape) * scale
             let width = height * shape + gaps
@@ -87,7 +98,7 @@ enum TextLayouts {
                                 height: min(page.maxY - under, 2.4 / pageSize.height))
             if textRoom?.overflows(text) == true { text.height = page.maxY - under }
             return TextTiles.Tile(photos: boxes, text: text)
-        }
+        } + [below]
     }
 
     /// For more text than a masonry holds: one to three photos on top of each

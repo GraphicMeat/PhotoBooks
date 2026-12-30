@@ -81,6 +81,24 @@ public struct Page: Codable, Equatable, Sendable, Identifiable {
     public func effectiveBackgroundHex(bookDefault: String) -> String {
         backgroundColorHex ?? bookDefault
     }
+
+}
+
+extension Book {
+    /// What fills the whole cover sheet: front, spine and back.
+    public var coverBackgroundHex: String {
+        pages.first { $0.role == .cover }?.backgroundColorHex ?? style.backgroundColorHex
+    }
+
+    public func backgroundHex(of page: Page) -> String {
+        page.backgroundColorHex ?? (page.role == .backCover ? coverBackgroundHex : style.backgroundColorHex)
+    }
+
+    /// A cover in a color of its own shows that color where it has no photo,
+    /// not a gray placeholder.
+    public func hidesEmptySlots(of page: Page) -> Bool {
+        page.role != .standard && pages.first { $0.role == .cover }?.backgroundColorHex != nil
+    }
 }
 
 // MARK: - Codable (explicit: migrate legacy "borderlessOverride" Bool? →

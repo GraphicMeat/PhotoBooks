@@ -4,9 +4,9 @@ import PhotoBookCore
 
 @Suite struct PrintPresetTests {
 
-    @Test func libraryLoadsAllElevenPresets() {
+    @Test func libraryLoadsAllTwelvePresets() {
         let all = PresetLibrary.all()
-        #expect(all.count == 11)
+        #expect(all.count == 12)
         #expect(all.map(\.id) == [
             "blurb-mini-square",
             "blurb-small-square",
@@ -16,6 +16,7 @@ import PhotoBookCore
             "blurb-large-landscape",
             "generic-a4-portrait",
             "generic-a4-landscape",
+            "generic-portrait-23x27",
             "trade-5x8",
             "trade-6x9",
             "magazine-premium"

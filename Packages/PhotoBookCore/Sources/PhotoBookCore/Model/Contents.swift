@@ -106,15 +106,24 @@ extension Book {
     public func pageNumberSlot(for page: Page) -> TextSlot? {
         guard page.role == .standard, style.pageMargin > 0, hasContents,
               let index = pages.firstIndex(where: { $0.id == page.id }) else { return nil }
-        let top = 1 - style.pageMargin
-        let frame = NormRect(x: 0.4, y: top, width: 0.2, height: style.pageMargin)
-        guard !page.photoSlots.contains(where: {
-            $0.frame.y + $0.frame.height > top + 1e-6 && $0.frame.x < 0.6 && $0.frame.x + $0.frame.width > 0.4
-        }) else { return nil }
         // At most 9 print points, less where a small book has a thin margin.
-        let height = PresetLibrary.preset(id: presetID)?.trimSize.height ?? 8
+        let trim = PresetLibrary.preset(id: presetID)?.trimSize ?? SizeInches(width: 8, height: 8)
+        let factor = min(9 / (trim.height * 72), style.pageMargin * 0.4)
+        // The chapter's name follows, except on its own first page.
+        var string = "\(pageNumber(at: index))"
+        if page.chapterTitle == nil, let chapter = pages[..<index].last(where: { $0.chapterTitle != nil })?.chapterTitle {
+            string += "\u{2003}\(chapter)"
+        }
+        var width = Page.emWidth(string[...]) * factor / trim.aspectRatio
+        if width > 0.8 { (string, width) = ("\(pageNumber(at: index))", 0) }
+        width = max(0.2, width)
+        let top = 1 - style.pageMargin, left = (1 - width) / 2
+        let frame = NormRect(x: left, y: top, width: width, height: style.pageMargin)
+        guard !page.photoSlots.contains(where: {
+            $0.frame.y + $0.frame.height > top + 1e-6 && $0.frame.x < left + width && $0.frame.x + $0.frame.width > left
+        }) else { return nil }
         return TextSlot(id: page.id, frame: frame, text: StyledText(
-            string: "\(pageNumber(at: index))", fontName: TextRole.fontName,
-            pointSizeFactor: min(9 / (height * 72), style.pageMargin * 0.4), alignment: .center))
+            string: string, fontName: TextRole.fontName,
+            pointSizeFactor: factor, alignment: .center))
     }
 }

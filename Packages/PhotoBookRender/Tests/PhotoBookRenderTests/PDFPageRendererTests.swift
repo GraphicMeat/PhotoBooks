@@ -12,8 +12,8 @@ import Testing
 
     // MARK: bitmap harness
 
-    private func renderToBitmap(page: Page, book: Book, size: Int = 504,
-                                store: any ImageStore) async throws -> (data: [UInt8], bytesPerRow: Int) {
+    private func renderToBitmap(page: Page, book: Book, size: Int = 504, inset: Int = 0,
+                                store: any ImageStore, bleed: PageBleed = PageBleed()) async throws -> (data: [UInt8], bytesPerRow: Int) {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         let context = CGContext(data: nil, width: size, height: size,
                                 bitsPerComponent: 8, bytesPerRow: 0, space: space,
@@ -21,8 +21,8 @@ import Testing
         let renderer = PDFPageRenderer(book: book, maxDPI: 300)
         try await renderer.draw(page: page, in: context,
                                 mediaSize: CGSize(width: size, height: size),
-                                contentRect: CGRect(x: 0, y: 0, width: size, height: size),
-                                imageStore: store)
+                                contentRect: CGRect(x: inset, y: inset, width: size - 2 * inset, height: size - 2 * inset),
+                                imageStore: store, bleed: bleed)
         let count = context.bytesPerRow * size
         let buffer = context.data!.bindMemory(to: UInt8.self, capacity: count)
         return (Array(UnsafeBufferPointer(start: buffer, count: count)), context.bytesPerRow)
@@ -194,5 +194,74 @@ import Testing
         }
         #expect(try await hasInkInMargin(contents: true))
         #expect(try await !hasInkInMargin(contents: false))
+    }
+
+    /// A photo at the paper's edge runs into the strip that is cut off, one
+    /// inside the page doesn't, and neither crosses the fold.
+    @Test func photosAtTheEdgeRunIntoTheBleed() async throws {
+        var book = ExportFixtures.book(standardCount: 2)
+        book.pages[1].photoSlots[0].frame = .full
+        let store = ExportFixtures.store(for: book)
+        func isPhoto(_ page: Page, x: Int, y: Int) async throws -> Bool {
+            let bitmap = try await renderToBitmap(page: page, book: book, inset: 20, store: store, bleed: PageBleed(20, page: page))
+            let color = pixel(bitmap, x: x, yTop: y)
+            return color.r > 180 && color.g < 90
+        }
+        for (x, y) in [(2, 250), (501, 250), (250, 2), (250, 501), (2, 2)] {
+            #expect(try await isPhoto(book.pages[1], x: x, y: y), "\(x),\(y)")
+        }
+        #expect(try await !isPhoto(book.pages[2], x: 2, y: 250))
+        var left = book.pages[1]
+        left.half = .left
+        #expect(try await isPhoto(left, x: 2, y: 250))
+        #expect(try await !isPhoto(left, x: 495, y: 250))
+    }
+
+    @Test func framedTextStandsOnWhiteOverAPhoto() async throws {
+        var book = ExportFixtures.book(standardCount: 1)
+        book.pages[1].photoSlots[0].frame = .full
+        book.pages[1].textSlots = [TextSlot(frame: NormRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5),
+                                            text: StyledText(string: "", pointSizeFactor: 0.03), isBoxed: true)]
+        let bitmap = try await renderToBitmap(page: book.pages[1], book: book, store: ExportFixtures.store(for: book))
+        #expect(pixel(bitmap, x: 252, yTop: 252).g > 240)       // box
+        #expect(pixel(bitmap, x: 127, yTop: 252).r < 80)        // frame
+        let outside = pixel(bitmap, x: 60, yTop: 60)
+        #expect(outside.r > 180 && outside.g < 90)              // photo
+    }
+
+    /// A cover without a photo shows its own color; other empty slots stay gray.
+    @Test func coverInAColorNeedsNoPhoto() async throws {
+        var book = ExportFixtures.book(standardCount: 1)
+        book.pages[0].photoSlots[0].photoID = nil
+        book.pages[0].textSlots = []
+        let store = ExportFixtures.store(for: book)
+        let gray = pixel(try await renderToBitmap(page: book.pages[0], book: book, store: store), x: 252, yTop: 252)
+        #expect(gray.r == gray.g && gray.r < 230)
+        book.pages[0].backgroundColorHex = "#FF0000"
+        let red = pixel(try await renderToBitmap(page: book.pages[0], book: book, store: store), x: 252, yTop: 252)
+        #expect(red.r > 230 && red.g < 60)
+        #expect(book.backgroundHex(of: Page(role: .backCover, origin: .template(id: "back"))) == "#FF0000")
+    }
+
+    @Test func photosAreCompressedUnlessSeeThrough() {
+        #expect(PDFDownsampler.compressed(ExportFixtures.solidImage(width: 40, height: 40), quality: 0.9).utType == "public.jpeg" as CFString)
+        let context = CGContext(data: nil, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let clear = context.makeImage()!
+        #expect(PDFDownsampler.compressed(clear, quality: 0.9) === clear)
+    }
+
+    /// Text is cut where the PDF would cut it, at a word.
+    @Test func fittingLengthEndsAtAWordAndRunsToTheEndOfShortText() {
+        let trim = SizeInches(width: 5, height: 5)
+        var slot = TextSlot(frame: NormRect(x: 0.1, y: 0.1, width: 0.8, height: 0.3),
+                            text: StyledText(string: "Short.\n\n", pointSizeFactor: 0.03), isTopAligned: true)
+        #expect(TextMeasure.fittingLength(of: slot, trimSize: trim, style: .standard) == 8)
+        slot.text.string = Array(repeating: "fairground", count: 300).joined(separator: " ")
+        let count = TextMeasure.fittingLength(of: slot, trimSize: trim, style: .standard)
+        #expect(count > 100 && count < 3000 && count % 11 == 0)
+        slot.text.string = String(slot.text.string.prefix(count))
+        #expect(!Preflight.textOverflows(slot, trimSize: trim, style: .standard))
     }
 }

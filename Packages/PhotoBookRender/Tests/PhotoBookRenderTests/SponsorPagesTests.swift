@@ -44,14 +44,30 @@ import Testing
                 == ["0", "S", "_", "1", "2", "3", "_", "S", "4"])
     }
 
-    @Test func blurbInteriorHasNoCoverSoItsFirstPageIsTheSponsorPage() {
+    /// Blurb's first page has no partner, so page 1 has to be the second to face page 2.
+    @Test func blurbInteriorStartsWithOnePageMoreAndEndsEven() {
+        #expect(labels(ExportFixtures.book(standardCount: 4), .blurbInterior, sponsored: false)
+                == ["_", "1", "2", "3", "4", "_"])
+        #expect(labels(ExportFixtures.book(standardCount: 3), .blurbInterior, sponsored: false)
+                == ["_", "1", "2", "3"])
         #expect(labels(ExportFixtures.book(standardCount: 4), .blurbInterior)
-                == ["S", "_", "1", "2", "3", "_", "S", "4"])
+                == ["S", "1", "2", "3", "_", "S", "4", "_"])
+    }
+
+    /// The editor starts a spread on a new row; so must the paper.
+    @Test(arguments: [PDFTarget.genericPrint(includeBleed: true), .blurbInterior])
+    func aSpreadAfterASinglePageStillStartsOnTheLeft(target: PDFTarget) {
+        var book = ExportFixtures.book(standardCount: 3)
+        let spread = UUID()
+        (book.pages[2].spreadID, book.pages[2].half) = (spread, .left)
+        (book.pages[3].spreadID, book.pages[3].half) = (spread, .right)
+        #expect(labels(book, target, sponsored: false).filter { $0 != "0" }.prefix(5)
+                == (target == .blurbInterior ? ["_", "1", "_", "2", "3"] : ["1", "_", "2", "3"]))
     }
 
     @Test func aClosingSpreadIsNeverSplit() {
         #expect(labels(spreadEndingBook(), .digital) == ["0", "S", "1", "2", "S", "3", "4"])
-        #expect(labels(spreadEndingBook(), .blurbInterior) == ["S", "_", "1", "2", "_", "S", "3", "4"])
+        #expect(labels(spreadEndingBook(), .blurbInterior) == ["S", "1", "2", "_", "S", "3", "4", "_"])
     }
 
     @Test func booksTooShortForTwoSponsorPagesGetOne() {
@@ -59,21 +75,22 @@ import Testing
         coverOnly.pages.removeLast()
         #expect(labels(coverOnly, .digital) == ["0", "S"])
         #expect(labels(ExportFixtures.book(standardCount: 1), .digital) == ["0", "S", "1"])
-        #expect(labels(ExportFixtures.book(standardCount: 1), .blurbInterior) == ["S", "_", "1"])
+        #expect(labels(ExportFixtures.book(standardCount: 1), .blurbInterior) == ["S", "1"])
     }
 
     @Test func blurbCoverSpineGrowsWithTheAddedInteriorPages() {
         let book = ExportFixtures.book(standardCount: 20)
         let plain = ExportPlan(book: book, preset: preset, target: .blurbCover)
         let sponsored = ExportPlan(book: book, preset: preset, target: .blurbCover, sponsored: true)
-        let added = Double(Sponsorship.printedPageCount) * preset.spinePerPage * PDFExporter.pointsPerInch
+        let added = Double(ExportPlan.addedBlurbPages(book, sponsored: true) - ExportPlan.addedBlurbPages(book, sponsored: false))
+            * preset.spinePerPage * PDFExporter.pointsPerInch
         #expect(abs(sponsored.mediaSize.width - plain.mediaSize.width - added) < 0.001)
     }
 
     @Test func printedPageCountMatchesWhatTheInteriorPlanAdds() {
         let book = ExportFixtures.book(standardCount: 20)
-        let plain = ExportPlan(book: book, preset: preset, target: .blurbInterior)
-        let sponsored = ExportPlan(book: book, preset: preset, target: .blurbInterior, sponsored: true)
+        let plain = ExportPlan(book: book, preset: preset, target: .genericPrint(includeBleed: true))
+        let sponsored = ExportPlan(book: book, preset: preset, target: .genericPrint(includeBleed: true), sponsored: true)
         #expect(sponsored.jobs.count - plain.jobs.count == Sponsorship.printedPageCount)
     }
 
