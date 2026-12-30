@@ -45,11 +45,22 @@ enum PDFText {
             }
         }
 
-        return NSAttributedString(string: text.string, attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): font,
+        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+        let attributed = NSMutableAttributedString(string: text.string, attributes: [
+            fontKey: font,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
             NSAttributedString.Key(kCTParagraphStyleAttributeName as String): paragraphStyle,
         ])
+        // In book text an empty line between paragraphs is half as high.
+        if lineHeight != nil {
+            let half = CTFontCreateWithName(name as CFString, size * 0.4, nil)
+            let characters = text.string as NSString
+            for i in 1..<max(1, characters.length) where characters.character(at: i) == 10
+                && characters.character(at: i - 1) == 10 {
+                attributed.addAttribute(fontKey, value: half, range: NSRange(location: i, length: 1))
+            }
+        }
+        return attributed
     }
 
     /// Height Core Text needs to lay the whole string out at `width`.

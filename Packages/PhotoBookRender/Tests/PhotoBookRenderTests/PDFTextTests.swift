@@ -40,4 +40,18 @@ import Testing
         }
         #expect(abs((height(lines: 21) - height(lines: 1)) / 20 - 1.4 * 12) < 0.6)
     }
+
+    @Test func emptyLineBetweenParagraphsIsHalfAsHigh() {
+        func height(_ string: String, lineHeight: Double?) -> Double {
+            PDFText.suggestedHeight(
+                of: PDFText.attributedString(for: StyledText(string: string, fontName: "Baskerville", pointSizeFactor: 12 / 576),
+                                             style: .standard, renderHeight: 576, lineHeight: lineHeight),
+                constrainedToWidth: 300)
+        }
+        let line = 12 * 1.4, extra = height("One\n\nTwo", lineHeight: 1.4) - height("One\nTwo", lineHeight: 1.4)
+        #expect(extra > 0.4 * line && extra < 0.75 * line)
+        // Captions stay as typed.
+        let caption = height("One\n\nTwo", lineHeight: nil) - height("One\nTwo", lineHeight: nil)
+        #expect(caption > 12)
+    }
 }

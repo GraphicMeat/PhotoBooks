@@ -18,7 +18,8 @@ extension Page {
         guard abs(title.x - body.x) < 1e-6, abs(title.width - body.width) < 1e-6, gap > -1e-6, gap < 0.05 else { return }
         let factor = textSlots[t].text.pointSizeFactor
         guard factor > 0, !textSlots[t].text.string.isEmpty else { return }
-        let room = title.width * pageSize.aspectRatio / factor      // ems in a line
+        // Ems in a line. `emWidth` is on the safe side; book faces run narrower.
+        let room = title.width * pageSize.aspectRatio / factor / 0.87
         var lines = 1.0, used = 0.0
         for word in textSlots[t].text.string.split(whereSeparator: \.isWhitespace) {
             let width = Self.emWidth(word)

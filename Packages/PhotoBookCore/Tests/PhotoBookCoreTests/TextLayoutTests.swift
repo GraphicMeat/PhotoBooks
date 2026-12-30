@@ -49,8 +49,9 @@ import Testing
             #expect(option.textSlotFrames.count == option.textRoles.count)
             let frames = option.photoSlotFrames + option.textSlotFrames
             for (i, a) in frames.enumerated() {
-                #expect(a.x >= 0.05 - 1e-9 && a.y >= 0.05 - 1e-9)
-                #expect(a.x + a.width <= 0.95 + 1e-9 && a.y + a.height <= 0.95 + 1e-9)
+                // 8% of the shorter side, 0.64 in here, all around.
+                #expect(min(a.x, 1 - a.maxX) * preset.trimSize.width >= 0.64 - 1e-9)
+                #expect(min(a.y, 1 - a.maxY) * preset.trimSize.height >= 0.64 - 1e-9)
                 for b in frames[(i + 1)...] {
                     let apart = a.x + a.width <= b.x + 1e-9 || b.x + b.width <= a.x + 1e-9
                         || a.y + a.height <= b.y + 1e-9 || b.y + b.height <= a.y + 1e-9
@@ -130,11 +131,11 @@ import Testing
 
     @Test func textSitsInManyPlacesAmongManyPhotos() {
         let texts = layouts(book(photos: 5)).filter { $0.textRoles == [.body] }.map { $0.textSlotFrames[0] }
-        #expect(texts.contains { $0.x > 0.06 })
-        #expect(texts.contains { $0.maxX < 0.94 })
-        #expect(texts.contains { $0.y > 0.06 })
-        #expect(texts.contains { $0.maxY < 0.94 })
-        for text in texts { #expect(text.width >= 0.9 * 0.26 && text.height >= 0.9 * 0.26) }
+        #expect(texts.contains { $0.x > 0.09 })
+        #expect(texts.contains { $0.maxX < 0.91 })
+        #expect(texts.contains { $0.y > 0.09 })
+        #expect(texts.contains { $0.maxY < 0.91 })
+        for text in texts { #expect(text.width >= 0.84 * 0.26 && text.height >= 0.84 * 0.26) }
     }
 
     @Test func anyMixOfPhotosGetsALayout() {
@@ -179,7 +180,7 @@ import Testing
                TextLayouts.contents(style: .standard, pageSize: size, chapters: 24)]
         for option in options where option.textRoles == [.title, .body] {
             let title = option.textSlotFrames[0], body = option.textSlotFrames[1]
-            #expect(abs(title.height * height * 72 - 70) < 1e-6 || title.height < 70 / (height * 72))
+            #expect(abs(title.height * height * 72 - 55) < 1e-6 || title.height < 55 / (height * 72))
             #expect(abs(body.y - title.maxY - 0.02) < 1e-9 && body.x == title.x && body.height > title.height)
         }
     }
@@ -189,6 +190,8 @@ import Testing
         title.isTitle = true
         let options = layouts(book(photos: 5, texts: [title, body("Story")]))
         #expect(options.count >= 8 && options.allSatisfy { $0.textRoles == [.title, .body] })
+        // One photo: the quiet pages too.
+        #expect(layouts(book(photos: 1, texts: [title, body("Story")]))[0].photoSlotFrames[0].height > 0.5)
     }
 
     /// The text starts right under its title, however many lines that takes.
@@ -230,7 +233,7 @@ import Testing
             #expect(abs(text.x - photos[0].x) < 1e-9)                       // same left edge
             #expect(text.maxX <= photos.map(\.maxX).max()! + 1e-9)
             #expect(photos.allSatisfy { $0.maxY < text.y && abs($0.height - photos[0].height) < 1e-9 })
-            #expect(text.height * preset.trimSize.height > 0.9)             // four lines and more
+            #expect(text.height * preset.trimSize.height > 1.2)             // four lines and more
             #expect(text.width * preset.trimSize.width <= 5.25 + 1e-9)
         }
         let (large, small) = (quiet[0].photoSlotFrames[0], quiet[1].photoSlotFrames[0])

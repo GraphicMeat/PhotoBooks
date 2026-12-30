@@ -79,6 +79,8 @@ private struct ZoomableEditorCanvas<Content: View>: View {
             ScrollView([.horizontal, .vertical]) {
                 content()
                     .frame(width: displaySize.width, height: displaySize.height)
+                    // One shadow for the page, not one for each letter on it.
+                    .compositingGroup()
                     .shadow(color: .black.opacity(0.16), radius: 8, y: 4)
                     .padding(32)
                     .frame(minWidth: proxy.size.width, minHeight: proxy.size.height)
