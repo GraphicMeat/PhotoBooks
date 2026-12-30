@@ -110,18 +110,23 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
     /// True for body text, which starts at the top of its box. `nil` = centered
     /// top to bottom, the caption look. Absent in JSON → nil (back-compat).
     public var isTopAligned: Bool?
+    /// True for the table of contents: `Book.refreshContents` writes its text.
+    /// Absent in JSON → nil (back-compat).
+    public var isContents: Bool?
 
     public init(
         id: UUID = UUID(),
         frame: NormRect,
         text: StyledText,
         isLocked: Bool = false,
-        isTopAligned: Bool? = nil
+        isTopAligned: Bool? = nil,
+        isContents: Bool? = nil
     ) {
         self.id = id
         self.frame = frame
         self.text = text
         self.isLocked = isLocked
         self.isTopAligned = isTopAligned
+        self.isContents = isContents
     }
 }

@@ -21,8 +21,8 @@ public struct Book: Codable, Equatable, Sendable {
     /// v5 document decodes with `spineStyle == nil` (the legacy spine look);
     /// the migration only re-stamps the version.
     ///
-    /// v6→v7: top-aligned body text (`TextSlot.isTopAligned`) and folder
-    /// chapters (`PhotoRef.chapter`) — both optional and additive; the
+    /// v6→v7: top-aligned body text (`TextSlot.isTopAligned`), folder chapters
+    /// (`PhotoRef.chapter`), contents (`TextSlot.isContents`) — additive; the
     /// migration only re-stamps the version.
     public static let currentSchemaVersion = 7
 

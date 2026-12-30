@@ -733,6 +733,13 @@ public struct BookBrowserView: View {
                 .disabled(editor.selectedPageID == nil)
                 .accessibilityIdentifier("toolbar-add-text-page")
 
+                Button(String(localized: "Add Contents Page", bundle: .module), systemImage: "list.number") {
+                    editor.addContentsPage(title: String(localized: "Contents", bundle: .module))
+                }
+                .disabled(!editor.canAddContentsPage)
+                .help(Text("Lists every chapter with its page number and keeps itself up to date", bundle: .module))
+                .accessibilityIdentifier("toolbar-add-contents")
+
                 Button(String(localized: "Place Remaining Photos", bundle: .module), systemImage: "rectangle.stack.badge.plus") {
                     editor.placeRemaining()
                 }

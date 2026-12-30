@@ -314,7 +314,8 @@ public enum EditMutations {
                 .map { written.remove(at: $0) }
             return TextSlot(frame: frame,
                             text: old?.text ?? StyledText(string: "", style: role.style(pageHeight: pageHeight)),
-                            isLocked: true, isTopAligned: isBody ? true : nil)
+                            isLocked: true, isTopAligned: isBody ? true : nil,
+                            isContents: old?.isContents)
         }
         for index in slots.indices where slots[index].text.string.isEmpty && !written.isEmpty {
             slots[index].text.string = written.removeFirst().text.string

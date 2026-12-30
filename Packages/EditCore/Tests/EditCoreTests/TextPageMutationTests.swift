@@ -81,4 +81,13 @@ import Testing
         EditMutations.deletePage(in: &book, pageID: Fixture.page1ID)
         #expect(book == copy)
     }
+
+    @Test func contentsBoxStaysAContentsBoxInAnotherLayout() {
+        var book = Fixture.fixtureBook()
+        book.pages[1] = Page(id: Fixture.page1ID, origin: .template(id: "x"), textSlots: [
+            TextSlot(frame: .full, text: StyledText(string: "1 Rides", pointSizeFactor: 0.02),
+                     isTopAligned: true, isContents: true)])
+        apply([.title, .body], to: Fixture.page1ID, in: &book)
+        #expect(page(Fixture.page1ID, in: book).textSlots.map(\.isContents) == [nil, true])
+    }
 }

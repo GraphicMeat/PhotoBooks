@@ -50,7 +50,7 @@ public struct BookEngine: Sendable {
     // MARK: - makeBook
 
     public func makeBook(title: String, photos: [PhotoRef], preset: PrintPreset,
-                         style: BookStyle, seed: UInt64) -> Book {
+                         style: BookStyle, seed: UInt64, contentsTitle: String? = nil) -> Book {
         var book = Book(title: title, presetID: preset.id, style: style)
         book.photoLibrary = photos
         let analyzed = PhotoAnalyzer.analyze(photos, order: style.photoOrder)
@@ -78,7 +78,7 @@ public struct BookEngine: Sendable {
         for indices in packedGroups(analyzed, preset: preset, style: style) {
             let groupPhotos = indices.map { analyzed[$0] }
             if let title = groupPhotos[0].ref.chapterTitle, title != chapterTitle {
-                let opener = makeChapterPage(title: title, preset: preset, style: style, ids: &ids)
+                let opener = makeTitledPage(title: title, preset: preset, style: style) { ids.next() }
                 book.pages.append(opener)
                 previousPage = opener
                 chapterTitle = title
@@ -125,6 +125,9 @@ public struct BookEngine: Sendable {
         // Back cover: minted LAST so every existing page ID stays byte-stable.
         if let backIdx = backCoverIndex(in: analyzed) {
             book.backCover = makeBackCoverPage(photo: analyzed[backIdx], ids: &ids)
+        }
+        if let contentsTitle, book.hasChapters {
+            addContentsPage(to: &book, title: contentsTitle, preset: preset) { ids.next() }
         }
         return book
     }
@@ -301,17 +304,31 @@ public struct BookEngine: Sendable {
              isLocked: false)
     }
 
-    /// Opens a chapter: its folder's name and an empty box for an intro. Locked
-    /// like any written text, so no rebuild flows photos across it.
-    private func makeChapterPage(title: String, preset: PrintPreset, style: BookStyle,
-                                 ids: inout DeterministicIDGenerator) -> Page {
-        let layout = TextLayouts.opener(style: style, seed: 0)
-        let pageID = ids.next()
-        let slots = zip(layout.textRoles, layout.textSlotFrames).map { role, frame in
-            TextSlot(id: ids.next(), frame: frame,
-                     text: StyledText(string: role == .title ? title : "",
-                                      style: role.style(pageHeight: preset.trimSize.height)),
-                     isLocked: true, isTopAligned: role == .body ? true : nil)
+    /// Puts a table of contents after the cover. `Book.refreshContents` keeps
+    /// it current from then on.
+    public func addContentsPage(to book: inout Book, title: String, preset: PrintPreset,
+                                nextID: () -> UUID = { UUID() }) {
+        let page = makeTitledPage(title: title, preset: preset, style: book.style,
+                                  isContents: true, nextID: nextID)
+        book.pages.insert(page, at: book.pages.first?.role == .cover ? 1 : 0)
+        book.refreshContents()
+    }
+
+    /// Opens a chapter (its folder's name and an empty box for an intro) or
+    /// holds the contents. Locked like any written text, so no rebuild flows
+    /// photos across it.
+    private func makeTitledPage(title: String, preset: PrintPreset, style: BookStyle,
+                                isContents: Bool = false, nextID: () -> UUID) -> Page {
+        // The list needs the room more than its title does.
+        let layout = TextLayouts.opener(style: style, seed: 0, titleShare: isContents ? 0.2 : 0.4)
+        let pageID = nextID()
+        let slots = zip(layout.textRoles, layout.textSlotFrames).map { role, frame -> TextSlot in
+            let isBody = role == .body
+            let text = StyledText(string: isBody ? "" : title,
+                                  style: role.style(pageHeight: preset.trimSize.height))
+            return TextSlot(id: nextID(), frame: frame, text: text, isLocked: true,
+                            isTopAligned: isBody ? true : nil,
+                            isContents: isBody && isContents ? true : nil)
         }
         return Page(id: pageID, origin: layout.origin, textSlots: slots)
     }

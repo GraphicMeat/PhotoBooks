@@ -176,4 +176,23 @@ import Testing
         #expect(try #require(caption.first) > 230)
         #expect(try #require(caption.last) < 280)
     }
+
+    /// A book with a contents page prints page numbers in the bottom margin.
+    @Test func pageNumberPrintsOnlyWithAContentsPage() async throws {
+        func hasInkInMargin(contents: Bool) async throws -> Bool {
+            var book = ExportFixtures.book(standardCount: 2)
+            book.pages[1].textSlots = [TextSlot(
+                frame: NormRect(x: 0.1, y: 0.1, width: 0.8, height: 0.2),
+                text: StyledText(string: "", pointSizeFactor: 0.02),
+                isTopAligned: true, isContents: contents)]
+            book.pages[2].photoSlots = []
+            let bitmap = try await renderToBitmap(page: book.pages[2], book: book,
+                                                  store: ExportFixtures.store(for: book))
+            return (479..<504).contains { y in
+                (200..<304).contains { pixel(bitmap, x: $0, yTop: y).r < 128 }
+            }
+        }
+        #expect(try await hasInkInMargin(contents: true))
+        #expect(try await !hasInkInMargin(contents: false))
+    }
 }

@@ -26,7 +26,11 @@ struct TextEditorOverlay: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if context.isLongText {
+            if context.isAutomatic {
+                Text("This list updates itself from your chapter titles.", bundle: .module)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("text-editor-automatic")
+            } else if context.isLongText {
                 TextEditor(text: $draft.string)
                     .font(.body)
                     .frame(minHeight: 260)

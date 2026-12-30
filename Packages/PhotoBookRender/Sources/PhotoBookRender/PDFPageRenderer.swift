@@ -51,12 +51,16 @@ struct PDFPageRenderer {
     let style: BookStyle
     let refsByID: [PhotoID: PhotoRef]
     let maxDPI: Double
+    let pageNumbers: [UUID: TextSlot]
 
     init(book: Book, maxDPI: Double) {
         self.style = book.style
         self.refsByID = Dictionary(book.photoLibrary.map { ($0.id, $0) },
                                    uniquingKeysWith: { first, _ in first })
         self.maxDPI = maxDPI
+        self.pageNumbers = Dictionary(book.pages.compactMap { page in
+            book.printedPageNumber(on: page).map { (page.id, $0) }
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Fills the WHOLE media box with the page background (bleed strips carry
@@ -122,7 +126,7 @@ struct PDFPageRenderer {
             context.restoreGState()
         }
 
-        for slot in page.textSlots {
+        for slot in page.textSlots + [pageNumbers[page.id]].compactMap({ $0 }) {
             let slotRect = SlotGeometry.rect(for: slot.frame, in: renderSize)
             PDFText.draw(slot.text, style: style, slotRect: slotRect,
                          renderHeight: renderSize.height,

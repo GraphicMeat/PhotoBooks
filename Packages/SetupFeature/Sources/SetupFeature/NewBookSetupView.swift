@@ -681,9 +681,11 @@ public struct NewBookSetupView: View {
             // The engine itself is pure and deterministic; randomness (the
             // seed) lives here in the app layer, per the contract.
             let seed = UInt64.random(in: .min ... .max)
+            let contentsTitle = String(localized: "Contents", bundle: .module)
             let book = await Task.detached(priority: .userInitiated) {
                 var generated = BookEngine().makeBook(title: title, photos: stamped, preset: preset,
-                                                      style: chosenStyle, seed: seed)
+                                                      style: chosenStyle, seed: seed,
+                                                      contentsTitle: contentsTitle)
                 generated.photoLibrary.append(contentsOf: unselected)
                 return generated
             }.value

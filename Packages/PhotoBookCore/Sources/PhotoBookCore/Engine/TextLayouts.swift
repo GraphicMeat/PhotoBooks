@@ -43,8 +43,8 @@ enum TextLayouts {
     }
 
     /// A chapter's opening page: its title above room for an intro.
-    static func opener(style: BookStyle, seed: UInt64) -> LayoutCandidate {
-        let (title, body) = split(textPage(style), top: 0.4, gap: style.gutter * 2)
+    static func opener(style: BookStyle, seed: UInt64, titleShare: Double = 0.4) -> LayoutCandidate {
+        let (title, body) = split(textPage(style), top: titleShare, gap: style.gutter * 2)
         return candidate(boxes: [], [(.title, title), (.body, body)], seed: seed)
     }
 

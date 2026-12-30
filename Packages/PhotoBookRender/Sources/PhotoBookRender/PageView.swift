@@ -155,6 +155,34 @@ struct TextSlotContent: View {
     }
 }
 
+/// The page's printed number, drawn over a page of `renderSize`; nothing for
+/// a page without one.
+struct PageNumberView: View {
+    let page: Page
+    let book: Book
+    let renderSize: CGSize
+
+    var body: some View {
+        if let slot = book.printedPageNumber(on: page) {
+            let rect = SlotGeometry.rect(for: slot.frame, in: renderSize)
+            TextSlotContent(text: slot.text, defaultFontName: book.style.defaultFontName,
+                            size: rect.size, renderHeight: Double(renderSize.height))
+                .position(x: rect.midX, y: rect.midY)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+extension Book {
+    /// `pageNumberSlot` in a color that reads on the page's background.
+    func printedPageNumber(on page: Page) -> TextSlot? {
+        guard var slot = pageNumberSlot(for: page) else { return nil }
+        slot.text.colorHex = PDFExporter.contrastingTextColorHex(
+            forBackground: page.effectiveBackgroundHex(bookDefault: style.backgroundColorHex))
+        return slot
+    }
+}
+
 // MARK: - Shared page chrome
 
 /// Lays out one page at a fixed render size: background color, then photo
@@ -411,6 +439,7 @@ public struct PageView: View {
                     }
                     .offset(x: effectiveRect.midX - rect.midX, y: effectiveRect.midY - rect.midY)
             }
+            .overlay { PageNumberView(page: page, book: book, renderSize: proxy.size) }
             .overlay {
                 if let interactions,
                    let slot = page.photoSlots.first(where: { $0.id == highlightedSlotID }) {
@@ -540,6 +569,7 @@ struct PageSnapshotView: View {
                             renderHeight: Double(renderSize.height),
                             isTopAligned: slot.isTopAligned == true)
         }
+        .overlay { PageNumberView(page: page, book: book, renderSize: renderSize) }
     }
 
     private func displayState(for slot: PhotoSlot) -> PhotoSlotDisplayState {

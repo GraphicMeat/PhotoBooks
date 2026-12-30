@@ -41,6 +41,8 @@ public struct TextEditorContext: Identifiable, Equatable {
     public var text: StyledText
     /// Body text gets a multi-line editor; captions and titles a short field.
     public var isLongText: Bool
+    /// The contents list writes itself; only its style can be edited.
+    public var isAutomatic: Bool
 
     /// Sheet routing keys on `id`, so the spine needs one of its own: a fixed
     /// v4 UUID no slot can ever be allocated.
@@ -53,10 +55,12 @@ public struct TextEditorContext: Identifiable, Equatable {
         }
     }
 
-    public init(target: Target, text: StyledText, isLongText: Bool = false) {
+    public init(target: Target, text: StyledText, isLongText: Bool = false,
+                isAutomatic: Bool = false) {
         self.target = target
         self.text = text
         self.isLongText = isLongText
+        self.isAutomatic = isAutomatic
     }
 }
 
@@ -443,7 +447,8 @@ public final class BookEditorModel {
     func textEditorContext(forSlot slotID: UUID) -> TextEditorContext? {
         guard let slot = textSlot(slotID) else { return nil }
         return TextEditorContext(target: .slot(slotID), text: slot.text,
-                                 isLongText: slot.isTopAligned == true)
+                                 isLongText: slot.isTopAligned == true,
+                                 isAutomatic: slot.isContents == true)
     }
 
     /// Opens the text editor on the spine title, seeded with what the cover
@@ -493,6 +498,21 @@ public final class BookEditorModel {
         selectedSlotID = nil
         selectedTextSlotID = page.textSlots.first?.id
         if let slotID = selectedTextSlotID { beginTextEditing(slotID) }
+    }
+
+    /// One contents page per book, once there is a chapter to list.
+    public var canAddContentsPage: Bool {
+        !document.book.hasContents && document.book.hasChapters
+    }
+
+    /// Adds the contents page after the cover and shows it. `title` comes from
+    /// the UI, in the user's language.
+    public func addContentsPage(title: String) {
+        guard canAddContentsPage else { return }
+        let preset = preset
+        deselectSlots()
+        apply { self.engine.addContentsPage(to: &$0, title: title, preset: preset) }
+        selectPage(document.book.pages.first { $0.textSlots.contains { $0.isContents == true } }?.id)
     }
 
     /// Re-lays the selected page around text, keeping its photos and text.
@@ -1182,7 +1202,10 @@ public final class BookEditorModel {
 
     private func apply(_ transform: (inout Book) -> Void) {
         let before = document.book
-        document.mutate(transform, undoManager: undoManager)
+        document.mutate({
+            transform(&$0)
+            $0.refreshContents()
+        }, undoManager: undoManager)
         // Editing or reshuffling a flagged page also resolves its review
         // flag (the spec's "review" is satisfied by any deliberate user
         // action on the page).

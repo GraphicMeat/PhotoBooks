@@ -133,4 +133,29 @@ import Testing
         #expect(model.selectedPageID == EditMutationsTests.page1ID)
         #expect(!model.book.pages.contains { $0.id == EditMutationsTests.page2ID })
     }
+
+    // MARK: Contents page
+
+    @Test func contentsPageUpdatesItselfInTheSameUndoStep() throws {
+        let (model, undo) = makeModel()
+        #expect(!model.canAddContentsPage)                 // no chapter to list yet
+        model.selectPage(EditMutationsTests.page1ID)
+        model.applyTextLayout(try #require(model.textLayoutOptions.last))
+        let title = try #require(model.book.pages[1].textSlots.first)
+        model.commitText(TextEditorContext(target: .slot(title.id), text: title.text),
+                         text: StyledText(string: "Rides", pointSizeFactor: 0.05))
+        #expect(model.canAddContentsPage)
+        model.addContentsPage(title: "Contents")
+        #expect(!model.canAddContentsPage)
+        #expect(model.selectedPageID == model.book.pages[1].id)
+        let slotID = try #require(model.book.pages[1].textSlots.last?.id)
+        #expect(model.textEditorContext(forSlot: slotID)?.isAutomatic == true)
+        #expect(model.book.pages[1].textSlots.last?.text.string == "2\u{2003}Rides")
+
+        let before = model.book
+        model.addTextPage()                                // lands before the chapter
+        #expect(model.book.pages[1].textSlots.last?.text.string == "3\u{2003}Rides")
+        undo.undo()
+        #expect(model.book == before)
+    }
 }
