@@ -125,6 +125,7 @@ struct TextSlotContent: View {
     private var isTopAligned: Bool { slot.isTopAligned == true }
 
     var body: some View {
+        let _ = DownloadedFonts.shared.revision
         let printHeight = PresetLibrary.preset(id: book.presetID)
             .map { $0.trimSize.height * PDFExporter.pointsPerInch } ?? renderHeight
         let scale = renderHeight / printHeight
@@ -185,8 +186,8 @@ extension Book {
     /// `pageNumberSlot` in a color that reads on the page's background.
     func printedPageNumber(on page: Page) -> TextSlot? {
         guard var slot = pageNumberSlot(for: page) else { return nil }
-        // A footer in a color of its own keeps it.
-        if style.textStyles?[TextRole.footer.rawValue] != nil, style.footer != nil { return slot }
+        // A footer in a color of its own keeps it, but on a page in another color it might vanish.
+        if style.textStyles?[TextRole.footer.rawValue] != nil, style.footer != nil, page.backgroundColorHex == nil { return slot }
         slot.text.colorHex = PDFExporter.contrastingTextColorHex(
             forBackground: backgroundHex(of: page))
         return slot

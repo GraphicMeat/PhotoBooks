@@ -26,6 +26,8 @@ public struct PreflightSummary: Equatable {
             "The book has \(actual) pages; this preset prints \(min)–\(max)."
         case .textOverflow:
             "Text does not fit its zone and will be cut off."
+        case .sampleText(let pages):
+            pages == 1 ? "1 page still has the design's sample text." : "\(pages) pages still have the design's sample text."
         }
     }
 
