@@ -312,6 +312,8 @@ struct SlotEditingModifier: ViewModifier {
                             .padding(3)
                             .background(.black.opacity(0.55), in: Circle())
                             .padding(4)
+                            // Above a text box, or it would hide the last words of a line.
+                            .offset(y: kind == .text ? -24 : 0)
                             .accessibilityHidden(true)
                     }
                 }

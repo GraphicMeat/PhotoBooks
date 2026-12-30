@@ -308,8 +308,14 @@ public struct BookEngine: Sendable {
     /// it current from then on.
     public func addContentsPage(to book: inout Book, title: String, preset: PrintPreset,
                                 nextID: () -> UUID = { UUID() }) {
-        let page = makeTitledPage(title: title, preset: preset, style: book.style,
+        var page = makeTitledPage(title: title, preset: preset, style: book.style,
                                   isContents: true, nextID: nextID)
+        // A short list is set larger, up to 18 print points; a long one keeps
+        // the size that fits it, with body size as the floor.
+        let chapters = Double(max(1, book.pages.count { $0.chapterTitle != nil }))
+        page.textSlots[1].text.pointSizeFactor = max(
+            page.textSlots[1].text.pointSizeFactor,
+            min(18 / (preset.trimSize.height * 72), page.textSlots[1].frame.height / (chapters * 1.4)))
         book.pages.insert(page, at: book.pages.first?.role == .cover ? 1 : 0)
         book.refreshContents()
     }
@@ -319,8 +325,7 @@ public struct BookEngine: Sendable {
     /// photos across it.
     private func makeTitledPage(title: String, preset: PrintPreset, style: BookStyle,
                                 isContents: Bool = false, nextID: () -> UUID) -> Page {
-        // The list needs the room more than its title does.
-        let layout = TextLayouts.opener(style: style, seed: 0, titleShare: isContents ? 0.2 : 0.4)
+        let layout = isContents ? TextLayouts.contents(style: style) : TextLayouts.opener(style: style, seed: 0)
         let pageID = nextID()
         let slots = zip(layout.textRoles, layout.textSlotFrames).map { role, frame -> TextSlot in
             let isBody = role == .body

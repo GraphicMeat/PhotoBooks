@@ -22,30 +22,66 @@ enum TextLayouts {
         let gap = style.gutter * 2
         let page = NormRect.full.inset(by: style.pageMargin)
 
-        func layout(photos: NormRect, _ texts: [(TextRole, NormRect)]) -> LayoutCandidate {
-            candidate(boxes: pack(aspects, into: photos, pageAspect: pageAspect, gutter: style.gutter),
-                      texts, seed: seed)
-        }
-
         guard !aspects.isEmpty else {
             return [candidate(boxes: [], [(.body, textPage(style))], seed: seed),
                     opener(style: style, seed: seed)]
         }
+        /// Photos in `area`, pushed to its left (0), middle or right (1), and
+        /// the block they really cover, so the text can line up with it.
+        func photos(in area: NormRect, x: Double) -> (boxes: [NormRect], block: NormRect) {
+            place(pack(aspects, into: area, pageAspect: pageAspect, gutter: style.gutter), in: area, x: x)
+        }
+        /// Text above or below a block shares its edges, unless the block is
+        /// too narrow to read under.
+        func column(_ block: NormRect, y: Double, height: Double) -> NormRect {
+            block.width < page.width * 0.6
+                ? NormRect(x: page.x, y: y, width: page.width, height: height)
+                : NormRect(x: block.x, y: y, width: block.width, height: height)
+        }
+
         let (left, right) = split(page, left: 0.5, gap: gap)
-        let (top, bottom) = split(page, top: 0.55, gap: gap)
-        let (upper, lower) = split(page, top: 0.4, gap: gap)
-        let (title, intro) = split(bottom, top: 0.3, gap: 0)
-        return [layout(photos: left, [(.body, right)]),
-                layout(photos: right, [(.body, left)]),
-                layout(photos: top, [(.body, bottom)]),
-                layout(photos: lower, [(.body, upper)]),
-                layout(photos: top, [(.title, title), (.body, intro)])]
+        let (top, _) = split(page, top: 0.55, gap: gap)
+        let (upper, lower) = split(page, top: 0.3, gap: gap)
+        let onLeft = photos(in: left, x: 0), onRight = photos(in: right, x: 1)
+        let above = photos(in: top, x: 0.5), below = photos(in: lower, x: 0.5)
+
+        let rightText = onLeft.block.x + onLeft.block.width + gap
+        let belowText = above.block.y + above.block.height + gap
+        let under = column(above.block, y: belowText, height: page.y + page.height - belowText)
+        let (title, intro) = split(under, top: 0.3, gap: 0)
+        return [candidate(boxes: onLeft.boxes, [(.body, NormRect(
+                    x: rightText, y: page.y, width: page.x + page.width - rightText, height: page.height))], seed: seed),
+                candidate(boxes: onRight.boxes, [(.body, NormRect(
+                    x: page.x, y: page.y, width: onRight.block.x - gap - page.x, height: page.height))], seed: seed),
+                candidate(boxes: above.boxes, [(.body, under)], seed: seed),
+                candidate(boxes: below.boxes, [(.body, column(below.block, y: upper.y, height: upper.height))], seed: seed),
+                candidate(boxes: above.boxes, [(.title, title), (.body, intro)], seed: seed)]
+    }
+
+    /// Moves packed boxes to the top of `area`, at `x` of its spare width.
+    private static func place(_ boxes: [NormRect], in area: NormRect,
+                              x: Double) -> (boxes: [NormRect], block: NormRect) {
+        let minX = boxes.map(\.x).min() ?? area.x, minY = boxes.map(\.y).min() ?? area.y
+        let width = (boxes.map { $0.x + $0.width }.max() ?? area.x) - minX
+        let height = (boxes.map { $0.y + $0.height }.max() ?? area.y) - minY
+        let block = NormRect(x: area.x + (area.width - width) * x, y: area.y, width: width, height: height)
+        return (boxes.map {
+            NormRect(x: $0.x - minX + block.x, y: $0.y - minY + block.y, width: $0.width, height: $0.height)
+        }, block)
     }
 
     /// A chapter's opening page: its title above room for an intro.
-    static func opener(style: BookStyle, seed: UInt64, titleShare: Double = 0.4) -> LayoutCandidate {
-        let (title, body) = split(textPage(style), top: titleShare, gap: style.gutter * 2)
+    static func opener(style: BookStyle, seed: UInt64) -> LayoutCandidate {
+        let (title, body) = split(textPage(style), top: 0.4, gap: style.gutter * 2)
         return candidate(boxes: [], [(.title, title), (.body, body)], seed: seed)
+    }
+
+    /// The contents page: a short title band, and the list in a column under it.
+    static func contents(style: BookStyle) -> LayoutCandidate {
+        let (title, list) = split(textPage(style), top: 0.2, gap: style.gutter * 2)
+        let column = NormRect(x: list.x + list.width * 0.2, y: list.y,
+                              width: list.width * 0.6, height: list.height)
+        return candidate(boxes: [], [(.title, title), (.body, column)], seed: 0)
     }
 
     private static func textPage(_ style: BookStyle) -> NormRect {

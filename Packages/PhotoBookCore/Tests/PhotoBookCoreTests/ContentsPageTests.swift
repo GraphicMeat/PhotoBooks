@@ -92,4 +92,16 @@ import Testing
         book.pages[3].photoSlots = [PhotoSlot(frame: .full, photoID: book.photoLibrary[0].id)]
         #expect(book.pageNumberSlot(for: book.pages[3]) == nil)
     }
+
+    @Test func shortContentsAreSetLargerThanLongOnes() throws {
+        func points(chapters: Int) throws -> Double {
+            let book = book((0..<chapters).flatMap { photos("Chapter \($0)", 1) })
+            let slot = try #require(book.pages[1].textSlots.last)
+            // The list always fits its box, at about 1.3 lines per line of type.
+            #expect(Double(chapters) * slot.text.pointSizeFactor * 1.3 <= slot.frame.height)
+            return slot.text.pointSizeFactor * preset.trimSize.height * 72
+        }
+        #expect(abs(try points(chapters: 3) - 18) < 1e-9)
+        #expect(try points(chapters: 24) < 14)
+    }
 }
