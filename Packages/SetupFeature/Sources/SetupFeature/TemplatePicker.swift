@@ -37,7 +37,6 @@ struct TemplatePicker: View {
             .id(group)      // a new group starts at its first design
             .fixedSize(horizontal: false, vertical: true)      // as high as the cards, plus a scroll bar that always shows
             .accessibilityIdentifier("setup-design-picker")
-            if let selection { FontNotice(fonts: selection.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8)) }
         }
     }
 

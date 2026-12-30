@@ -53,6 +53,26 @@ import Testing
         #expect(StarterTemplate.googleFamilies(of: ["Georgia"]).isEmpty)
     }
 
+    /// The look into a design shows its kinds of pages, however few photos there are.
+    @Test(arguments: [1, 3, 200])
+    func showcaseShowsEveryKindOfPageOnce(count: Int) {
+        for template in templates {
+            let (book, openings) = engine.showcase(title: "Our Book", photos: photos(count), preset: PresetLibrary.preset(id: "generic-portrait-23x27")!,
+                                                   template: template, photoOrder: .newestFirst, contentsTitle: "Contents")
+            #expect(openings.first?.map(\.role) == [.cover], "\(template.id)")
+            let units = Set(template.front + template.section + template.photos)
+            #expect(openings.count == units.count + 1, "\(template.id): \(openings.count) of \(units.count + 1)")
+            let pairs = openings.dropFirst()
+            let kinds = pairs.map { pair in pair.map { "\($0.origin)" }.joined() }
+            #expect(pairs.allSatisfy { $0.count == 2 }, "\(template.id)")
+            #expect(Set(kinds).count == kinds.count, "\(template.id)")
+            #expect(openings.joined().contains { $0.chapterTitle != nil }, "\(template.id)")
+            #expect(openings.joined().flatMap(\.photoSlots).allSatisfy { $0.photoID != nil }, "\(template.id)")
+            // Newest first, as the book will be.
+            #expect(book.pages.flatMap(\.photoSlots).first?.photoID == PhotoID(rawValue: "p\(count - 1)"), "\(template.id)")
+        }
+    }
+
     /// Every template works on every size, with many photos, few, or none.
     @Test(arguments: PresetLibrary.all().map(\.id), [0, 1, 2, 5, 13, 60])
     func everyTemplateFillsEverySize(preset: String, count: Int) {

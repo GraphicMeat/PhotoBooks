@@ -182,6 +182,22 @@ extension BookEngine {
         book.refreshContents()
         return book
     }
+
+    /// A look into a design before the book is made: the cover, then facing
+    /// pages, each kind once. Few photos repeat, so that every kind has some.
+    public func showcase(title: String, photos: [PhotoRef], preset: PrintPreset, template: StarterTemplate,
+                         photoOrder: PhotoOrder, contentsTitle: String) -> (book: Book, openings: [[Page]]) {
+        let first = PhotoAnalyzer.analyze(photos, order: photoOrder).prefix(80).map(\.ref)
+        let style = template.bookStyle(photoOrder: photoOrder, pageSize: preset.trimSize)
+        var builder = StarterBuilder(template: template, page: preset.trimSize, style: style, title: title,
+                                     contentsTitle: contentsTitle, ids: DeterministicIDGenerator(seed: 0), isEmpty: first.isEmpty)
+        builder.cover(first)
+        builder.addEveryKind(first.isEmpty ? [] : (0..<80).map { first[$0 % first.count] })
+        var book = Book(title: title, presetID: preset.id, style: style)
+        (book.photoLibrary, book.pages, book.spreads) = (first, builder.pages, builder.spreads)
+        book.refreshContents()
+        return (book, [[book.pages[0]]] + stride(from: 1, to: book.pages.count - 1, by: 2).map { Array(book.pages[$0...$0 + 1]) })
+    }
 }
 
 private struct StarterBuilder {
@@ -259,6 +275,15 @@ private struct StarterBuilder {
         while !self.photos.isEmpty { addPage("rest-\(min(6, self.photos.count))") }
         // Chapters start on a left-hand page.
         if pages.count.isMultiple(of: 2) { addPage("quote-low") }
+    }
+
+    /// One chapter in which nothing comes twice, for a look into the design.
+    mutating func addEveryKind(_ photos: [PhotoRef]) {
+        self.photos = photos[...]
+        chapter = 1
+        var units: [String] = []
+        for unit in template.front + template.section + template.photos where !units.contains(unit) { units.append(unit) }
+        for unit in units { add(unit) }
     }
 
     private func needs(_ unit: String) -> Int {

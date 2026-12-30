@@ -535,7 +535,12 @@ public struct NewBookSetupView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     TemplatePicker(selection: $template)
                     // A design brings its own pages.
-                    if template == nil {
+                    if let template, let selectedPreset {
+                        TemplateShowcase(template: template, title: bookTitle,
+                                         photos: availablePhotos.filter { selectedPhotoIDs.contains($0.id) },
+                                         preset: selectedPreset, photoOrder: photoOrder, providers: providers)
+                        FontNotice(fonts: template.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8))
+                    } else {
                         standoutSpacingPicker
                         edgeStylePicker
                             .help(Text("Framed: photos sit inside a page margin with gaps. Tiled: photos fill to the page edge but keep gaps between them. Borderless: photos tile edge-to-edge with no gaps.", bundle: .module))
