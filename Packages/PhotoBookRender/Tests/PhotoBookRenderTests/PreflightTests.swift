@@ -204,12 +204,15 @@ import Testing
         #expect(issues[0].pageID == book.pages[2].id && !issues[0].isBlocking)
     }
 
-    /// With the real fonts, nothing in a fresh template is cut off.
-    @Test(arguments: PresetLibrary.all().map(\.id))
+    /// With the real fonts, nothing in a fresh template is cut off. Designs whose
+    /// Google fonts this Mac lacks are left out; TemplatePicturesTests downloads them.
+    @Test(arguments: PresetLibrary.all().map(\.id)) @MainActor
     func templatesFitTheirText(presetID: String) {
         let preset = PresetLibrary.preset(id: presetID)!
+        _ = DownloadedFonts.shared      // registers the ones downloaded earlier
+        let templates = StarterTemplate.all.filter { $0.fonts.allSatisfy(DownloadedFonts.isAvailable) }
         let titles = ["Our Long Summer in Lithuania", "Slow Roads", "Mamma Mia"]
-        for (template, title) in StarterTemplate.all.flatMap({ template in titles.map { (template, $0) } }) {
+        for (template, title) in templates.flatMap({ template in titles.map { (template, $0) } }) {
             let book = BookEngine().makeBook(title: title, photos: [], preset: preset,
                                              template: template, seed: 7, contentsTitle: "Contents")
             for (i, page) in book.pages.enumerated() {
