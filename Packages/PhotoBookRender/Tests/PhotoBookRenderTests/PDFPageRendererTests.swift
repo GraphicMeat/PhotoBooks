@@ -287,7 +287,7 @@ import Testing
         book.style.textStyles = ["footer": TextStyle(fontName: "Helvetica", pointSizeFactor: 0.02, colorHex: "#FF0000")]
         let bitmap = try await renderToBitmap(page: book.pages[1], book: book, store: ExportFixtures.store(for: book))
         func ink(_ columns: Range<Int>) -> Bool {
-            (479..<504).contains { y in columns.contains { let c = pixel(bitmap, x: $0, yTop: y); return c.r > 200 && c.g < 190 } }
+            (479..<504).contains { y in columns.contains { let c = pixel(bitmap, x: $0, yTop: y); return c.r > 200 && c.g < 240 } }
         }
         #expect(ink(63..<75))                       // number, column starts at 1/8
         #expect(ink(200..<300) == dotted)

@@ -117,7 +117,7 @@ import Testing
     @Test func edgeStyleChangeKeepsWrittenTextInPlace() throws {
         let (model, _) = makeModel()
         model.selectPage(EditMutationsTests.page1ID)
-        model.applyTextLayout(try #require(model.textLayoutOptions.last))
+        model.applyTextLayout(try #require(model.textLayoutOptions.last { $0.textRoles == [.title, .body] }))
         let slots = model.book.pages[1].textSlots
         model.setBookEdgeStyle(.tiled)
         #expect(model.book.pages[1].textSlots == slots)
@@ -182,7 +182,7 @@ import Testing
         undo.beginUndoGrouping()
         #expect(!model.canAddContentsPage)                 // no chapter to list yet
         model.selectPage(EditMutationsTests.page1ID)
-        model.applyTextLayout(try #require(model.textLayoutOptions.last))
+        model.applyTextLayout(try #require(model.textLayoutOptions.last { $0.textRoles.contains(.title) }))
         let title = try #require(model.book.pages[1].textSlots.first)
         model.commitText(TextEditorContext(target: .slot(title.id), text: title.text),
                          text: StyledText(string: "Rides", pointSizeFactor: 0.05))
