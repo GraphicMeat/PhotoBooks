@@ -347,7 +347,13 @@ public final class BookEditorModel {
         replaceSourceSlotID = nil
         guard let slotID else { return }
         let pageSize = pageSize
-        apply { EditMutations.assignPhoto(in: &$0, photoID: photoID, toSlot: slotID, pageSize: pageSize) }
+        let preset = preset
+        apply {
+            EditMutations.assignPhoto(in: &$0, photoID: photoID, toSlot: slotID, pageSize: pageSize)
+            EditMutations.layOutPhotoPlace(in: &$0, slotID: slotID, engine: self.engine, preset: preset)
+        }
+        // A new layout has new places: stay on the photo.
+        if photoSlot(slotID) == nil { reselectPhoto(photoID) }
     }
 
     public func removeSelectedPhoto() {
@@ -556,6 +562,41 @@ public final class BookEditorModel {
         selectedSlotID = nil
         selectedTextSlotID = page.textSlots.first?.id
         if let slotID = selectedTextSlotID { beginTextEditing(slotID) }
+    }
+
+    // MARK: New pages beside a page
+
+    /// Inserts an empty page and shows it.
+    public func insertPage(beside pageID: UUID, before: Bool) {
+        insert([Page(origin: .template(id: "blank"))], beside: pageID, before: before)
+    }
+
+    /// Inserts a page of a design, from `templatePages`, and shows it.
+    public func insertTemplatePage(_ item: EditMutations.TemplatePage, beside pageID: UUID, before: Bool) {
+        insert(item.pages, spread: item.spread, beside: pageID, before: before)
+    }
+
+    private func insert(_ pages: [Page], spread: Spread? = nil, beside pageID: UUID, before: Bool) {
+        apply { EditMutations.insertPages(pages, spread: spread, in: &$0, beside: pageID, before: before) }
+        guard document.book.pages.contains(where: { $0.id == pages[0].id }) else { return }
+        deselectSlots()
+        selectPage(pages[0].id)
+    }
+
+    /// The pages of a design to choose from, and the book to draw them in.
+    public func templatePages(of template: StarterTemplate, contentsTitle: String) -> (book: Book, pages: [EditMutations.TemplatePage]) {
+        EditMutations.templatePages(of: template, for: document.book, engine: engine, preset: preset, contentsTitle: contentsTitle)
+    }
+
+    /// Puts a place for a photo on an empty page, and waits for a photo from the tray.
+    public func addPhotoPlace(toPageID pageID: UUID, withText: Bool) {
+        let slotID = UUID(), preset = preset
+        apply { EditMutations.addPhotoPlace(in: &$0, pageID: pageID, slotID: slotID, withText: withText, engine: self.engine, preset: preset) }
+        guard photoSlot(slotID) != nil else { return }
+        selectPage(pageID)
+        selectedTextSlotID = nil
+        selectedSlotID = slotID
+        beginReplaceSelectedPhoto()
     }
 
     /// True when the selected page's text is longer than its box.

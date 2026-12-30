@@ -79,6 +79,9 @@ public struct Page: Codable, Equatable, Sendable, Identifiable {
     /// re-lays such a page on its own: it knows captions, not body text.
     public var hasTextLayout: Bool { textSlots.contains { $0.isTopAligned == true } }
 
+    /// True for an interior page with no place for a photo or text yet.
+    public var isBlank: Bool { role == .standard && spreadID == nil && photoSlots.isEmpty && textSlots.isEmpty }
+
     /// The background hex actually painted for this page: the per-page
     /// override, or the supplied book default when no override is set.
     public func effectiveBackgroundHex(bookDefault: String) -> String {

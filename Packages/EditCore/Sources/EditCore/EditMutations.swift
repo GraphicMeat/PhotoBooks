@@ -369,11 +369,7 @@ public enum EditMutations {
     /// page is half of one).
     public static func addTextPage(in book: inout Book, after pageID: UUID, id: UUID,
                                    engine: BookEngine, preset: PrintPreset) {
-        guard var index = book.pages.firstIndex(where: { $0.id == pageID }) else { return }
-        if let spreadID = book.pages[index].spreadID {
-            index = book.pages.lastIndex { $0.spreadID == spreadID } ?? index
-        }
-        book.pages.insert(Page(id: id, origin: .template(id: "blank")), at: index + 1)
+        insertPages([Page(id: id, origin: .template(id: "blank"))], in: &book, beside: pageID, before: false)
         if let layout = engine.textLayouts(for: id, in: book, preset: preset).first {
             applyAlternative(in: &book, candidate: layout, pageID: id, pageSize: preset.trimSize)
         }

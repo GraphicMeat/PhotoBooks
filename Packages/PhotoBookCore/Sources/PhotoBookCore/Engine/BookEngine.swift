@@ -527,13 +527,7 @@ public struct BookEngine: Sendable {
               book.pages[idx].spreadID == nil,
               isReshuffleable(book.pages[idx]) else { return nil }
 
-        var end = idx
-        while end < book.pages.count,
-              book.pages[end].role == .standard,
-              book.pages[end].spreadID == nil,
-              isReshuffleable(book.pages[end]) {
-            end += 1
-        }
+        let end = reflowableRunEnd(in: book.pages, from: idx + 1) ?? idx + 1
 
         let analyzedByID = analyzedLibrary(of: book)
         let photos: [AnalyzedPhoto] = book.pages[idx..<end].flatMap { page in
@@ -649,9 +643,10 @@ public struct BookEngine: Sendable {
 
     /// End (exclusive) of the maximal reflowable run starting at `start` —
     /// standard, non-spread, unlocked pages — or nil if `pages[start]` is pinned.
+    /// An empty page is pinned too: someone put it there.
     private func reflowableRunEnd(in pages: [Page], from start: Int) -> Int? {
-        func reflowable(_ p: Page) -> Bool { p.role == .standard && p.spreadID == nil && isReshuffleable(p) }
-        guard reflowable(pages[start]) else { return nil }
+        func reflowable(_ p: Page) -> Bool { p.role == .standard && p.spreadID == nil && !p.isBlank && isReshuffleable(p) }
+        guard start < pages.count, reflowable(pages[start]) else { return nil }
         var end = start + 1
         while end < pages.count, reflowable(pages[end]) { end += 1 }
         return end
@@ -711,13 +706,7 @@ public struct BookEngine: Sendable {
               isReshuffleable(book.pages[idx]) else { return [] }
 
         // Downstream reflowable run [idx, end) — identical bound to repaginate.
-        var end = idx
-        while end < book.pages.count,
-              book.pages[end].role == .standard,
-              book.pages[end].spreadID == nil,
-              isReshuffleable(book.pages[end]) {
-            end += 1
-        }
+        let end = reflowableRunEnd(in: book.pages, from: idx + 1) ?? idx + 1
         let analyzedByID = analyzedLibrary(of: book)
         let runPhotos: [AnalyzedPhoto] = book.pages[idx..<end].flatMap { page in
             page.photoSlots.compactMap { slot in slot.photoID.flatMap { analyzedByID[$0] } }
