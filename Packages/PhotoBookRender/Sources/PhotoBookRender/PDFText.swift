@@ -30,6 +30,7 @@ enum PDFText {
         case .leading: .natural
         case .center: .center
         case .trailing: .right
+        case .justified: .justified
         }
         // Added between lines, so the first one stays at the top of the box.
         let natural = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
@@ -51,6 +52,14 @@ enum PDFText {
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
             NSAttributedString.Key(kCTParagraphStyleAttributeName as String): paragraphStyle,
         ])
+        let kernKey = NSAttributedString.Key(kCTKernAttributeName as String), all = NSRange(location: 0, length: attributed.length)
+        if let tracking = text.tracking { attributed.addAttribute(kernKey, value: tracking * size, range: all) }
+        let lead = text.hasLeadIn == true ? leadIn(of: text.string) : 0
+        if lead > 0 {
+            let title = style.textStyles?[TextRole.title.rawValue]?.fontName ?? TextRole.fontName
+            let leadFont = CTFontCreateWithName((title.isEmpty ? style.defaultFontName : title) as CFString, size * 0.85, nil)
+            attributed.addAttributes([fontKey: leadFont, kernKey: 0.12 * size], range: NSRange(location: 0, length: lead))
+        }
         // In book text an empty line between paragraphs is half as high.
         if lineHeight != nil {
             let half = CTFontCreateWithName(name as CFString, size * 0.4, nil)
@@ -61,6 +70,57 @@ enum PDFText {
             }
         }
         return attributed
+    }
+
+    /// UTF-16 length of the words in capitals a text starts with; 0 for a
+    /// single letter, which starts many sentences.
+    static func leadIn(of string: String) -> Int {
+        var end = string.startIndex
+        var letters = 0
+        for word in string.split(whereSeparator: \.isWhitespace) {
+            let cased = word.filter(\.isLetter)
+            guard cased.allSatisfy(\.isUppercase), !(cased.isEmpty && letters == 0) else { break }
+            letters += cased.count
+            if !cased.isEmpty { end = word.endIndex }
+        }
+        return letters > 1 ? string[..<end].utf16.count : 0
+    }
+
+    /// A row of round dots, as wide apart as in a table of contents.
+    private static func dots(from start: CGPoint, to x: Double, size: Double, colorHex: String, in context: CGContext) {
+        guard x > start.x else { return }
+        let c = ColorHex.components(colorHex), dot = max(0.4, size * 0.07)
+        context.saveGState()
+        context.setStrokeColor(CGColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: 1))
+        context.setLineWidth(dot)
+        context.setLineCap(.round)
+        context.setLineDash(phase: 0, lengths: [0, dot * 2.6])
+        context.move(to: start)
+        context.addLine(to: CGPoint(x: x, y: start.y))
+        context.strokePath()
+        context.restoreGState()
+    }
+
+    /// The footer: what stands before the tab on the left, the rest on the
+    /// right, and between them the dotted line, if the user wants one.
+    private static func drawFooter(_ slot: TextSlot, style: BookStyle, slotRect: CGRect, renderHeight: Double,
+                                   in context: CGContext) {
+        let parts = slot.text.string.components(separatedBy: "\t")
+        var ends = [slotRect.minX, slotRect.maxX]
+        for (index, part) in parts.prefix(2).enumerated() where !part.isEmpty {
+            var text = slot.text
+            text.string = part
+            text.alignment = index == 0 ? .leading : .trailing
+            text.isRuled = nil
+            let line = CTLineCreateWithAttributedString(attributedString(for: text, style: style, renderHeight: renderHeight))
+            let width = min(CTLineGetTypographicBounds(line, nil, nil, nil), slotRect.width)
+            draw(text, style: style, slotRect: slotRect, renderHeight: renderHeight, in: context)
+            let gap = 0.6 * slot.text.pointSizeFactor * renderHeight
+            ends[index] += index == 0 ? width + gap : -width - gap
+        }
+        guard slot.text.isRuled == true else { return }
+        let size = slot.text.pointSizeFactor * renderHeight
+        dots(from: CGPoint(x: ends[0], y: slotRect.midY), to: ends[1], size: size, colorHex: slot.text.colorHex, in: context)
     }
 
     /// Space between a framed box's edge and its text, and the frame's width,
@@ -85,6 +145,9 @@ enum PDFText {
             context.setStrokeColor(CGColor(srgbRed: 0.13, green: 0.13, blue: 0.13, alpha: 1))
             context.stroke(slotRect.insetBy(dx: line / 2, dy: line / 2), width: line)
             context.restoreGState()
+        }
+        if slot.role == .footer, slot.text.string.contains("\t") {
+            return drawFooter(slot, style: style, slotRect: slotRect, renderHeight: renderHeight, in: context)
         }
         draw(slot.text, style: style, slotRect: textRect(of: slot, in: slotRect, renderHeight: renderHeight),
              renderHeight: renderHeight, topAligned: slot.isTopAligned == true, lineHeight: slot.lineHeight, in: context)
@@ -144,5 +207,10 @@ enum PDFText {
         context.textMatrix = .identity
         CTFrameDraw(frame, context)
         context.restoreGState()
+        if text.isRuled == true {
+            let size = text.pointSizeFactor * renderHeight
+            dots(from: CGPoint(x: slotRect.minX, y: min(frameRect.maxY + size * 0.3, slotRect.maxY)), to: slotRect.maxX,
+                 size: size, colorHex: text.colorHex, in: context)
+        }
     }
 }

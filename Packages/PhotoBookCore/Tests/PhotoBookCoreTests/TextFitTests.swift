@@ -103,7 +103,7 @@ import Testing
         let options = engine.textLayouts(for: book.pages[0].id, in: book, preset: preset, height: height)
         #expect(options.count >= 2)
         for option in options {
-            let body = option.textSlotFrames.last!
+            let body = option.textSlotFrames[option.textRoles.firstIndex(of: .body)!]
             #expect(height(book.pages[0].textSlots[0], body.width) <= body.height * 1.44)
         }
     }
@@ -120,7 +120,7 @@ import Testing
                     #expect(smallest(layout.photoSlotFrames) >= min(before, 0.03) - 1e-9)
                     book.pages[0].textSlots[0].frame = layout.textSlotFrames[0]
                 }
-                book.pages[0].fitTextSize(pageSize: preset.trimSize, height: height)
+                book.pages[0].fitTextSize(pageSize: preset.trimSize, style: .standard, height: height)
                 let text = book.pages[0].textSlots[0]
                 #expect(height(text, text.frame.width) <= text.frame.height + 1e-9)
             }
@@ -134,7 +134,7 @@ import Testing
         try #require(height(old, old.frame.width) > old.frame.height)
         let layout = try #require(refit(book))
         book.pages[0].textSlots[0].frame = layout.textSlotFrames[0]
-        book.pages[0].fitTextSize(pageSize: preset.trimSize, height: height)
+        book.pages[0].fitTextSize(pageSize: preset.trimSize, style: .standard, height: height)
         #expect(points(book.pages[0]) >= 12 - 1e-6)
     }
 
@@ -143,7 +143,7 @@ import Testing
             var page = page(photos: 0, letters: 1500).pages[0]
             let needed = height(page.textSlots[0], page.textSlots[0].frame.width)
             page.textSlots[0].frame.height = needed / fill
-            page.fitTextSize(pageSize: preset.trimSize, height: height)
+            page.fitTextSize(pageSize: preset.trimSize, style: .standard, height: height)
             return points(page)
         }
         #expect(abs(fitted(0.95) - 12) < 0.6)
@@ -157,11 +157,11 @@ import Testing
         var page = page(photos: 0, letters: 9000).pages[0]
         page.textSlots[0].isContents = true
         let before = page
-        page.fitTextSize(pageSize: preset.trimSize, height: height)
+        page.fitTextSize(pageSize: preset.trimSize, style: .standard, height: height)
         #expect(page == before)
         page.textSlots[0].isContents = nil
         page.fitsText = false
-        page.fitTextSize(pageSize: preset.trimSize, height: height)
+        page.fitTextSize(pageSize: preset.trimSize, style: .standard, height: height)
         #expect(points(page) == points(before))
     }
 

@@ -153,7 +153,8 @@ import Testing
         let id = UUID()
         base.pages = [Page(id: id, origin: .template(id: "x"),
                            photoSlots: base.photoLibrary.map { PhotoSlot(frame: .full, photoID: $0.id) })]
-        for layout in engine.textLayouts(for: id, in: base, preset: preset) {
+        // Notes are for a few lines: their pages don't follow the text.
+        for layout in engine.textLayouts(for: id, in: base, preset: preset) where !layout.textRoles.contains(.caption) {
             var book = base
             EditMutations.applyAlternative(in: &book, candidate: layout, pageID: id, pageSize: preset.trimSize)
             for (string, slot) in zip(["The Night Train", String(repeating: "a", count: presetID.contains("square") ? 1320 : 1800)].suffix(layout.textRoles.count),
@@ -219,5 +220,50 @@ import Testing
         EditMutations.toggleTextFrame(in: &book, slotID: id)
         #expect(book.pages[2].textSlots.last?.isBoxed == nil)
         #expect(book.pages[2].chapterTitle == "Waltzer")
+    }
+
+    @Test func aBookStyleReachesItsTextButNotWhatWasSetByHand() {
+        var book = Fixture.fixtureBook()
+        let id = UUID(), title = UUID(), free = UUID()
+        EditMutations.addTextPage(in: &book, after: Fixture.page1ID, id: id, engine: engine, preset: preset)
+        EditMutations.addChapterTitle(in: &book, pageID: Fixture.page1ID, id: title, title: "Rides")
+        EditMutations.addTextSlot(in: &book, pageID: Fixture.page2ID, id: free)
+        let before = page(Fixture.page2ID, in: book)
+        var body = book.style.text(.body, pageHeight: preset.trimSize.height)
+        (body.fontName, body.alignment, body.colorHex) = ("Futura-Medium", .justified, "#B3261E")
+        // One box in a color of its own keeps it.
+        var own = page(id, in: book).textSlots[0].text
+        own.colorHex = "#0000FF"
+        EditMutations.setText(in: &book, slotID: page(id, in: book).textSlots[0].id, text: own)
+        EditMutations.setTextStyle(in: &book, role: .body, body)
+        let text = page(id, in: book).textSlots[0].text
+        #expect(text.fontName == "Futura-Medium" && text.alignment == .justified && text.colorHex == "#0000FF")
+        #expect(page(Fixture.page1ID, in: book).textSlots.last?.text.fontName == TextRole.fontName)
+        #expect(page(Fixture.page2ID, in: book) == before)
+        // New pages start in it; a free box follows once it is set in a style.
+        let next = UUID()
+        EditMutations.addTextPage(in: &book, after: id, id: next, engine: engine, preset: preset)
+        #expect(page(next, in: book).textSlots[0].text.style == body)
+        EditMutations.setTextRole(in: &book, slotID: free, .heading)
+        var heading = book.style.text(.heading, pageHeight: preset.trimSize.height)
+        heading.tracking = 0.15
+        EditMutations.setTextStyle(in: &book, role: .heading, heading)
+        #expect(page(Fixture.page2ID, in: book).textSlots.last?.text.tracking == 0.15)
+        #expect(page(Fixture.page2ID, in: book).chapterTitle == nil)
+        EditMutations.setTextRole(in: &book, slotID: free, .title)
+        #expect(page(Fixture.page2ID, in: book).chapterTitle == "Text")
+    }
+
+    @Test func notesAreCaptionsWithRoomAroundThem() {
+        var book = Fixture.fixtureBook()
+        for _ in 0..<2 { EditMutations.addNote(in: &book, pageID: Fixture.page1ID, id: UUID(), text: "ABOVE The ride") }
+        let notes = page(Fixture.page1ID, in: book).textSlots.filter { $0.role == .caption }
+        #expect(notes.count == 2 && notes[0].frame.maxX < notes[1].frame.x)
+        #expect(notes.allSatisfy { !$0.isBody && $0.text.hasLeadIn == true && $0.isLocked })
+        // Layouts with notes keep them apart from the text.
+        let id = UUID()
+        EditMutations.addTextPage(in: &book, after: Fixture.page1ID, id: id, engine: engine, preset: preset)
+        apply([.caption, .caption], to: id, in: &book)
+        #expect(page(id, in: book).textSlots.map(\.role) == [.caption, .caption])
     }
 }

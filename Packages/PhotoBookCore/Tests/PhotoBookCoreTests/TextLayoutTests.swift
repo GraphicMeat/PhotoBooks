@@ -31,7 +31,7 @@ import Testing
 
     @Test func pageWithoutPhotosOffersFullTextAndChapterOpener() {
         let options = layouts(book(photos: 0))
-        #expect(options.map(\.textRoles) == [[.body], [.title, .body]])
+        #expect(options.map(\.textRoles) == [[.body], [.title, .body], [.caption, .caption]])
         #expect(options.allSatisfy { $0.photoSlotFrames.isEmpty })
         #expect(options[0].textSlotFrames[0].height > 0.7)
         // About 70 letters a line, on any book.

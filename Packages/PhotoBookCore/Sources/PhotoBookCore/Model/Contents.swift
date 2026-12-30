@@ -27,14 +27,15 @@ extension Page {
     /// How much of the page's height a title takes, set `width` wide.
     static func titleHeight(_ text: StyledText, width: Double, pageSize: SizeInches) -> Double {
         // Ems in a line. `emWidth` is on the safe side; book faces run narrower.
+        let tracking = text.tracking ?? 0
         let room = width * pageSize.aspectRatio / text.pointSizeFactor / 0.87
         var lines = 1.0, used = 0.0
         for word in text.string.split(whereSeparator: \.isWhitespace) {
-            let width = emWidth(word)
+            let width = emWidth(word) + Double(word.count) * tracking
             if used > 0, used + 0.3 + width > room { lines += 1; used = 0 }
             used += (used > 0 ? 0.3 : 0) + width
         }
-        return (lines * 1.15 + 0.15) * text.pointSizeFactor
+        return (lines * 1.15 + (text.isRuled == true ? 0.75 : 0.15)) * text.pointSizeFactor
     }
 
     /// About how wide a line of text runs: ideographs are square, capitals wide.
@@ -52,9 +53,16 @@ extension Book {
 
     public var hasChapters: Bool { pages.contains { $0.chapterTitle != nil } }
 
-    /// Interior pages count from 1, like the page list in the editor.
+    /// Where an interior page stands in print: 1 is the first left-hand page.
+    /// Two-page photos start on the left, so an empty page may come before one.
+    private func position(at index: Int) -> Int {
+        pages[...index].reduce(0) { count, page in
+            page.role != .standard ? count : count + (page.half == .left && !count.isMultiple(of: 2) ? 2 : 1)
+        }
+    }
+
     private func pageNumber(at index: Int) -> Int {
-        pages[...index].count { $0.role == .standard }
+        position(at: index) + (style.footer?.firstNumber ?? 1) - 1
     }
 
     /// Rewrites the contents from the chapters as they are now. Runs after
@@ -63,7 +71,10 @@ extension Book {
     public mutating func refreshContents() {
         guard hasContents else { return }
         let entries = pages.indices.compactMap { index in
-            pages[index].chapterTitle.map { (number: "\(pageNumber(at: index))", title: $0) }
+            // A title on the right half of a two-page photo: the photo starts before it.
+            pages[index].chapterTitle.map {
+                (number: "\(pageNumber(at: pages[index].half == .right && index > 0 ? index - 1 : index))", title: $0)
+            }
         }
         let width = entries.map(\.number.count).max() ?? 0
         let text = entries.map {
@@ -101,9 +112,52 @@ extension Book {
         if points < current { slot.text.pointSizeFactor = points / (trim.height * 72) }
     }
 
-    /// The number printed in the page's bottom margin. Only a book with a
-    /// contents page has any, and a photo that reaches the margin hides its own.
+    /// What the footer calls the part of the book a page is in.
+    public func sectionName(at index: Int) -> String? {
+        let last = pages[index].half == .left ? min(index + 1, pages.count - 1) : index
+        return pages[...last].last { $0.sectionName != nil || $0.chapterTitle != nil }
+            .flatMap { $0.sectionName ?? $0.chapterTitle }
+    }
+
+    /// A footer across the text's column: number and name at its two ends, the
+    /// number on the outside. A tab stands between them; the renderer puts the
+    /// dotted line there. Where a photo reaches down into it, the number stays
+    /// if there is room, without the name.
+    private func footerSlot(_ footer: FooterStyle, at index: Int) -> TextSlot? {
+        let page = pages[index], number = pageNumber(at: index), isLeft = !position(at: index).isMultiple(of: 2)
+        switch footer.pages {
+        case .none: return nil
+        case .odd where number.isMultiple(of: 2), .even where !number.isMultiple(of: 2): return nil
+        default: break
+        }
+        let trim = PresetLibrary.preset(id: presetID)?.trimSize ?? SizeInches(width: 8, height: 8)
+        let width = min(1 - 2 * max(style.pageMargin, 0.08), 5.25 / trim.width), top = 1 - max(style.pageMargin, 0.05)
+        var left = (1 - width) / 2, right = left + width
+        let gap = 0.03
+        for photo in page.photoSlots.map(\.frame) where photo.maxY > top + 1e-6 && photo.x < right && photo.maxX > left {
+            if isLeft { right = max(left, photo.x - gap) } else { left = min(right, photo.maxX + gap) }
+        }
+        guard right - left > 0.06 else { return nil }
+        var name = switch isLeft ? footer.leftName : footer.rightName {
+        case .none: ""
+        case .bookTitle: title
+        case .section: sectionName(at: index) ?? ""
+        }
+        if right - left < width - 1e-6 { name = "" }
+        var text = style.text(.footer, pageHeight: trim.height)
+        text.isRuled = footer.isDotted
+        return TextSlot(id: page.id, frame: NormRect(x: left, y: top, width: right - left, height: 1 - top),
+                        text: StyledText(string: isLeft ? "\(number)\t\(name)" : "\(name)\t\(number)", style: text),
+                        role: .footer)
+    }
+
+    /// The number printed in the page's bottom margin: the footer the user set
+    /// up, or a plain number in a book with a contents page. A photo that
+    /// reaches the margin hides its own.
     public func pageNumberSlot(for page: Page) -> TextSlot? {
+        if let footer = style.footer, page.role == .standard {
+            return pages.firstIndex { $0.id == page.id }.flatMap { footerSlot(footer, at: $0) }
+        }
         guard page.role == .standard, style.pageMargin > 0, hasContents,
               let index = pages.firstIndex(where: { $0.id == page.id }) else { return nil }
         // At most 9 print points, less where a small book has a thin margin.

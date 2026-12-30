@@ -16,6 +16,13 @@ enum GutterSafeCrop {
     /// Fraction of spread width centered on x = 0.5 that content should avoid.
     static let gutterBand = 0.08
 
+    /// The middle of the photo in the slot's shape: nothing is left to crop.
+    static func centered(photoAspect: Double, slotAspect: Double) -> NormRect {
+        guard photoAspect > 0, slotAspect > 0 else { return .full }
+        let width = min(1, slotAspect / photoAspect), height = min(1, photoAspect / slotAspect)
+        return NormRect(x: (1 - width) / 2, y: (1 - height) / 2, width: width, height: height)
+    }
+
     /// For a spread slot straddling the gutter: returns a crop rect
     /// (source-photo normalized space) shifted horizontally by the minimum
     /// amount so the salient center's projection onto the spread lands outside

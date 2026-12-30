@@ -8,6 +8,10 @@ public struct BookStyle: Equatable, Sendable {
     public var defaultFontName: String
     public var edgeStyle: EdgeStyle        // whole-book edge mode; default .framed
     public var photoOrder: PhotoOrder      // capture-date direction; default .oldestFirst
+    /// Text styles the user changed, by `TextRole`; nil = all as they come.
+    public var textStyles: [String: TextStyle]?
+    /// nil = the plain page numbers of a book with a contents page.
+    public var footer: FooterStyle?
 
     public init(
         pageMargin: Double,
@@ -16,7 +20,9 @@ public struct BookStyle: Equatable, Sendable {
         backgroundColorHex: String,
         defaultFontName: String,
         edgeStyle: EdgeStyle = .framed,
-        photoOrder: PhotoOrder = .oldestFirst
+        photoOrder: PhotoOrder = .oldestFirst,
+        textStyles: [String: TextStyle]? = nil,
+        footer: FooterStyle? = nil
     ) {
         self.pageMargin = pageMargin
         self.gutter = gutter
@@ -25,6 +31,17 @@ public struct BookStyle: Equatable, Sendable {
         self.defaultFontName = defaultFontName
         self.edgeStyle = edgeStyle
         self.photoOrder = photoOrder
+        self.textStyles = textStyles
+        self.footer = footer
+    }
+
+    /// The book's style for a kind of text.
+    public func text(_ role: TextRole, pageHeight: Double) -> TextStyle {
+        textStyles?[role.rawValue] ?? role.style(pageHeight: pageHeight)
+    }
+
+    func bodyPoints(pageHeight: Double) -> Double {
+        text(.body, pageHeight: pageHeight).pointSizeFactor * pageHeight * 72
     }
 
     public static let standard = BookStyle(
@@ -41,7 +58,7 @@ public struct BookStyle: Equatable, Sendable {
 extension BookStyle: Codable {
     enum CodingKeys: String, CodingKey {
         case pageMargin, gutter, cornerRadius, backgroundColorHex, defaultFontName
-        case edgeStyle, photoOrder
+        case edgeStyle, photoOrder, textStyles, footer
         case borderless   // legacy, decode-only
     }
 
@@ -53,6 +70,8 @@ extension BookStyle: Codable {
         backgroundColorHex   = try c.decode(String.self,  forKey: .backgroundColorHex)
         defaultFontName      = try c.decode(String.self,  forKey: .defaultFontName)
         photoOrder = try c.decodeIfPresent(PhotoOrder.self, forKey: .photoOrder) ?? .oldestFirst
+        textStyles = try c.decodeIfPresent([String: TextStyle].self, forKey: .textStyles)
+        footer     = try c.decodeIfPresent(FooterStyle.self, forKey: .footer)
         if let style = try c.decodeIfPresent(EdgeStyle.self, forKey: .edgeStyle) {
             edgeStyle = style
         } else {
@@ -71,6 +90,32 @@ extension BookStyle: Codable {
         try c.encode(defaultFontName,    forKey: .defaultFontName)
         try c.encode(edgeStyle,          forKey: .edgeStyle)
         try c.encode(photoOrder,         forKey: .photoOrder)
+        try c.encodeIfPresent(textStyles, forKey: .textStyles)
+        try c.encodeIfPresent(footer,     forKey: .footer)
         // legacy "borderless" key intentionally not re-emitted.
+    }
+}
+
+/// What stands in the bottom margin of the pages.
+public struct FooterStyle: Codable, Equatable, Sendable {
+    public enum Pages: String, Codable, CaseIterable, Sendable { case all, odd, even, none }
+    public enum Name: String, Codable, CaseIterable, Sendable { case none, bookTitle, section }
+
+    /// The pages with a footer, by their number.
+    public var pages: Pages
+    /// The name next to the number on left-hand and right-hand pages.
+    public var leftName: Name
+    public var rightName: Name
+    /// A dotted line from the number to the name, or to the end of the column.
+    public var isDotted: Bool
+    public var firstNumber: Int
+
+    public init(pages: Pages = .all, leftName: Name = .bookTitle, rightName: Name = .section,
+                isDotted: Bool = true, firstNumber: Int = 1) {
+        self.pages = pages
+        self.leftName = leftName
+        self.rightName = rightName
+        self.isDotted = isDotted
+        self.firstNumber = firstNumber
     }
 }

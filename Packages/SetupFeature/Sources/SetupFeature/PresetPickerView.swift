@@ -58,6 +58,11 @@ public struct PresetPickerView: View {
                         .padding(.bottom, 12)
                     }
                 }
+                CustomSizeView {
+                    if $0.id != editor.preset.id { editor.changePreset(to: $0) }
+                    dismiss()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack {
                 Spacer()

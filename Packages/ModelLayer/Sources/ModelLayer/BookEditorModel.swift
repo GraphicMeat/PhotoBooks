@@ -572,6 +572,66 @@ public final class BookEditorModel {
         beginTextEditing(id)
     }
 
+    // MARK: Text styles and footer of the whole book
+
+    public func textStyle(_ role: TextRole) -> TextStyle {
+        document.book.style.text(role, pageHeight: preset.trimSize.height)
+    }
+
+    public func setTextStyle(_ role: TextRole, _ style: TextStyle) {
+        let affected = document.book.pages.filter(\.hasBodyText).map(\.id)
+        apply {
+            EditMutations.setTextStyle(in: &$0, role: role, style)
+            // Another font or size needs another amount of room.
+            if role == .body || role == .title { for id in affected { self.fitText(in: &$0, pageID: id) } }
+        }
+    }
+
+    /// The book's footer; what a book without one starts from.
+    public var footer: FooterStyle {
+        document.book.style.footer
+            ?? FooterStyle(pages: document.book.hasContents ? .all : .none, leftName: .section, isDotted: false)
+    }
+
+    public func setFooter(_ footer: FooterStyle) {
+        apply { $0.style.footer = footer }
+    }
+
+    /// The style of the selected text box; nil for the contents list or one styled by hand.
+    public var selectedTextRole: TextRole? {
+        selectedTextSlotID.flatMap(textSlot)?.styleRole
+    }
+
+    public var canSetSelectedTextRole: Bool {
+        selectedTextSlotID.flatMap(textSlot).map { $0.isContents != true } ?? false
+    }
+
+    public func setSelectedTextRole(_ role: TextRole) {
+        guard canSetSelectedTextRole, let id = selectedTextSlotID else { return }
+        apply { EditMutations.setTextRole(in: &$0, slotID: id, role) }
+    }
+
+    /// Adds a small explanation to the selected page and opens the editor on it.
+    public func addNote(_ text: String) {
+        guard canAddTextToSelectedPage, let pageID = selectedPageID else { return }
+        let id = UUID()
+        apply { EditMutations.addNote(in: &$0, pageID: pageID, id: id, text: text) }
+        guard textSlot(id) != nil else { return }
+        selectedSlotID = nil
+        selectedTextSlotID = id
+        beginTextEditing(id)
+    }
+
+    /// The name typed for the footer from the selected page on.
+    public var selectedPageSectionName: String {
+        document.book.pages.first { $0.id == selectedPageID }?.sectionName ?? ""
+    }
+
+    public func setSelectedPageSectionName(_ name: String) {
+        guard let pageID = selectedPageID else { return }
+        apply { EditMutations.setSectionName(in: &$0, pageID: pageID, name) }
+    }
+
     public var selectedTextIsFramed: Bool {
         guard let id = selectedTextSlotID, let at = EditMutations.locateTextSlot(id, in: document.book) else { return false }
         return document.book.page(at: at.page)?.textSlots[at.slotIndex].isBoxed == true

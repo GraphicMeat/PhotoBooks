@@ -158,6 +158,7 @@ struct TextSlotContent: View {
         case .leading: .leading
         case .center: .center
         case .trailing: .trailing
+        case .justified: .leading
         }
     }
 }
@@ -184,6 +185,8 @@ extension Book {
     /// `pageNumberSlot` in a color that reads on the page's background.
     func printedPageNumber(on page: Page) -> TextSlot? {
         guard var slot = pageNumberSlot(for: page) else { return nil }
+        // A footer in a color of its own keeps it.
+        if style.textStyles?[TextRole.footer.rawValue] != nil, style.footer != nil { return slot }
         slot.text.colorHex = PDFExporter.contrastingTextColorHex(
             forBackground: backgroundHex(of: page))
         return slot

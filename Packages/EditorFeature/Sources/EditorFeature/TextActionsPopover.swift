@@ -1,3 +1,4 @@
+import PhotoBookCore
 import PhotoBookRender
 import SwiftUI
 import ModelLayer
@@ -21,6 +22,21 @@ struct TextActionsPopover: View {
                    id: "text-action-lock") {
                 editor.toggleSelectedTextSlotLock()
             }
+            Menu {
+                ForEach([TextRole.title, .heading, .body, .caption], id: \.self) { role in
+                    Toggle(role.displayName, isOn: Binding(get: { editor.selectedTextRole == role },
+                                                           set: { _ in editor.setSelectedTextRole(role) }))
+                }
+            } label: {
+                Label(String(localized: "Text Style", bundle: .module), systemImage: "textformat")
+                    .padding(4)
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .fixedSize()
+            .disabled(!editor.canSetSelectedTextRole)
+            .help(Text("Set this text in one of the book's styles", bundle: .module))
+            .accessibilityIdentifier("text-action-style")
             button(editor.selectedTextIsFramed ? String(localized: "Remove Frame", bundle: .module) : String(localized: "Add Frame", bundle: .module),
                    systemImage: editor.selectedTextIsFramed ? "square.fill" : "square",
                    help: String(localized: "White box with a frame, easy to read on a photo", bundle: .module),

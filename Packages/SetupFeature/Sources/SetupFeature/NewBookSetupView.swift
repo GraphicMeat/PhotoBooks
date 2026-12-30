@@ -494,6 +494,12 @@ public struct NewBookSetupView: View {
                     }
                 }
                 .padding(.bottom, 12)
+                CustomSizeView {
+                    selectedPreset = $0
+                    selectedAspectClass = $0.aspectClass
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 12)
             }
             HStack {
                 if let selectedPreset {

@@ -61,8 +61,9 @@ import Testing
         let spread = UUID()
         (book.pages[2].spreadID, book.pages[2].half) = (spread, .left)
         (book.pages[3].spreadID, book.pages[3].half) = (spread, .right)
+        let isBlurb = if case .blurbInterior = target { true } else { false }
         #expect(labels(book, target, sponsored: false).filter { $0 != "0" }.prefix(5)
-                == (target == .blurbInterior ? ["_", "1", "_", "2", "3"] : ["1", "_", "2", "3"]))
+                == (isBlurb ? ["_", "1", "_", "2", "3"] : ["1", "_", "2", "3"]))
     }
 
     @Test func aClosingSpreadIsNeverSplit() {

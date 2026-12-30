@@ -1,7 +1,8 @@
 /// What a text box in a text layout holds. Both start at the top of their box
 /// (`TextSlot.isTopAligned`), level with the photos beside them.
-public enum TextRole: Sendable, Equatable {
-    case title, body
+/// `title` names a chapter (heading 1), `heading` is a smaller one.
+public enum TextRole: String, Codable, CaseIterable, Sendable {
+    case title, heading, body, caption, footer
 
     /// A book face, on every Mac, iPhone and iPad.
     public static let fontName = "Baskerville"
@@ -10,7 +11,10 @@ public enum TextRole: Sendable, Equatable {
     public func style(pageHeight: Double) -> TextStyle {
         switch self {
         case .title: TextStyle(fontName: Self.fontName, pointSizeFactor: 22 / (pageHeight * 72))
+        case .heading: TextStyle(fontName: Self.fontName, pointSizeFactor: 14 / (pageHeight * 72))
         case .body: TextStyle(fontName: Self.fontName, pointSizeFactor: 12 / (pageHeight * 72))
+        case .caption: TextStyle(fontName: Self.fontName, pointSizeFactor: 9 / (pageHeight * 72), hasLeadIn: true)
+        case .footer: TextStyle(fontName: Self.fontName, pointSizeFactor: 9 / (pageHeight * 72))
         }
     }
 }
@@ -22,11 +26,13 @@ enum TextLayouts {
     /// `texts` = how many texts the page has: two need a title box each time.
     static func candidates(aspects: [Double], pageSize: SizeInches, style: BookStyle,
                            seed: UInt64, texts: Int, room: TextRoom? = nil) -> [LayoutCandidate] {
+        let page = self.page(style, pageSize)
         guard !aspects.isEmpty else {
             return [candidate(boxes: [], [(.body, column(style, pageSize, from: 0))], seed: seed),
                     opener(style: style, pageSize: pageSize, seed: seed)]
+                // Next to a page-filling photo: two notes, and white space.
+                + (room != nil ? [] : [candidate(boxes: [], notes(in: page, pageSize: pageSize, from: page.maxY - 1.5 / pageSize.height), seed: seed)])
         }
-        let page = self.page(style, pageSize)
         let tiles = TextTiles.arrangements(aspects: aspects, page: page, pageAspect: pageSize.aspectRatio,
                                            gutter: style.gutter, limit: 10, room: room)
         // The tallest text tiles also come with a title on top.
@@ -41,6 +47,36 @@ enum TextLayouts {
         return (quiet + tiles).map { candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed) }
             // Room for a title that isn't written yet comes off the text's.
             + withTitle.filter { texts > 1 || room?.holds($0.textSlotFrames[1]) ?? true }
+            + withNotes(quiet: quiet, page: page, pageSize: pageSize, gutter: style.gutter, room: room, seed: seed)
+    }
+
+    /// Explanations of the photos in two narrow columns: under a large photo,
+    /// or at the foot of a page with text and a small photo.
+    private static func withNotes(quiet: [TextTiles.Tile], page: NormRect, pageSize: SizeInches, gutter: Double,
+                                  room: TextRoom?, seed: UInt64) -> [LayoutCandidate] {
+        guard let large = quiet.first, let under = quiet.last, quiet.count > 1 else { return [] }
+        let height = 1.1 / pageSize.height, lift = height + gutter * 2
+        var text = under.text
+        // Up to the photo where there is room below, else shorter.
+        let shift = max(0, under.photos[0].maxY + lift - page.maxY)
+        text.height -= shift
+        var layouts: [LayoutCandidate] = []
+        if room == nil {
+            layouts.append(candidate(boxes: large.photos, notes(in: page, pageSize: pageSize, from: large.text.y), seed: seed))
+        }
+        if text.height > 0.2, room?.holds(text) ?? true {
+            let photos = under.photos.map { NormRect(x: $0.x, y: $0.y - shift, width: $0.width, height: $0.height) }
+            let column = NormRect(x: text.x, y: page.y, width: text.width, height: page.height)
+            layouts.append(candidate(boxes: photos, [(.body, text)] + notes(in: column, pageSize: pageSize, from: page.maxY - height),
+                                     seed: seed))
+        }
+        return layouts
+    }
+
+    /// Two narrow boxes, left and right of the middle, about ten lines high at most.
+    private static func notes(in area: NormRect, pageSize: SizeInches, from top: Double) -> [(TextRole, NormRect)] {
+        let width = min(1.8 / pageSize.width, area.width * 0.42), height = min(1.5 / pageSize.height, area.maxY - top)
+        return [area.x, area.maxX - width].map { (.caption, NormRect(x: $0, y: top, width: width, height: height)) }
     }
 
     /// The page's own photos and text, re-laid as little as it takes to give
@@ -77,13 +113,15 @@ enum TextLayouts {
         // Or under a column of text, small.
         let column = min(page.width, 5.25 / pageSize.width), small = min(0.28, (column - gaps) / shape) * scale
         var x = (1 - small * shape - gaps) / 2
+        let most = page.height - small - gutter * 2
+        let needed = textRoom.map { min(most, max(0.12, $0.height(width: column) * 1.03)) } ?? most
         let under = aspects.map { aspect -> NormRect in
             let width = small * aspect / pageSize.aspectRatio
             defer { x += width + gap }
-            return NormRect(x: x, y: page.maxY - small, width: width, height: small)
+            return NormRect(x: x, y: page.y + needed + gutter * 2, width: width, height: small)
         }
         let below = TextTiles.Tile(photos: under, text: NormRect(x: (1 - column) / 2, y: page.y, width: column,
-                                                                 height: page.height - small - gutter * 2))
+                                                                 height: needed))
         return [(width: page.width, height: 0.62, top: page.y), (width: 0.62, height: 0.48, top: 0.14)].map { room in
             let height = min(room.height, (room.width - gaps) / shape) * scale
             let width = height * shape + gaps
@@ -160,7 +198,7 @@ enum TextLayouts {
     /// `area` with room for two title lines on top, and the text under it.
     private static func titled(_ area: NormRect, boxes: [NormRect], style: BookStyle,
                                pageHeight: Double, seed: UInt64) -> LayoutCandidate {
-        let points = TextRole.title.style(pageHeight: pageHeight).pointSizeFactor
+        let points = style.text(.title, pageHeight: pageHeight).pointSizeFactor
         let height = min(points * 1.25 * 2, area.height * 0.4)
         let bodyY = area.y + height + style.gutter
         return candidate(boxes: boxes, [

@@ -73,13 +73,14 @@ enum PDFDownsampler {
 /// touches such an edge runs on through it, so no paper shows after the cut.
 struct PageBleed {
     var left = 0.0, right = 0.0, top = 0.0, bottom = 0.0
+    /// The same at the fold of a two-page photo. There the photo shows more of
+    /// its other half and isn't enlarged, so the halves still meet.
+    var foldLeft = 0.0, foldRight = 0.0
 
-    /// Bleed all around, less the fold when `page` shows half of a photo that
-    /// goes on across it.
     init(_ points: Double = 0, page: Page? = nil) {
         (left, right, top, bottom) = (points, points, points, points)
-        if page?.half == .left { right = 0 }
-        if page?.half == .right { left = 0 }
+        if page?.half == .left { (right, foldRight) = (0, points) }
+        if page?.half == .right { (left, foldLeft) = (0, points) }
     }
 
     /// `slot` grown over the edges it touches; `image` is enlarged to match,
@@ -88,7 +89,11 @@ struct PageBleed {
         let edge = 1e-6
         let left = frame.x < edge ? left : 0, right = frame.maxX > 1 - edge ? right : 0
         let top = frame.y < edge ? top : 0, bottom = frame.maxY > 1 - edge ? bottom : 0
-        guard left + right + top + bottom > 0, slot.width > 0, slot.height > 0 else { return slot }
+        let foldLeft = frame.x < edge ? foldLeft : 0, foldRight = frame.maxX > 1 - edge ? foldRight : 0
+        func folded(_ rect: CGRect) -> CGRect {
+            CGRect(x: rect.minX - foldLeft, y: rect.minY, width: rect.width + foldLeft + foldRight, height: rect.height)
+        }
+        guard left + right + top + bottom > 0, slot.width > 0, slot.height > 0 else { return folded(slot) }
         let grown = CGRect(x: slot.minX - left, y: slot.minY - top,
                            width: slot.width + left + right, height: slot.height + top + bottom)
         let scale = max(grown.width / slot.width, grown.height / slot.height)
@@ -98,7 +103,7 @@ struct PageBleed {
         let x = anchor(left, right, slot.minX, slot.maxX), y = anchor(top, bottom, slot.minY, slot.maxY)
         image = CGRect(x: x + (image.minX - x) * scale, y: y + (image.minY - y) * scale,
                        width: image.width * scale, height: image.height * scale)
-        return grown
+        return folded(grown)
     }
 }
 

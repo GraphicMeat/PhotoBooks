@@ -170,14 +170,16 @@ import PhotoBookCore
         #expect(straddling.crop != .full)
     }
 
-    @Test func nonStraddlingOrNoSalientCenterKeepsFullCrop() throws {
+    @Test func nonStraddlingOrNoSalientCenterKeepsTheMiddle() throws {
         let engine = BookEngine()
         let (book, spreadID) = bookWithSpread([ref("a"), ref("b"), ref("c")])
         let result = engine.applySpreadTemplate("spread-center-columns-3", to: spreadID,
                                                 in: book, preset: preset)
         let spread = try #require(result.spreads.first { $0.id == spreadID })
-        // None of these photos carry a salientCenter, so every slot stays .full.
-        #expect(spread.photoSlots.allSatisfy { $0.crop == .full })
+        // None of these photos carry a salientCenter, so every crop is centered.
+        #expect(spread.photoSlots.allSatisfy {
+            abs($0.crop.x * 2 + $0.crop.width - 1) < 1e-9 && abs($0.crop.y * 2 + $0.crop.height - 1) < 1e-9
+        })
     }
 
     /// Words set on a photo across two pages outlive a new layout and a split.
@@ -193,5 +195,21 @@ import PhotoBookCore
         #expect(restyled.pages.map(\.textSlots) == book.pages.map(\.textSlots))
         let split = engine.revertSpread(restyled, spreadID: spreadID, preset: preset, seed: 1)
         #expect(split.pages.flatMap(\.textSlots).filter { !$0.text.string.isEmpty }.map(\.text.string) == ["Left", "Right"])
+    }
+
+    /// Both halves come from one crop, so nothing is missing at the fold.
+    @Test(arguments: [(4000, 3000), (9000, 3000), (3000, 4000)])
+    func halvesOfAPhotoMeetAtTheFold(size: (Int, Int)) throws {
+        let (book, spreadID) = bookWithSpread([ref("a", width: size.0, height: size.1)])
+        for template in ["spread-panorama", "spread-panorama-text-left", "spread-panorama-text-right"] {
+            let result = BookEngine().applySpreadTemplate(template, to: spreadID, in: book, preset: preset)
+            let halves = try result.pages.map { try #require($0.photoSlots.first) }
+            #expect(abs(halves[0].crop.maxX - halves[1].crop.x) < 1e-9)
+            for half in halves {
+                let shown = half.crop.width * Double(size.0) / (half.crop.height * Double(size.1))
+                let frame = half.frame.width / half.frame.height * preset.trimSize.aspectRatio
+                #expect(abs(shown - frame) < 1e-6, "\(template)")
+            }
+        }
     }
 }

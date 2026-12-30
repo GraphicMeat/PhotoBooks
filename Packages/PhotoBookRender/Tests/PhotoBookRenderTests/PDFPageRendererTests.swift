@@ -214,7 +214,9 @@ import Testing
         var left = book.pages[1]
         left.half = .left
         #expect(try await isPhoto(left, x: 2, y: 250))
-        #expect(try await !isPhoto(left, x: 495, y: 250))
+        #expect(try await !isPhoto(left, x: 495, y: 250))       // the photo ends here
+        left.photoSlots[0].crop = NormRect(x: 0, y: 0, width: 0.5, height: 1)
+        #expect(try await isPhoto(left, x: 495, y: 250))        // goes on over the fold
     }
 
     @Test func framedTextStandsOnWhiteOverAPhoto() async throws {
@@ -263,5 +265,32 @@ import Testing
         #expect(count > 100 && count < 3000 && count % 11 == 0)
         slot.text.string = String(slot.text.string.prefix(count))
         #expect(!Preflight.textOverflows(slot, trimSize: trim, style: .standard))
+    }
+
+    @Test func leadInIsTheCapitalsAtTheStart() {
+        #expect(PDFText.leadIn(of: "OPPOSITE Gende et") == 8)
+        #expect(PDFText.leadIn(of: "RIGHT FROM TOP Gende") == 14)
+        #expect(PDFText.leadIn(of: "A ride") == 0)
+        #expect(PDFText.leadIn(of: "Gende ET") == 0)
+        #expect(PDFText.leadIn(of: "1. First") == 0)
+        #expect(PDFText.leadIn(of: "") == 0)
+    }
+
+    /// "1 ........ WALTZER": dots run between number and name, and to the end
+    /// of the column where there is no name.
+    @Test(arguments: [(true, "FAIR"), (true, ""), (false, "FAIR")])
+    func footerHasADottedLine(dotted: Bool, name: String) async throws {
+        var book = ExportFixtures.book(standardCount: 2)
+        book.title = name
+        book.pages[1].photoSlots = []
+        book.style.footer = FooterStyle(isDotted: dotted)
+        book.style.textStyles = ["footer": TextStyle(fontName: "Helvetica", pointSizeFactor: 0.02, colorHex: "#FF0000")]
+        let bitmap = try await renderToBitmap(page: book.pages[1], book: book, store: ExportFixtures.store(for: book))
+        func ink(_ columns: Range<Int>) -> Bool {
+            (479..<504).contains { y in columns.contains { let c = pixel(bitmap, x: $0, yTop: y); return c.r > 200 && c.g < 190 } }
+        }
+        #expect(ink(63..<75))                       // number, column starts at 1/8
+        #expect(ink(200..<300) == dotted)
+        #expect(ink(425..<440))
     }
 }

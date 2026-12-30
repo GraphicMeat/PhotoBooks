@@ -26,7 +26,7 @@ public struct PhotoSlot: Codable, Equatable, Sendable, Identifiable {
 }
 
 public enum TextAlignment: String, Codable, Sendable {
-    case leading, center, trailing
+    case leading, center, trailing, justified
 }
 
 /// Rich text styling for a text zone. No UI types — fonts are PostScript
@@ -38,19 +38,32 @@ public struct StyledText: Codable, Equatable, Sendable {
     public var pointSizeFactor: Double     // fraction of page height (scales across presets)
     public var colorHex: String            // "#RRGGBB"
     public var alignment: TextAlignment
+    /// Extra space between letters, in ems. nil = none.
+    public var tracking: Double?
+    /// A dotted line under the text. nil = none.
+    public var isRuled: Bool?
+    /// Words in capitals at the start ("OPPOSITE", "ABOVE") stand out in the
+    /// font of the titles, spaced out. nil = no.
+    public var hasLeadIn: Bool?
 
     public init(
         string: String,
         fontName: String = "",
         pointSizeFactor: Double,
         colorHex: String = "#000000",
-        alignment: TextAlignment = .leading
+        alignment: TextAlignment = .leading,
+        tracking: Double? = nil,
+        isRuled: Bool? = nil,
+        hasLeadIn: Bool? = nil
     ) {
         self.string = string
         self.fontName = fontName
         self.pointSizeFactor = pointSizeFactor
         self.colorHex = colorHex
         self.alignment = alignment
+        self.tracking = tracking
+        self.isRuled = isRuled
+        self.hasLeadIn = hasLeadIn
     }
 }
 
@@ -62,17 +75,30 @@ public struct TextStyle: Codable, Equatable, Sendable {
     public var pointSizeFactor: Double     // fraction of page height (scales across presets)
     public var colorHex: String            // "#RRGGBB"
     public var alignment: TextAlignment
+    /// Extra space between letters, in ems. nil = none.
+    public var tracking: Double?
+    /// A dotted line under the text. nil = none.
+    public var isRuled: Bool?
+    /// Words in capitals at the start ("OPPOSITE", "ABOVE") stand out in the
+    /// font of the titles, spaced out. nil = no.
+    public var hasLeadIn: Bool?
 
     public init(
         fontName: String = "",
         pointSizeFactor: Double,
         colorHex: String = "#000000",
-        alignment: TextAlignment = .leading
+        alignment: TextAlignment = .leading,
+        tracking: Double? = nil,
+        isRuled: Bool? = nil,
+        hasLeadIn: Bool? = nil
     ) {
         self.fontName = fontName
         self.pointSizeFactor = pointSizeFactor
         self.colorHex = colorHex
         self.alignment = alignment
+        self.tracking = tracking
+        self.isRuled = isRuled
+        self.hasLeadIn = hasLeadIn
     }
 }
 
@@ -83,20 +109,25 @@ extension StyledText {
     public init(string: String, style: TextStyle) {
         self.init(string: string, fontName: style.fontName,
                   pointSizeFactor: style.pointSizeFactor,
-                  colorHex: style.colorHex, alignment: style.alignment)
+                  colorHex: style.colorHex, alignment: style.alignment,
+                  tracking: style.tracking, isRuled: style.isRuled, hasLeadIn: style.hasLeadIn)
     }
 
     /// Everything but the string, as one value.
     public var style: TextStyle {
         get {
             TextStyle(fontName: fontName, pointSizeFactor: pointSizeFactor,
-                      colorHex: colorHex, alignment: alignment)
+                      colorHex: colorHex, alignment: alignment,
+                      tracking: tracking, isRuled: isRuled, hasLeadIn: hasLeadIn)
         }
         set {
             fontName = newValue.fontName
             pointSizeFactor = newValue.pointSizeFactor
             colorHex = newValue.colorHex
             alignment = newValue.alignment
+            tracking = newValue.tracking
+            isRuled = newValue.isRuled
+            hasLeadIn = newValue.hasLeadIn
         }
     }
 }
@@ -119,6 +150,9 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
     /// True for text in a white framed box, readable on top of a photo.
     /// Absent in JSON → nil (back-compat).
     public var isBoxed: Bool?
+    /// Which of the book's text styles this is, where the flags above don't
+    /// say. Absent in JSON → nil (back-compat): a box styled by hand.
+    public var role: TextRole?
 
     public init(
         id: UUID = UUID(),
@@ -128,7 +162,8 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
         isTopAligned: Bool? = nil,
         isContents: Bool? = nil,
         isTitle: Bool? = nil,
-        isBoxed: Bool? = nil
+        isBoxed: Bool? = nil,
+        role: TextRole? = nil
     ) {
         self.id = id
         self.frame = frame
@@ -138,12 +173,18 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
         self.isContents = isContents
         self.isTitle = isTitle
         self.isBoxed = isBoxed
+        self.role = role
     }
 
     /// Line height in ems. nil = the font's own, as captions have; the text
     /// of a text layout is set wider, the way books are.
     public var lineHeight: Double? {
         guard isTopAligned == true else { return nil }
-        return isTitle == true ? 1.15 : isContents == true ? 1.5 : 1.4
+        return isTitle == true ? 1.15 : isContents == true ? 1.5 : role == .caption ? 1.3 : 1.4
+    }
+
+    /// The book text style this slot follows; nil for a box styled by hand.
+    public var styleRole: TextRole? {
+        isContents == true ? nil : isTitle == true ? .title : role ?? (isTopAligned == true ? .body : nil)
     }
 }

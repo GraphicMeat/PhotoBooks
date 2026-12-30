@@ -199,7 +199,7 @@ public enum EditMutations {
             page.origin = layout.origin
             page.fitTitle(pageSize: preset.trimSize)
         }
-        page.fitTextSize(pageSize: preset.trimSize, height: height)
+        page.fitTextSize(pageSize: preset.trimSize, style: book.style, height: height)
         book.pages[index] = page
     }
 
@@ -318,7 +318,7 @@ public enum EditMutations {
         }
 
         let oldTexts = page.textSlots
-        var newTextSlots = textLayoutSlots(candidate, texts: oldTexts, pageHeight: pageSize.height)
+        var newTextSlots = textLayoutSlots(candidate, texts: oldTexts, style: book.style, pageHeight: pageSize.height)
         for (index, frame) in candidate.textSlotFrames.enumerated() where candidate.textRoles.isEmpty {
             if index < oldTexts.count {
                 newTextSlots.append(TextSlot(frame: frame, text: oldTexts[index].text,
@@ -345,16 +345,17 @@ public enum EditMutations {
     /// whatever box is left, where it takes that box's style. Boxes are locked:
     /// the engine must never re-lay or drop what the user writes there.
     private static func textLayoutSlots(_ candidate: LayoutCandidate, texts: [TextSlot],
-                                        pageHeight: Double) -> [TextSlot] {
+                                        style: BookStyle, pageHeight: Double) -> [TextSlot] {
         var written = texts.filter { !$0.text.string.isEmpty }
         var slots = zip(candidate.textRoles, candidate.textSlotFrames).map { role, frame in
-            let isBody = role == .body
-            let old = written.firstIndex { ($0.isTopAligned == true && $0.isTitle != true) == isBody }
+            // The contents list takes the body's box.
+            let old = written.firstIndex { $0.styleRole == role || (role == .body && $0.isContents == true) }
                 .map { written.remove(at: $0) }
             return TextSlot(frame: frame,
-                            text: old?.text ?? StyledText(string: "", style: role.style(pageHeight: pageHeight)),
+                            text: old?.text ?? StyledText(string: "", style: style.text(role, pageHeight: pageHeight)),
                             isLocked: true, isTopAligned: true,
-                            isContents: old?.isContents, isTitle: isBody ? nil : true)
+                            isContents: old?.isContents, isTitle: role == .title ? true : nil,
+                            role: role == .caption ? .caption : nil)
         }
         for index in slots.indices where slots[index].text.string.isEmpty && !written.isEmpty {
             slots[index].text.string = written.removeFirst().text.string
@@ -387,7 +388,7 @@ public enum EditMutations {
               let s = book.pages[p].textSlots.firstIndex(where: \.isBody) else { return }
         // Text set small to squeeze it in goes back to its normal size.
         if book.pages[p].fitsText != false {
-            book.pages[p].textSlots[s].text.pointSizeFactor = TextRole.body.style(pageHeight: preset.trimSize.height).pointSizeFactor
+            book.pages[p].textSlots[s].text.pointSizeFactor = book.style.text(.body, pageHeight: preset.trimSize.height).pointSizeFactor
         }
         var last = pageID, slot = book.pages[p].textSlots[s]
         while true {
@@ -411,12 +412,86 @@ public enum EditMutations {
         guard let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return }
         let page = book.pages[index].spreadID
             .flatMap { spread in book.pages.firstIndex { $0.spreadID == spread && $0.half == .right } } ?? index
-        let height = PresetLibrary.preset(id: book.presetID)?.trimSize.height ?? 8
+        var text = StyledText(string: title, style: book.style.text(.title, pageHeight: pageHeight(of: book)))
+        text.alignment = .center
         book.pages[page].textSlots.append(TextSlot(
             id: id, frame: NormRect(x: 0.18, y: 0.38, width: 0.64, height: 0.24),
-            text: StyledText(string: title, fontName: TextRole.fontName, pointSizeFactor: 24 / (height * 72),
-                             alignment: .center),
+            text: text,
             isLocked: true, isTitle: true, isBoxed: true))
+    }
+
+    // MARK: Text styles of the whole book
+
+    private static func pageHeight(of book: Book) -> Double {
+        PresetLibrary.preset(id: book.presetID)?.trimSize.height ?? 8
+    }
+
+    /// Changes one of the book's text styles, and all text set in it. What the
+    /// user has set differently on a single box stays. The contents list goes
+    /// with the body text, but keeps its size.
+    public static func setTextStyle(in book: inout Book, role: TextRole, _ style: TextStyle) {
+        let old = book.style.text(role, pageHeight: pageHeight(of: book))
+        guard style != old else { return }
+        var styles = book.style.textStyles ?? [:]
+        styles[role.rawValue] = style
+        book.style.textStyles = styles
+        func restyled(_ text: StyledText, size: Bool, fits: Bool) -> StyledText {
+            var text = text
+            func follow<Value: Equatable>(_ path: WritableKeyPath<TextStyle, Value>) {
+                if text.style[keyPath: path] == old[keyPath: path] { text.style[keyPath: path] = style[keyPath: path] }
+            }
+            follow(\.fontName)
+            follow(\.colorHex)
+            follow(\.alignment)
+            follow(\.tracking)
+            follow(\.isRuled)
+            follow(\.hasLeadIn)
+            if fits { text.pointSizeFactor = style.pointSizeFactor }
+            else if size, abs(text.pointSizeFactor - old.pointSizeFactor) < 1e-6 { text.pointSizeFactor = style.pointSizeFactor }
+            return text
+        }
+        for p in book.pages.indices {
+            for s in book.pages[p].textSlots.indices {
+                let slot = book.pages[p].textSlots[s]
+                guard slot.styleRole == role || (slot.isContents == true && role == .body) else { continue }
+                book.pages[p].textSlots[s].text = restyled(slot.text, size: slot.isContents != true,
+                                                           fits: slot.isBody && book.pages[p].fitsText != false)
+            }
+            if let trim = PresetLibrary.preset(id: book.presetID)?.trimSize { book.pages[p].fitTitle(pageSize: trim) }
+        }
+    }
+
+    /// Sets a text box in one of the book's styles, which it then follows. A
+    /// title also names a chapter.
+    public static func setTextRole(in book: inout Book, slotID: UUID, _ role: TextRole) {
+        let style = book.style.text(role, pageHeight: pageHeight(of: book))
+        book.updateTextSlot(slotID) {
+            guard $0.isContents != true else { return }
+            $0.isTitle = role == .title ? true : nil
+            $0.role = role == .title ? nil : role
+            $0.text.style = style
+        }
+    }
+
+    /// Adds a small explanation of a photo at the foot of a page.
+    public static func addNote(in book: inout Book, pageID: UUID, id: UUID, text: String) {
+        guard let index = book.pages.firstIndex(where: { $0.id == pageID }),
+              let trim = PresetLibrary.preset(id: book.presetID)?.trimSize else { return }
+        let width = min(0.4, 1.8 / trim.width), height = min(0.2, 1.1 / trim.height)
+        // Left first, then the free places beside it.
+        let taken = book.pages[index].textSlots.count { $0.role == .caption }
+        let x = [0.08, 0.92 - width, (1 - width) / 2][taken % 3]
+        book.pages[index].textSlots.append(TextSlot(
+            id: id, frame: NormRect(x: x, y: 0.92 - height, width: width, height: height),
+            text: StyledText(string: text, style: book.style.text(.caption, pageHeight: trim.height)),
+            isLocked: true, isTopAligned: true, role: .caption))
+    }
+
+    /// What the footer calls this part of the book; empty = the chapter's title.
+    public static func setSectionName(in book: inout Book, pageID: UUID, _ name: String) {
+        guard let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        book.pages[index].sectionName = name.isEmpty ? nil : name
     }
 
     /// Puts a white framed box around a text box, or takes it away.

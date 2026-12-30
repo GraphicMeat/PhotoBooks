@@ -152,6 +152,9 @@ public struct BookBrowserView: View {
     @State private var showTray = false
     @State private var showRelinkSheet = false
     @State private var showPresetPicker = false
+    @State private var showTextStyles = false
+    @State private var showSectionName = false
+    @State private var sectionName = ""
     @State private var showCanvasColorPicker = false
     @AppStorage("editor-canvas-background-mode") private var canvasBackgroundMode = "white"
     @AppStorage("editor-canvas-background-color") private var canvasBackgroundHex = "#D9D9D9"
@@ -228,12 +231,23 @@ public struct BookBrowserView: View {
             PresetPickerView()
                 .environment(editor)
         }
+        .sheet(isPresented: $showTextStyles) {
+            TextStylesView()
+                .environment(editor)
+        }
+        .alert(Text("Section Name", bundle: .module), isPresented: $showSectionName) {
+            TextField(String(localized: "Section Name", bundle: .module), text: $sectionName)
+            Button(String(localized: "Cancel", bundle: .module), role: .cancel) {}
+            Button(String(localized: "Done", bundle: .module)) { editor.setSelectedPageSectionName(sectionName) }
+        } message: {
+            Text("The footer shows this name from the selected page on. Leave it empty to use the chapter title.", bundle: .module)
+        }
     }
 
     /// A sheet of the editor covers the window.
     private var editorSheetOpen: Bool {
         var open = editor.cropEditingContext != nil || editor.textEditingContext != nil
-            || showRelinkSheet || showPresetPicker
+            || showRelinkSheet || showPresetPicker || showTextStyles || showSectionName
         #if os(iOS)
         open = open || showReorderSheet
         #endif
@@ -698,6 +712,13 @@ public struct BookBrowserView: View {
                 .help(Text("Photos and text size follow the length of the text", bundle: .module))
                 .accessibilityIdentifier("toolbar-fit-text")
 
+                Button(String(localized: "Section Name…", bundle: .module), systemImage: "bookmark") {
+                    sectionName = editor.selectedPageSectionName
+                    showSectionName = true
+                }
+                .disabled(editor.selectedPageID == nil)
+                .accessibilityIdentifier("toolbar-section-name")
+
                 Picker(String(localized: "Photo Edges", bundle: .module), selection: Binding(
                     get: { editor.selectedPageEdgeStyle },
                     set: { editor.setSelectedPageEdgeStyle($0) }
@@ -736,6 +757,12 @@ public struct BookBrowserView: View {
                 }
                 .disabled(!editor.canAddTextToSelectedPage)
                 .accessibilityIdentifier("toolbar-add-text")
+
+                Button(String(localized: "Add Photo Note", bundle: .module), systemImage: "text.below.photo") {
+                    editor.addNote(String(localized: "ABOVE Your text", bundle: .module))
+                }
+                .disabled(!editor.canAddTextToSelectedPage)
+                .accessibilityIdentifier("toolbar-add-note")
 
                 Button(String(localized: "Add Text Page", bundle: .module), systemImage: "doc.text") {
                     editor.addTextPage()
@@ -793,6 +820,11 @@ public struct BookBrowserView: View {
                     set: { editor.setBookBackground($0.rgbHexString) }
                 ), supportsOpacity: false)
                 .accessibilityIdentifier("book-bg-color")
+
+                Button(String(localized: "Text Styles and Footer…", bundle: .module), systemImage: "textformat") {
+                    showTextStyles = true
+                }
+                .accessibilityIdentifier("toolbar-text-styles")
 
                 Picker(String(localized: "Default Photo Edges", bundle: .module), selection: Binding(
                     get: { editor.bookEdgeStyle },
