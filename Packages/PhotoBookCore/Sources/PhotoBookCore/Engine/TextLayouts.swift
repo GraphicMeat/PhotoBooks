@@ -31,8 +31,32 @@ enum TextLayouts {
                                            gutter: style.gutter, limit: 10)
         // The tallest text tiles also come with a title on top.
         let titled = texts > 1 ? tiles : Array(tiles.sorted { $0.text.height > $1.text.height }.prefix(3))
-        return tiles.map { candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed) }
+        return quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter, seed: seed)
+            + tiles.map { candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed) }
             + titled.map { self.titled($0.text, boxes: $0.photos, style: style, pageHeight: pageSize.height, seed: seed) }
+    }
+
+    /// The way photographers' books show one photo, or a row of two or three:
+    /// large with a few lines under it, or small and a little above the middle.
+    private static func quiet(aspects: [Double], page: NormRect, pageSize: SizeInches, gutter: Double,
+                              seed: UInt64) -> [LayoutCandidate] {
+        guard aspects.count <= 3 else { return [] }
+        let gap = gutter / max(1, pageSize.aspectRatio), gaps = Double(aspects.count - 1) * gap
+        let shape = aspects.reduce(0, +) / pageSize.aspectRatio       // the row's width for its height
+        return [(width: page.width, height: 0.7, top: page.y), (width: 0.62, height: 0.48, top: 0.14)].map { room in
+            let height = min(room.height, (room.width - gaps) / shape)
+            let width = height * shape + gaps
+            var x = (1 - width) / 2
+            let left = x, y = room.top, under = y + height + gutter
+            let boxes = aspects.map { aspect -> NormRect in
+                defer { x += height * aspect / pageSize.aspectRatio + gap }
+                return NormRect(x: x, y: y, width: height * aspect / pageSize.aspectRatio, height: height)
+            }
+            // At most ten lines: more would crowd the photo.
+            let text = NormRect(x: left, y: under, width: min(width, 5.25 / pageSize.width),
+                                height: min(page.maxY - under, 2.4 / pageSize.height))
+            return candidate(boxes: boxes, [(.body, text)], seed: seed)
+        }
     }
 
     /// A chapter's opening page: its title a little down the page, above room

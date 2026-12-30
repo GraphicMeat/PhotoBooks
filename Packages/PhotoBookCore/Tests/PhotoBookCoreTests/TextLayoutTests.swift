@@ -106,8 +106,10 @@ import Testing
     @Test(arguments: 1...8) func everyEdgeIsFlush(count: Int) throws {
         // The same gap in inches across and down.
         let gapX = 0.02 / preset.trimSize.aspectRatio, gapY = 0.02
-        for option in layouts(book(photos: count)) where option.textRoles == [.body] {
-            let boxes = option.photoSlotFrames, text = option.textSlotFrames[0], all = boxes + [text]
+        let shapes = book(photos: count).photoLibrary.map(\.aspectRatio)
+        for tile in TextTiles.arrangements(aspects: shapes, page: NormRect.full.inset(by: 0.05),
+                                           pageAspect: preset.trimSize.aspectRatio, gutter: 0.02, limit: 10) {
+            let boxes = tile.photos, text = tile.text, all = boxes + [text]
             let left = all.map(\.x).min()!, right = all.map(\.maxX).max()!
             let top = all.map(\.y).min()!, bottom = all.map(\.maxY).max()!
             for box in all {
@@ -216,5 +218,22 @@ import Testing
         let before = moved
         moved.fitTitle(pageSize: preset.trimSize)
         #expect(moved == before)
+    }
+
+    /// One to three photos also come the quiet way: photos first, a few lines
+    /// under them, and white space around.
+    @Test(arguments: 1...3) func fewPhotosOfferQuietPages(count: Int) throws {
+        let quiet = layouts(book(photos: count)).prefix(2)
+        for option in quiet {
+            let photos = option.photoSlotFrames, text = option.textSlotFrames[0]
+            #expect(option.textRoles == [.body])
+            #expect(abs(text.x - photos[0].x) < 1e-9)                       // same left edge
+            #expect(text.maxX <= photos.map(\.maxX).max()! + 1e-9)
+            #expect(photos.allSatisfy { $0.maxY < text.y && abs($0.height - photos[0].height) < 1e-9 })
+            #expect(text.height * preset.trimSize.height > 0.9)             // four lines and more
+            #expect(text.width * preset.trimSize.width <= 5.25 + 1e-9)
+        }
+        let (large, small) = (quiet[0].photoSlotFrames[0], quiet[1].photoSlotFrames[0])
+        #expect(large.height > small.height && small.y > 0.1)
     }
 }
