@@ -957,36 +957,6 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
         #expect(try Curve25519.Signing.PrivateKey(rawRepresentation: FakeCreditsServer.testPrivateKey)
             .publicKey.rawRepresentation == FakeCreditsServer.testPublicKey)
     }
-}
-
-/// Answers every purchase with one fixed result; wallets come from the fake.
-private struct ScriptedStorefront: Storefront {
-    let server: FakeCreditsServer
-    let result: BuyResult
-    /// Makes `buy` wait on the fake's `offers` call, so a test can pause it.
-    var waitsOnOffers = false
-    var kind: StoreKind { .appStore }
-    func offers() async throws -> [PackOffer] { [] }
-    func obtainWallet() async throws -> WalletGrant { try await server.appleWallet(appTransaction: "scripted") }
-    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
-        if waitsOnOffers { _ = try await server.offers() }
-        return result
-    }
-}
-
-/// Counts purchases, then answers each one with `unauthorized`.
-private final class CountingStorefront: Storefront {
-    let server: FakeCreditsServer
-    private let count = Mutex(0)
-    init(server: FakeCreditsServer) { self.server = server }
-    var purchases: Int { count.withLock { $0 } }
-    var kind: StoreKind { .appStore }
-    func offers() async throws -> [PackOffer] { [] }
-    func obtainWallet() async throws -> WalletGrant { try await server.appleWallet(appTransaction: "counting") }
-    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
-        count.withLock { $0 += 1 }
-        throw CreditsError.server("unauthorized")
-    }
 
     // MARK: - Books that cost more than one credit
 
@@ -1076,5 +1046,35 @@ private final class CountingStorefront: Storefront {
         await h.server.credit(.books3, walletID: try h.walletID())
         await account.refresh()
         #expect(!account.paymentPending)
+    }
+}
+
+/// Answers every purchase with one fixed result; wallets come from the fake.
+private struct ScriptedStorefront: Storefront {
+    let server: FakeCreditsServer
+    let result: BuyResult
+    /// Makes `buy` wait on the fake's `offers` call, so a test can pause it.
+    var waitsOnOffers = false
+    var kind: StoreKind { .appStore }
+    func offers() async throws -> [PackOffer] { [] }
+    func obtainWallet() async throws -> WalletGrant { try await server.appleWallet(appTransaction: "scripted") }
+    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
+        if waitsOnOffers { _ = try await server.offers() }
+        return result
+    }
+}
+
+/// Counts purchases, then answers each one with `unauthorized`.
+private final class CountingStorefront: Storefront {
+    let server: FakeCreditsServer
+    private let count = Mutex(0)
+    init(server: FakeCreditsServer) { self.server = server }
+    var purchases: Int { count.withLock { $0 } }
+    var kind: StoreKind { .appStore }
+    func offers() async throws -> [PackOffer] { [] }
+    func obtainWallet() async throws -> WalletGrant { try await server.appleWallet(appTransaction: "counting") }
+    func buy(_ pack: BookPack, wallet: Wallet) async throws -> BuyResult {
+        count.withLock { $0 += 1 }
+        throw CreditsError.server("unauthorized")
     }
 }
