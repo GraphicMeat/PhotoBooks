@@ -215,6 +215,12 @@ import Testing
         #expect(short.textSlots[0].frame.height < 1.6 * points)
         #expect(long.textSlots[0].frame.height > 2.2 * points)
 
+        // Capitals run wider: one word a line in a column of 2.4 in.
+        var narrow = try page("WILD MOUNTAIN SUMMER")
+        for i in 0...1 { narrow.textSlots[i].frame.width = 0.24 }
+        narrow.fitTitle(pageSize: preset.trimSize)
+        #expect(narrow.textSlots[0].frame.height > 3.4 * points)
+
         // A text box somewhere else on the page stays where it is.
         var moved = short
         moved.textSlots[1].frame.x += 0.1

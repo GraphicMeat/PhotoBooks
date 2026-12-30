@@ -35,7 +35,7 @@ extension Page {
     /// About how wide a line of text runs: ideographs are square, capitals wide.
     static func emWidth(_ line: Substring) -> Double {
         line.reduce(0) { width, character in
-            width + (character.unicodeScalars.first!.value >= 0x2E80 ? 1 : character.isUppercase ? 0.75 : 0.55)
+            width + (character.unicodeScalars.first!.value >= 0x2E80 ? 1 : character.isUppercase ? 0.87 : 0.55)
         }
     }
 }
