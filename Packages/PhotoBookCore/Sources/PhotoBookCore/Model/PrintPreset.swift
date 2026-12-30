@@ -78,7 +78,9 @@ public enum PresetLibrary {
     }
 
     public static func preset(id: String) -> PrintPreset? {
-        presets.first { $0.id == id } ?? customPreset(id: id)
+        // On the list in test builds before 1.4.2; those books must still open.
+        let id = id == "generic-portrait-23x27" ? "\(customPrefix)9.0551x10.6299" : id
+        return presets.first { $0.id == id } ?? customPreset(id: id)
     }
 
     // MARK: Sizes typed by the user
@@ -121,5 +123,5 @@ extension PrintPreset {
 
 extension Book {
     /// True when the user typed the book's size instead of picking one.
-    public var isCustomSize: Bool { presetID.hasPrefix(PresetLibrary.customPrefix) }
+    public var isCustomSize: Bool { PresetLibrary.preset(id: presetID)?.isCustom == true }
 }

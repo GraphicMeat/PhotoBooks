@@ -175,7 +175,7 @@ public struct NewBookSetupView: View {
                     sourcePicker
                     Spacer()
                 }
-                ScrollView { sourcePicker }
+                ScrollView { sourcePicker }.roomForFocusRing()
             }
         }
         .padding(28)
@@ -457,6 +457,7 @@ public struct NewBookSetupView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
             }
+            .roomForFocusRing()
             HStack {
                 Text(selectedAspectClass?.displayTitle ?? String(localized: "Select a shape to continue", bundle: .module))
                     .font(.callout)
@@ -479,18 +480,16 @@ public struct NewBookSetupView: View {
                 step = .bookShape
             }
             ScrollView {
-                // On top: below the cards nothing showed that it is there.
-                CustomSizeView {
-                    selectedPreset = $0
-                    selectedAspectClass = $0.aspectClass
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 14)
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 190), spacing: 14)],
                     alignment: .leading,
                     spacing: 14
                 ) {
+                    // First, as cards further down may be out of sight.
+                    CustomSizeCard(current: selectedPreset?.isCustom == true ? selectedPreset : nil) {
+                        selectedPreset = $0
+                        selectedAspectClass = $0.aspectClass
+                    }
                     ForEach(PresetLibrary.all().filter { $0.aspectClass == selectedAspectClass }) { preset in
                         Button {
                             selectedPreset = preset
@@ -507,6 +506,7 @@ public struct NewBookSetupView: View {
                 }
                 .padding(.bottom, 12)
             }
+            .roomForFocusRing()
             HStack {
                 if let selectedPreset {
                     Text("\(selectedPreset.displayName) selected", bundle: .module)

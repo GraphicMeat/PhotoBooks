@@ -59,8 +59,8 @@ public struct TemplatePicker: View {
                     if automaticColorHex != nil { card(nil) }
                     ForEach(StarterTemplate.all.filter { group == nil || $0.group == group }) { card($0) }
                 }
-                .padding(6)      // room for a card's focus ring
             }
+            .roomForFocusRing()
             .id(group)      // a new group starts at its first design
             .accessibilityIdentifier("setup-design-picker")
         }

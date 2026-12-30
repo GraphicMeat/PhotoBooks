@@ -76,7 +76,7 @@ struct CurationStepView: View {
             ViewThatFits(in: .vertical) {
                 targetContent(showsPreview: true)
                 targetContent(showsPreview: false)
-                ScrollView { targetContent(showsPreview: false) }
+                ScrollView { targetContent(showsPreview: false) }.roomForFocusRing()
             }
             .frame(maxHeight: .infinity, alignment: .top)
 
@@ -379,6 +379,7 @@ struct CurationStepView: View {
                     }
                 }
             }
+            .roomForFocusRing()
             HStack {
                 Spacer()
                 Button(String(localized: "Continue with \(model.pickedCount) photos", bundle: .module)) { onContinue(analyzedPhotos, model.pickedIDs) }
