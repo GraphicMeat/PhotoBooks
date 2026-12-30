@@ -28,4 +28,16 @@ import Testing
                                             at: 0, effectiveRange: nil) as! CTFont
         #expect(abs(CTFontGetSize(ctFont2) - 25.2) < 1e-9)
     }
+
+    /// Line height counts in ems, whatever the font's own spacing is.
+    @Test(arguments: ["Baskerville", "HelveticaNeue", "Georgia"]) func lineHeightSetsTheDistanceBetweenLines(font: String) {
+        func height(lines: Int) -> Double {
+            let text = StyledText(string: Array(repeating: "Hamburg", count: lines).joined(separator: "\n"),
+                                  fontName: font, pointSizeFactor: 12 / 576)
+            return PDFText.suggestedHeight(
+                of: PDFText.attributedString(for: text, style: .standard, renderHeight: 576, lineHeight: 1.4),
+                constrainedToWidth: 300)
+        }
+        #expect(abs((height(lines: 21) - height(lines: 1)) / 20 - 1.4 * 12) < 0.6)
+    }
 }

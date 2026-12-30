@@ -34,6 +34,8 @@ import Testing
         #expect(options.map(\.textRoles) == [[.body], [.title, .body]])
         #expect(options.allSatisfy { $0.photoSlotFrames.isEmpty })
         #expect(options[0].textSlotFrames[0].height > 0.7)
+        // About 70 letters a line, on any book.
+        #expect(abs(options[0].textSlotFrames[0].width * preset.trimSize.width - 5.25) < 1e-9)
     }
 
     @Test(arguments: 1...8) func photosPackAroundTextWithoutOverlap(count: Int) {
@@ -92,32 +94,34 @@ import Testing
         #expect(engine.alternatives(for: id, in: book, preset: preset, limit: 8).isEmpty)
     }
 
-    @Test func bodyTextIsElevenPointsOnAnyBookSize() {
+    @Test func bodyTextIsTwelvePointsOnAnyBookSize() {
         for height in [5.0, 8, 12] {
             let style = TextRole.body.style(pageHeight: height)
-            #expect(abs(style.pointSizeFactor * height * 72 - 11) < 1e-9)
+            #expect(abs(style.pointSizeFactor * height * 72 - 12) < 1e-9)
         }
     }
 
     /// Masonry without ragged ends: each edge of each box is on the outline of
     /// the whole, or one gap away from a neighbor.
     @Test(arguments: 1...8) func everyEdgeIsFlush(count: Int) throws {
+        // The same gap in inches across and down.
+        let gapX = 0.02 / preset.trimSize.aspectRatio, gapY = 0.02
         for option in layouts(book(photos: count)) where option.textRoles == [.body] {
             let boxes = option.photoSlotFrames, text = option.textSlotFrames[0], all = boxes + [text]
             let left = all.map(\.x).min()!, right = all.map(\.maxX).max()!
             let top = all.map(\.y).min()!, bottom = all.map(\.maxY).max()!
             for box in all {
-                func meets(_ edge: Double, _ outline: Double, _ neighbors: (NormRect) -> Double?) -> Bool {
+                func meets(_ edge: Double, _ outline: Double, _ gap: Double, _ neighbors: (NormRect) -> Double?) -> Bool {
                     abs(edge - outline) < 1e-9 || all.contains { other in
                         // Up to twice the gap next to the text.
-                        let gaps = box == text || other == text ? [0.02, 0.04] : [0.02]
+                        let gaps = box == text || other == text ? [gap, 2 * gap] : [gap]
                         return neighbors(other).map { space in gaps.contains { abs(space - $0) < 1e-9 } } ?? false
                     }
                 }
-                #expect(meets(box.x, left) { $0.y < box.maxY && $0.maxY > box.y ? box.x - $0.maxX : nil })
-                #expect(meets(box.maxX, right) { $0.y < box.maxY && $0.maxY > box.y ? $0.x - box.maxX : nil })
-                #expect(meets(box.y, top) { $0.x < box.maxX && $0.maxX > box.x ? box.y - $0.maxY : nil })
-                #expect(meets(box.maxY, bottom) { $0.x < box.maxX && $0.maxX > box.x ? $0.y - box.maxY : nil })
+                #expect(meets(box.x, left, gapX) { $0.y < box.maxY && $0.maxY > box.y ? box.x - $0.maxX : nil })
+                #expect(meets(box.maxX, right, gapX) { $0.y < box.maxY && $0.maxY > box.y ? $0.x - box.maxX : nil })
+                #expect(meets(box.y, top, gapY) { $0.x < box.maxX && $0.maxX > box.x ? box.y - $0.maxY : nil })
+                #expect(meets(box.maxY, bottom, gapY) { $0.x < box.maxX && $0.maxX > box.x ? $0.y - box.maxY : nil })
             }
         }
     }
@@ -167,10 +171,10 @@ import Testing
     }
 
     @Test(arguments: [5.0, 8, 12]) func titleBoxHoldsTwoLinesAboveTheText(height: Double) {
-        let options = TextLayouts.candidates(aspects: [0.67], pageAspect: 1, pageHeight: height,
-                                             style: .standard, seed: 1, texts: 1)
-            + [TextLayouts.opener(style: .standard, pageHeight: height, seed: 1),
-               TextLayouts.contents(style: .standard, pageHeight: height)]
+        let size = SizeInches(width: height, height: height)
+        let options = TextLayouts.candidates(aspects: [0.67], pageSize: size, style: .standard, seed: 1, texts: 1)
+            + [TextLayouts.opener(style: .standard, pageSize: size, seed: 1),
+               TextLayouts.contents(style: .standard, pageSize: size, chapters: 24)]
         for option in options where option.textRoles == [.title, .body] {
             let title = option.textSlotFrames[0], body = option.textSlotFrames[1]
             #expect(abs(title.height * height * 72 - 70) < 1e-6 || title.height < 70 / (height * 72))
@@ -183,5 +187,34 @@ import Testing
         title.isTitle = true
         let options = layouts(book(photos: 5, texts: [title, body("Story")]))
         #expect(options.count >= 8 && options.allSatisfy { $0.textRoles == [.title, .body] })
+    }
+
+    /// The text starts right under its title, however many lines that takes.
+    @Test func textMovesUpUnderAShortTitleAndDownUnderALongOne() throws {
+        let points = 28 / (preset.trimSize.height * 72)
+        func page(_ title: String) throws -> Page {
+            let layout = TextLayouts.opener(style: .standard, pageSize: preset.trimSize, seed: 1)
+            var page = Page(origin: layout.origin, textSlots: [
+                TextSlot(frame: layout.textSlotFrames[0], text: StyledText(string: title, pointSizeFactor: points),
+                         isTopAligned: true, isTitle: true),
+                TextSlot(frame: layout.textSlotFrames[1], text: StyledText(string: "", pointSizeFactor: points),
+                         isTopAligned: true)])
+            page.fitTitle(pageSize: preset.trimSize)
+            return page
+        }
+        let short = try page("Rides"), long = try page("Painted horses and other rides of the northern fairs, 1890 to 1914")
+        for page in [short, long] {
+            #expect(abs(page.textSlots[1].frame.y - page.textSlots[0].frame.maxY - 0.02) < 1e-9)
+            #expect(abs(page.textSlots[1].frame.maxY - 0.9) < 1e-9)
+        }
+        #expect(short.textSlots[0].frame.height < 1.6 * points)
+        #expect(long.textSlots[0].frame.height > 2.2 * points)
+
+        // A text box somewhere else on the page stays where it is.
+        var moved = short
+        moved.textSlots[1].frame.x += 0.1
+        let before = moved
+        moved.fitTitle(pageSize: preset.trimSize)
+        #expect(moved == before)
     }
 }

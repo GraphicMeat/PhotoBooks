@@ -3,11 +3,14 @@
 public enum TextRole: Sendable, Equatable {
     case title, body
 
+    /// A book face, on every Mac, iPhone and iPad.
+    public static let fontName = "Baskerville"
+
     /// Sizes are print points, so a small book gets readable text too.
     public func style(pageHeight: Double) -> TextStyle {
         switch self {
-        case .title: TextStyle(pointSizeFactor: 28 / (pageHeight * 72))
-        case .body: TextStyle(pointSizeFactor: 11 / (pageHeight * 72))
+        case .title: TextStyle(fontName: Self.fontName, pointSizeFactor: 28 / (pageHeight * 72))
+        case .body: TextStyle(fontName: Self.fontName, pointSizeFactor: 12 / (pageHeight * 72))
         }
     }
 }
@@ -17,37 +20,40 @@ public enum TextRole: Sendable, Equatable {
 enum TextLayouts {
 
     /// `texts` = how many texts the page has: two need a title box each time.
-    static func candidates(aspects: [Double], pageAspect: Double, pageHeight: Double, style: BookStyle,
+    static func candidates(aspects: [Double], pageSize: SizeInches, style: BookStyle,
                            seed: UInt64, texts: Int) -> [LayoutCandidate] {
         guard !aspects.isEmpty else {
-            return [candidate(boxes: [], [(.body, textPage(style))], seed: seed),
-                    opener(style: style, pageHeight: pageHeight, seed: seed)]
+            return [candidate(boxes: [], [(.body, column(style, pageSize, from: 0))], seed: seed),
+                    opener(style: style, pageSize: pageSize, seed: seed)]
         }
         let page = NormRect.full.inset(by: style.pageMargin)
-        let tiles = TextTiles.arrangements(aspects: aspects, page: page, pageAspect: pageAspect,
+        let tiles = TextTiles.arrangements(aspects: aspects, page: page, pageAspect: pageSize.aspectRatio,
                                            gutter: style.gutter, limit: 10)
         // The tallest text tiles also come with a title on top.
         let titled = texts > 1 ? tiles : Array(tiles.sorted { $0.text.height > $1.text.height }.prefix(3))
         return tiles.map { candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed) }
-            + titled.map { self.titled($0.text, boxes: $0.photos, style: style, pageHeight: pageHeight, seed: seed) }
+            + titled.map { self.titled($0.text, boxes: $0.photos, style: style, pageHeight: pageSize.height, seed: seed) }
     }
 
     /// A chapter's opening page: its title a little down the page, above room
     /// for an intro.
-    static func opener(style: BookStyle, pageHeight: Double, seed: UInt64) -> LayoutCandidate {
-        titled(column(style, from: 0.25), boxes: [], style: style, pageHeight: pageHeight, seed: seed)
+    static func opener(style: BookStyle, pageSize: SizeInches, seed: UInt64) -> LayoutCandidate {
+        titled(column(style, pageSize, from: 0.25), boxes: [], style: style, pageHeight: pageSize.height, seed: seed)
     }
 
-    /// The contents page: the title, and the list under it.
-    static func contents(style: BookStyle, pageHeight: Double) -> LayoutCandidate {
-        titled(column(style, from: 0), boxes: [], style: style, pageHeight: pageHeight, seed: 0)
+    /// The contents page: the title, and the list under it. A short list starts
+    /// a little down the page, like a chapter.
+    static func contents(style: BookStyle, pageSize: SizeInches, chapters: Int) -> LayoutCandidate {
+        titled(column(style, pageSize, from: chapters <= 8 ? 0.25 : 0), boxes: [], style: style, pageHeight: pageSize.height, seed: 0)
     }
 
-    /// A column of readable width in the middle of the page.
-    private static func column(_ style: BookStyle, from top: Double) -> NormRect {
-        let page = textPage(style)
-        return NormRect(x: page.x + page.width * 0.2, y: page.y + page.height * top,
-                        width: page.width * 0.6, height: page.height * (1 - top))
+    /// A column in the middle of the page, no wider than a line reads well:
+    /// about 70 letters.
+    private static func column(_ style: BookStyle, _ pageSize: SizeInches, from top: Double) -> NormRect {
+        let page = NormRect.full.inset(by: style.pageMargin * 2)
+        let width = min(page.width, 5.25 / pageSize.width)
+        return NormRect(x: (1 - width) / 2, y: page.y + page.height * top,
+                        width: width, height: page.height * (1 - top))
     }
 
     /// `area` with room for two title lines on top, and the text under it.
@@ -60,10 +66,6 @@ enum TextLayouts {
             (.title, NormRect(x: area.x, y: area.y, width: area.width, height: height)),
             (.body, NormRect(x: area.x, y: bodyY, width: area.width, height: area.maxY - bodyY)),
         ], seed: seed)
-    }
-
-    private static func textPage(_ style: BookStyle) -> NormRect {
-        NormRect.full.inset(by: style.pageMargin * 2)
     }
 
     private static func candidate(boxes: [NormRect], _ texts: [(TextRole, NormRect)],

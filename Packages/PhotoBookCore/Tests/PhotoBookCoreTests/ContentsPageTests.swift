@@ -103,7 +103,7 @@ import Testing
         let slot = try #require(book.pages[1].textSlots.last), points = try listPoints(book)
         let perLine = slot.frame.width * preset.trimSize.width * 72 / (points * 0.5)
         let lines = contents(book).reduce(0.0) { $0 + (Double($1.count) / perLine).rounded(.up) }
-        return lines * points * 1.3 <= slot.frame.height * preset.trimSize.height * 72
+        return lines * points * 1.5 <= slot.frame.height * preset.trimSize.height * 72
     }
 
     @Test func shortContentsAreSetAt18Points() throws {
@@ -118,7 +118,7 @@ import Testing
         #expect(contents(book).count == chapters)
         #expect(try listFits(book))
         // Shrinks no further than it must.
-        #expect(try listPoints(book) >= (letters <= 60 ? 9.5 : 6))
+        #expect(try listPoints(book) >= (letters <= 40 ? 9 : 6))
     }
 
     @Test func contentsShrinkWhenChaptersAreAddedButKeepAChosenSize() throws {
@@ -138,5 +138,11 @@ import Testing
         book.refreshContents()
         #expect(contents(book).count == 24)
         #expect(try listFits(book))
+    }
+
+    @Test func shortContentsStartLowerOnThePage() throws {
+        func top(_ chapters: Int) -> Double { book((0..<chapters).flatMap { photos("C\($0)", 1) }).pages[1].textSlots[0].frame.y }
+        #expect(top(6) > 0.25)
+        #expect(abs(top(20) - 0.1) < 1e-9)
     }
 }

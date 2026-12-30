@@ -15,8 +15,9 @@ enum PDFText {
     /// `pointSizeFactor × renderHeight` via `SlotGeometry.fontPoints` —
     /// `renderHeight` is the page's render height in points (trim height
     /// × 72 for print), the same convention the screen renderer uses.
-    static func attributedString(for text: StyledText, style: BookStyle,
-                                 renderHeight: Double) -> NSAttributedString {
+    /// `lineHeight` is in ems (`TextSlot.lineHeight`); nil = the font's own.
+    static func attributedString(for text: StyledText, style: BookStyle, renderHeight: Double,
+                                 lineHeight: Double? = nil) -> NSAttributedString {
         let size = SlotGeometry.fontPoints(factor: text.pointSizeFactor,
                                            renderHeight: renderHeight)
         let name = text.fontName.isEmpty ? style.defaultFontName : text.fontName
@@ -30,12 +31,18 @@ enum PDFText {
         case .center: .center
         case .trailing: .right
         }
-        let paragraphStyle = withUnsafeMutableBytes(of: &alignment) { raw in
-            var setting = CTParagraphStyleSetting(
-                spec: .alignment,
-                valueSize: MemoryLayout<CTTextAlignment>.size,
-                value: raw.baseAddress!)
-            return CTParagraphStyleCreate(&setting, 1)
+        // Added between lines, so the first one stays at the top of the box.
+        let natural = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
+        var spacing = lineHeight.map { max(0, CGFloat($0 * size) - natural) } ?? 0
+        let paragraphStyle = withUnsafeBytes(of: &alignment) { alignment in
+            withUnsafeBytes(of: &spacing) { spacing in
+                CTParagraphStyleCreate([
+                    CTParagraphStyleSetting(spec: .alignment, valueSize: alignment.count,
+                                            value: alignment.baseAddress!),
+                    CTParagraphStyleSetting(spec: .lineSpacingAdjustment, valueSize: spacing.count,
+                                            value: spacing.baseAddress!),
+                ], 2)
+            }
         }
 
         return NSAttributedString(string: text.string, attributes: [
@@ -66,11 +73,22 @@ enum PDFText {
     /// exactly `suggested` so the frame is tightly sized to the text, clip to
     /// the slot, then counter-flip locally around the frame rect because Core
     /// Text draws in bottom-left-origin coordinates, and `CTFrameDraw`.
-    /// `topAligned` body text skips the centering offset.
+    /// `topAligned` body text skips the centering offset, and its capitals
+    /// touch the top of the box, level with the photos beside it.
     static func draw(_ text: StyledText, style: BookStyle, slotRect: CGRect,
-                     renderHeight: Double, topAligned: Bool = false, in context: CGContext) {
+                     renderHeight: Double, topAligned: Bool = false,
+                     lineHeight: Double? = nil, in context: CGContext) {
         guard !text.string.isEmpty, slotRect.width > 0, slotRect.height > 0 else { return }
-        let attributed = attributedString(for: text, style: style, renderHeight: renderHeight)
+        let attributed = attributedString(for: text, style: style, renderHeight: renderHeight,
+                                          lineHeight: lineHeight)
+        var slotRect = slotRect
+        if topAligned {
+            let font = attributed.attribute(NSAttributedString.Key(kCTFontAttributeName as String),
+                                            at: 0, effectiveRange: nil) as! CTFont
+            let above = CTFontGetAscent(font) - CTFontGetCapHeight(font)
+            slotRect.origin.y -= above
+            slotRect.size.height += above
+        }
         let suggested = suggestedHeight(of: attributed, constrainedToWidth: slotRect.width)
         let spare = max(0, slotRect.height - suggested)
         let frameRect = CGRect(x: slotRect.minX, y: slotRect.minY + (topAligned ? 0 : spare / 2),

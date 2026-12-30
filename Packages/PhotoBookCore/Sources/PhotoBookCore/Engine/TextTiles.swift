@@ -46,7 +46,7 @@ enum TextTiles {
         let column = tile.text.width / page.width
         return min(1, evenness(tile) * 1.5) * 0.5
             - abs(text - 0.28)
-            - max(0, column - 0.55)
+            - max(0, column - 0.5)
     }
 
     /// The smallest photo's share of the average size: 1 = all the same.
@@ -70,6 +70,9 @@ enum TextTiles {
 
     private struct Search {
         let aspects: [Double], page: NormRect, pageAspect: Double, gutter: Double
+        /// `gutter` is a share of the shorter side: the same width both ways.
+        var gapX: Double { gutter / max(1, pageAspect) }
+        var gapY: Double { gutter * min(1, pageAspect) }
         var found: [Tile] = []
 
         /// Cuts blocks off `rect` until no photo is left.
@@ -99,8 +102,8 @@ enum TextTiles {
         }
 
         private func inset(_ r: NormRect, _ sides: Set<Side>) -> NormRect {
-            let left = sides.contains(.left) ? gutter : 0, right = sides.contains(.right) ? gutter : 0
-            let top = sides.contains(.top) ? gutter : 0, bottom = sides.contains(.bottom) ? gutter : 0
+            let left = sides.contains(.left) ? gapX : 0, right = sides.contains(.right) ? gapX : 0
+            let top = sides.contains(.top) ? gapY : 0, bottom = sides.contains(.bottom) ? gapY : 0
             return NormRect(x: r.x + left, y: r.y + top, width: r.width - left - right, height: r.height - top - bottom)
         }
 
@@ -109,36 +112,37 @@ enum TextTiles {
         private func block(_ photos: Range<Int>, lines: Int, on side: Side,
                            of rect: NormRect) -> ([NormRect], NormRect)? {
             let isRows = side == .left || side == .right
+            let gap = isRows ? gapX : gapY, lineGap = isRows ? gapY : gapX
             // Along the line a photo is `ratio` times as long as the line is thick.
             let ratios = aspects[photos].map { isRows ? $0 / pageAspect : pageAspect / $0 }
             let groups = balanced(ratios, lines: lines)
             // Every line is as long as the block, and together they fill the side.
             let full = isRows ? rect.height : rect.width
             let sums = groups.map { $0.reduce(0, +) }
-            let gaps = groups.map { Double($0.count - 1) * gutter }
-            let length = (full - Double(lines - 1) * gutter + zip(gaps, sums).map { $0 / $1 }.reduce(0, +))
+            let gaps = groups.map { Double($0.count - 1) * gap }
+            let length = (full - Double(lines - 1) * lineGap + zip(gaps, sums).map { $0 / $1 }.reduce(0, +))
                 / sums.map { 1 / $0 }.reduce(0, +)
-            let room = (isRows ? rect.width : rect.height) - length - gutter
+            let room = (isRows ? rect.width : rect.height) - length - gap
             guard room > 0 else { return nil }
 
             let x = side == .right ? rect.maxX - length : rect.x
             let y = side == .bottom ? rect.maxY - length : rect.y
             var boxes: [NormRect] = [], across = 0.0
-            for (group, (gap, sum)) in zip(groups, zip(gaps, sums)) {
-                let thickness = (length - gap) / sum
+            for (group, (gaps, sum)) in zip(groups, zip(gaps, sums)) {
+                let thickness = (length - gaps) / sum
                 var along = 0.0
                 for ratio in group {
                     let size = ratio * thickness
                     boxes.append(isRows
                         ? NormRect(x: x + along, y: y + across, width: size, height: thickness)
                         : NormRect(x: x + across, y: y + along, width: thickness, height: size))
-                    along += size + gutter
+                    along += size + gap
                 }
-                across += thickness + gutter
+                across += thickness + lineGap
             }
             return (boxes, NormRect(
-                x: side == .left ? rect.x + length + gutter : rect.x,
-                y: side == .top ? rect.y + length + gutter : rect.y,
+                x: side == .left ? rect.x + length + gapX : rect.x,
+                y: side == .top ? rect.y + length + gapY : rect.y,
                 width: isRows ? room : rect.width, height: isRows ? rect.height : room))
         }
 

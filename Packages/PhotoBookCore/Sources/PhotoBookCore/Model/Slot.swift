@@ -134,4 +134,11 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
         self.isContents = isContents
         self.isTitle = isTitle
     }
+
+    /// Line height in ems. nil = the font's own, as captions have; the text
+    /// of a text layout is set wider, the way books are.
+    public var lineHeight: Double? {
+        guard isTopAligned == true else { return nil }
+        return isTitle == true ? 1.15 : isContents == true ? 1.5 : 1.4
+    }
 }

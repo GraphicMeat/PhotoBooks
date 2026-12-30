@@ -309,7 +309,7 @@ public struct BookEngine: Sendable {
     public func addContentsPage(to book: inout Book, title: String, preset: PrintPreset,
                                 nextID: () -> UUID = { UUID() }) {
         var page = makeTitledPage(title: title, preset: preset, style: book.style,
-                                  isContents: true, nextID: nextID)
+                                  contentsOf: book.pages.count { $0.chapterTitle != nil }, nextID: nextID)
         // Large for a short list; `refreshContents` shrinks a long one to fit.
         page.textSlots[1].text.pointSizeFactor = 18 / (preset.trimSize.height * 72)
         book.pages.insert(page, at: book.pages.first?.role == .cover ? 1 : 0)
@@ -320,20 +320,21 @@ public struct BookEngine: Sendable {
     /// holds the contents. Locked like any written text, so no rebuild flows
     /// photos across it.
     private func makeTitledPage(title: String, preset: PrintPreset, style: BookStyle,
-                                isContents: Bool = false, nextID: () -> UUID) -> Page {
-        let height = preset.trimSize.height
-        let layout = isContents ? TextLayouts.contents(style: style, pageHeight: height)
-            : TextLayouts.opener(style: style, pageHeight: height, seed: 0)
+                                contentsOf chapters: Int? = nil, nextID: () -> UUID) -> Page {
+        let layout = chapters.map { TextLayouts.contents(style: style, pageSize: preset.trimSize, chapters: $0) }
+            ?? TextLayouts.opener(style: style, pageSize: preset.trimSize, seed: 0)
         let pageID = nextID()
         let slots = zip(layout.textRoles, layout.textSlotFrames).map { role, frame -> TextSlot in
             let isBody = role == .body
             let text = StyledText(string: isBody ? "" : title,
-                                  style: role.style(pageHeight: height))
+                                  style: role.style(pageHeight: preset.trimSize.height))
             return TextSlot(id: nextID(), frame: frame, text: text, isLocked: true,
-                            isTopAligned: true, isContents: isBody && isContents ? true : nil,
+                            isTopAligned: true, isContents: isBody && chapters != nil ? true : nil,
                             isTitle: isBody ? nil : true)
         }
-        return Page(id: pageID, origin: layout.origin, textSlots: slots)
+        var page = Page(id: pageID, origin: layout.origin, textSlots: slots)
+        page.fitTitle(pageSize: preset.trimSize)
+        return page
     }
 
     /// The back cover: a full-bleed hero, no text (the title lives on the front
@@ -757,8 +758,7 @@ public struct BookEngine: Sendable {
             aspects: page.photoSlots.compactMap { slot in
                 slot.photoID.map { library[$0]?.ref.aspectRatio ?? 1 }
             },
-            pageAspect: preset.trimSize.aspectRatio, pageHeight: preset.trimSize.height,
-            style: book.style, seed: Self.stableSeed(for: pageID), texts: written)
+            pageSize: preset.trimSize, style: book.style, seed: Self.stableSeed(for: pageID), texts: written)
             .filter { $0.textSlotFrames.count >= written }
     }
 

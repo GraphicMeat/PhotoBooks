@@ -8,6 +8,35 @@ extension Page {
         let title = slot.text.string.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return title.isEmpty ? nil : title
     }
+
+    /// Makes the title's box as tall as its lines, and moves the text under it
+    /// up or down to follow. Leaves boxes the user has moved apart alone.
+    public mutating func fitTitle(pageSize: SizeInches) {
+        guard let t = textSlots.firstIndex(where: { $0.isTitle == true }),
+              let b = textSlots.firstIndex(where: { $0.isTopAligned == true && $0.isTitle != true }) else { return }
+        let title = textSlots[t].frame, body = textSlots[b].frame, gap = body.y - title.maxY
+        guard abs(title.x - body.x) < 1e-6, abs(title.width - body.width) < 1e-6, gap > -1e-6, gap < 0.05 else { return }
+        let factor = textSlots[t].text.pointSizeFactor
+        guard factor > 0, !textSlots[t].text.string.isEmpty else { return }
+        let room = title.width * pageSize.aspectRatio / factor      // ems in a line
+        var lines = 1.0, used = 0.0
+        for word in textSlots[t].text.string.split(whereSeparator: \.isWhitespace) {
+            let width = Self.emWidth(word)
+            if used > 0, used + 0.3 + width > room { lines += 1; used = 0 }
+            used += (used > 0 ? 0.3 : 0) + width
+        }
+        let height = min((lines * 1.15 + 0.15) * factor, (body.maxY - title.y) * 0.5)
+        textSlots[t].frame.height = height
+        textSlots[b].frame.y = title.y + height + gap
+        textSlots[b].frame.height = body.maxY - textSlots[b].frame.y
+    }
+
+    /// About how wide a line of text runs: ideographs are square, capitals wide.
+    static func emWidth(_ line: Substring) -> Double {
+        line.reduce(0) { width, character in
+            width + (character.unicodeScalars.first!.value >= 0x2E80 ? 1 : character.isUppercase ? 0.75 : 0.55)
+        }
+    }
 }
 
 extension Book {
@@ -50,20 +79,15 @@ extension Book {
     private func shrinkToFit(_ slot: inout TextSlot) {
         guard let trim = PresetLibrary.preset(id: presetID)?.trimSize else { return }
         let boxWidth = slot.frame.width * trim.width * 72, boxHeight = slot.frame.height * trim.height * 72
-        // Line widths in em: ideographs are square, capitals wide.
-        let widths = slot.text.string.split(separator: "\n").map { line in
-            line.reduce(0.0) { width, character in
-                width + (character.unicodeScalars.first!.value >= 0x2E80 ? 1 : character.isUppercase ? 0.75 : 0.55)
-            }
-        }
+        let widths = slot.text.string.split(separator: "\n").map(Page.emWidth), leading = slot.lineHeight ?? 1.35
         func fits(_ points: Double) -> Bool {
             let lines = widths.map { width -> Double in
                 let share = width * points / boxWidth
                 // Wrapped lines break between words, so they fill less.
                 return share <= 1 ? 1 : (share * 1.1).rounded(.up)
             }
-            if points > 11, lines.contains(where: { $0 > 1 }) { return false }
-            return lines.reduce(0, +) * points * 1.35 <= boxHeight
+            if points > 12, lines.contains(where: { $0 > 1 }) { return false }
+            return lines.reduce(0, +) * points * leading <= boxHeight
         }
         let current = slot.text.pointSizeFactor * trim.height * 72
         var points = current
@@ -84,7 +108,7 @@ extension Book {
         // At most 9 print points, less where a small book has a thin margin.
         let height = PresetLibrary.preset(id: presetID)?.trimSize.height ?? 8
         return TextSlot(id: page.id, frame: frame, text: StyledText(
-            string: "\(pageNumber(at: index))",
+            string: "\(pageNumber(at: index))", fontName: TextRole.fontName,
             pointSizeFactor: min(9 / (height * 72), style.pageMargin * 0.4), alignment: .center))
     }
 }

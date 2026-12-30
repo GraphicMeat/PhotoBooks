@@ -118,21 +118,27 @@ struct TextSlotContent: View {
     let size: CGSize
     let renderHeight: Double
     var isTopAligned = false
+    var lineHeight: Double?
 
     var body: some View {
         let printHeight = PresetLibrary.preset(id: book.presetID)
             .map { $0.trimSize.height * PDFExporter.pointsPerInch } ?? renderHeight
         let scale = renderHeight / printHeight
-        Canvas { context, size in
+        // Top-aligned text has its capitals at the top of the box; taller
+        // letters and accents reach over it, where a canvas would cut them.
+        let above = isTopAligned ? text.pointSizeFactor * renderHeight : 0
+        Canvas { context, _ in
             guard scale > 0 else { return }
             context.scaleBy(x: scale, y: scale)
             context.withCGContext { cgContext in
                 PDFText.draw(text, style: book.style,
-                             slotRect: CGRect(x: 0, y: 0, width: size.width / scale, height: size.height / scale),
-                             renderHeight: printHeight, topAligned: isTopAligned, in: cgContext)
+                             slotRect: CGRect(x: 0, y: above / scale, width: size.width / scale, height: size.height / scale),
+                             renderHeight: printHeight, topAligned: isTopAligned,
+                             lineHeight: lineHeight, in: cgContext)
             }
         }
-        .frame(width: size.width, height: size.height)
+        .frame(width: size.width, height: size.height + above)
+        .padding(.top, -above)
         // A canvas says nothing to VoiceOver by itself.
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: text.string))
@@ -419,7 +425,7 @@ public struct PageView: View {
                                 book: book,
                                 size: effectiveRect.size,
                                 renderHeight: Double(proxy.size.height),
-                                isTopAligned: slot.isTopAligned == true)
+                                isTopAligned: slot.isTopAligned == true, lineHeight: slot.lineHeight)
                     .overlay {
                         // Screen only: an empty box of a text layout would be invisible.
                         if interactions != nil, page.hasTextLayout, slot.text.string.isEmpty {
@@ -571,7 +577,7 @@ struct PageSnapshotView: View {
                             book: book,
                             size: rect.size,
                             renderHeight: Double(renderSize.height),
-                            isTopAligned: slot.isTopAligned == true)
+                            isTopAligned: slot.isTopAligned == true, lineHeight: slot.lineHeight)
         }
         .overlay { PageNumberView(page: page, book: book, renderSize: renderSize) }
     }

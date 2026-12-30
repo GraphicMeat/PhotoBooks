@@ -166,9 +166,11 @@ public enum EditMutations {
     /// Commits a text editor result; the slot locks (manual edit).
     public static func setText(in book: inout Book, slotID: UUID, text: StyledText) {
         guard let location = locateTextSlot(slotID, in: book) else { return }
+        let pageSize = PresetLibrary.preset(id: book.presetID)?.trimSize
         book.updatePage(at: location.page) {
             $0.textSlots[location.slotIndex].text = text
             $0.textSlots[location.slotIndex].isLocked = true
+            if $0.textSlots[location.slotIndex].isTitle == true, let pageSize { $0.fitTitle(pageSize: pageSize) }
         }
     }
 
@@ -297,6 +299,7 @@ public enum EditMutations {
 
         page.photoSlots = newPhotoSlots
         page.textSlots = newTextSlots
+        page.fitTitle(pageSize: pageSize)
         page.origin = candidate.origin
         book.pages[pageIndex] = page
     }

@@ -120,7 +120,8 @@ public enum Preflight {
         let frame = SlotGeometry.rect(for: slot.frame, in: trimPoints)
         guard frame.width > 0, frame.height > 0 else { return false }
         let attributed = PDFText.attributedString(for: slot.text, style: style,
-                                                  renderHeight: trimPoints.height)
+                                                  renderHeight: trimPoints.height,
+                                                  lineHeight: slot.lineHeight)
         let suggested = PDFText.suggestedHeight(of: attributed,
                                                 constrainedToWidth: frame.width)
         return suggested > frame.height + 0.5
