@@ -151,6 +151,7 @@ public struct FontNotice: View {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(missing.isEmpty ? Color.primary.opacity(0.06) : .yellow.opacity(0.25))
+            .background(.background)  // or the text lies on the canvas color
         }
     }
 

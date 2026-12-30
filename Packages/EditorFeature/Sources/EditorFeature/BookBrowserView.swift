@@ -183,6 +183,7 @@ public struct BookBrowserView: View {
                 splitBrowser
             } else {
                 compactBrowser
+                    .safeAreaInset(edge: .top, spacing: 0) { FontNotice(fonts: book.fontNames) }
             }
             #endif
         }
@@ -193,7 +194,6 @@ public struct BookBrowserView: View {
             if sizeClass != .compact { zoomedPage = nil }
         }
         #endif
-        .safeAreaInset(edge: .top, spacing: 0) { FontNotice(fonts: book.fontNames) }
         .environment(editor)
         .onAppear {
             editor.undoManager = undoManager
@@ -502,6 +502,8 @@ public struct BookBrowserView: View {
         let spreadIndex = SpreadPairing.spreadIndex(for: book.pages, pageIndex: pageIndex)
         let spread = spreads.indices.contains(spreadIndex) ? spreads[spreadIndex] : spreads.last
         return VStack(spacing: 0) {
+            // In this column, not over the split view: there it covered the sidebar.
+            FontNotice(fonts: book.fontNames)
             if let spread {
                 let isCoverSpread: Bool = spread.left == nil
                     && spread.right.map { book.pages[$0].role == .cover } == true
@@ -1021,6 +1023,7 @@ public struct BookBrowserView: View {
             .padding(10)
             .frame(maxWidth: .infinity)
             .background(.yellow.opacity(0.25))
+            .background(.background)  // or the text lies on the canvas color
             .accessibilityIdentifier("missing-photos-banner")
         }
     }
