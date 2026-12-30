@@ -36,10 +36,40 @@ extension Book {
             String(repeating: "\u{2007}", count: width - $0.number.count) + $0.number + "\u{2003}" + $0.title
         }.joined(separator: "\n")
         for p in pages.indices {
-            for s in pages[p].textSlots.indices where pages[p].textSlots[s].isContents == true {
+            for s in pages[p].textSlots.indices where pages[p].textSlots[s].isContents == true
+                && pages[p].textSlots[s].text.string != text {
                 pages[p].textSlots[s].text.string = text
+                shrinkToFit(&pages[p].textSlots[s])
             }
         }
+    }
+
+    /// Sets a list smaller until all of it fits its box, so no chapter is cut
+    /// off. Above body size a line may not wrap either. Never sets it larger.
+    /// shortcut: widths are estimated, since this package has no fonts; measure
+    /// in the render package if a wide font still overflows (the badge warns).
+    private func shrinkToFit(_ slot: inout TextSlot) {
+        guard let trim = PresetLibrary.preset(id: presetID)?.trimSize else { return }
+        let boxWidth = slot.frame.width * trim.width * 72, boxHeight = slot.frame.height * trim.height * 72
+        // Line widths in em: ideographs are square, capitals wide.
+        let widths = slot.text.string.split(separator: "\n").map { line in
+            line.reduce(0.0) { width, character in
+                width + (character.unicodeScalars.first!.value >= 0x2E80 ? 1 : character.isUppercase ? 0.75 : 0.55)
+            }
+        }
+        func fits(_ points: Double) -> Bool {
+            let lines = widths.map { width -> Double in
+                let share = width * points / boxWidth
+                // Wrapped lines break between words, so they fill less.
+                return share <= 1 ? 1 : (share * 1.1).rounded(.up)
+            }
+            if points > 11, lines.contains(where: { $0 > 1 }) { return false }
+            return lines.reduce(0, +) * points * 1.35 <= boxHeight
+        }
+        let current = slot.text.pointSizeFactor * trim.height * 72
+        var points = current
+        while points > 6, !fits(points) { points -= 0.5 }
+        if points < current { slot.text.pointSizeFactor = points / (trim.height * 72) }
     }
 
     /// The number printed in the page's bottom margin. Only a book with a

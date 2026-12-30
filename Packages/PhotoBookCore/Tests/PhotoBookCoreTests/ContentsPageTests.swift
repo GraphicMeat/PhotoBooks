@@ -93,15 +93,50 @@ import Testing
         #expect(book.pageNumberSlot(for: book.pages[3]) == nil)
     }
 
-    @Test func shortContentsAreSetLargerThanLongOnes() throws {
-        func points(chapters: Int) throws -> Double {
-            let book = book((0..<chapters).flatMap { photos("Chapter \($0)", 1) })
-            let slot = try #require(book.pages[1].textSlots.last)
-            // The list always fits its box, at about 1.3 lines per line of type.
-            #expect(Double(chapters) * slot.text.pointSizeFactor * 1.3 <= slot.frame.height)
-            return slot.text.pointSizeFactor * preset.trimSize.height * 72
+    private func listPoints(_ book: Book) throws -> Double {
+        let slot = try #require(book.pages[1].textSlots.last)
+        return slot.text.pointSizeFactor * preset.trimSize.height * 72
+    }
+
+    /// Lines the list takes at about 0.5 em a character, against its box.
+    private func listFits(_ book: Book) throws -> Bool {
+        let slot = try #require(book.pages[1].textSlots.last), points = try listPoints(book)
+        let perLine = slot.frame.width * preset.trimSize.width * 72 / (points * 0.5)
+        let lines = contents(book).reduce(0.0) { $0 + (Double($1.count) / perLine).rounded(.up) }
+        return lines * points * 1.3 <= slot.frame.height * preset.trimSize.height * 72
+    }
+
+    @Test func shortContentsAreSetAt18Points() throws {
+        #expect(abs(try listPoints(book(["Rides", "Stalls", "Signs"].flatMap { photos($0, 1) })) - 18) < 1e-9)
+    }
+
+    @Test(arguments: [8, 12, 14, 16, 18, 20, 24], [10, 40, 60, 100])
+    func contentsFitTheirBox(chapters: Int, letters: Int) throws {
+        let book = book((0..<chapters).flatMap {
+            photos("\($0) " + String(repeating: "fair ", count: letters / 5), 1)
+        })
+        #expect(contents(book).count == chapters)
+        #expect(try listFits(book))
+        // Shrinks no further than it must.
+        #expect(try listPoints(book) >= (letters <= 60 ? 9.5 : 6))
+    }
+
+    @Test func contentsShrinkWhenChaptersAreAddedButKeepAChosenSize() throws {
+        var book = book(["Rides", "Stalls", "Signs"].flatMap { photos($0, 1) })
+        let small = 9 / (preset.trimSize.height * 72)
+        var chosen = book
+        chosen.pages[1].textSlots[1].text.pointSizeFactor = small
+        chosen.refreshContents()
+        #expect(chosen.pages[1].textSlots[1].text.pointSizeFactor == small)
+
+        let opener = book.pages[openerNumber("Rides", in: book)]
+        for number in 0..<21 {
+            var page = Page(origin: opener.origin, textSlots: opener.textSlots)
+            page.textSlots[0].text.string = "Another chapter of the fair \(number)"
+            book.pages.append(page)
         }
-        #expect(abs(try points(chapters: 3) - 18) < 1e-9)
-        #expect(try points(chapters: 24) < 14)
+        book.refreshContents()
+        #expect(contents(book).count == 24)
+        #expect(try listFits(book))
     }
 }

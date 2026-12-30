@@ -310,12 +310,8 @@ public struct BookEngine: Sendable {
                                 nextID: () -> UUID = { UUID() }) {
         var page = makeTitledPage(title: title, preset: preset, style: book.style,
                                   isContents: true, nextID: nextID)
-        // A short list is set larger, up to 18 print points; a long one keeps
-        // the size that fits it, with body size as the floor.
-        let chapters = Double(max(1, book.pages.count { $0.chapterTitle != nil }))
-        page.textSlots[1].text.pointSizeFactor = max(
-            page.textSlots[1].text.pointSizeFactor,
-            min(18 / (preset.trimSize.height * 72), page.textSlots[1].frame.height / (chapters * 1.4)))
+        // Large for a short list; `refreshContents` shrinks a long one to fit.
+        page.textSlots[1].text.pointSizeFactor = 18 / (preset.trimSize.height * 72)
         book.pages.insert(page, at: book.pages.first?.role == .cover ? 1 : 0)
         book.refreshContents()
     }

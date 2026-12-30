@@ -294,6 +294,8 @@ struct SlotEditingModifier: ViewModifier {
     var identifierPrefix: String = ""
     let isLocked: Bool
     let isHighlighted: Bool
+    /// Height free above a text box. Its lock sits there, not on the words.
+    var textBadgeRoom: CGFloat = 24
     let interactions: PageEditingInteractions?
 
     func body(content: Content) -> some View {
@@ -312,8 +314,8 @@ struct SlotEditingModifier: ViewModifier {
                             .padding(3)
                             .background(.black.opacity(0.55), in: Circle())
                             .padding(4)
-                            // Above a text box, or it would hide the last words of a line.
-                            .offset(y: kind == .text ? -24 : 0)
+                            .scaleEffect(kind == .text ? min(1, max(0.5, textBadgeRoom / 24)) : 1, anchor: .topTrailing)
+                            .offset(y: kind == .text ? -min(24, textBadgeRoom) : 0)
                             .accessibilityHidden(true)
                     }
                 }
@@ -435,6 +437,8 @@ public struct PageView: View {
                         identifierPrefix: slotIdentifierPrefix,
                         isLocked: slot.isLocked,
                         isHighlighted: slot.id == highlightedSlotID,
+                        // The page margin, less where the box starts higher.
+                        textBadgeRoom: min(effectiveRect.minY, proxy.size.height * 0.05),
                         interactions: interactions))
                     .anchorPreference(key: SelectedSlotBoundsKey.self, value: .bounds) {
                         slot.id == highlightedSlotID ? $0 : nil
