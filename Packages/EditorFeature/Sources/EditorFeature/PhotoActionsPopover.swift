@@ -99,6 +99,7 @@ struct PhotoActionsPopover: View {
                         action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
+                .fixedSize()    // on iPhone and iPad the names broke into two lines
                 .padding(4)
                 .contentShape(Rectangle())
         }
