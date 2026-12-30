@@ -79,4 +79,58 @@ import Testing
         let slot = model.book.page(at: loc!.page)!.textSlots[loc!.slotIndex]
         #expect(slot.frame == placed)                         // untouched
     }
+
+    // MARK: Text pages and text layouts
+
+    @Test func addTextPageSelectsItAndOpensTheLongTextEditor() throws {
+        let (model, undo) = makeModel()
+        model.selectPage(EditMutationsTests.page1ID)
+        let before = model.book
+        model.addTextPage()
+
+        #expect(model.book.pages.count == before.pages.count + 1)
+        let page = model.book.pages[2]
+        #expect(model.selectedPageID == page.id)
+        #expect(model.selectedTextSlotID == page.textSlots.first?.id)
+        let context = try #require(model.textEditingContext)
+        #expect(context.isLongText)
+        undo.undo()
+        #expect(model.book == before)
+    }
+
+    @Test func captionsKeepTheShortEditor() {
+        let (model, _) = makeModel()
+        model.addTextSlot(toPageID: EditMutationsTests.page1ID)
+        #expect(model.textEditingContext?.isLongText == false)
+    }
+
+    @Test func textLayoutsStayOfferedOnceThePageHasText() throws {
+        let (model, _) = makeModel()
+        model.selectPage(EditMutationsTests.page1ID)
+        let layout = try #require(model.textLayoutOptions.first)
+        model.applyTextLayout(layout)
+        #expect(model.book.pages[1].textSlots.map(\.frame) == layout.textSlotFrames)
+        #expect(model.layoutOptionsByCount.isEmpty)        // photo layouts would squeeze the text
+        #expect(model.textLayoutOptions.count == 5)
+    }
+
+    @Test func edgeStyleChangeKeepsWrittenTextInPlace() throws {
+        let (model, _) = makeModel()
+        model.selectPage(EditMutationsTests.page1ID)
+        model.applyTextLayout(try #require(model.textLayoutOptions.last))
+        let slots = model.book.pages[1].textSlots
+        model.setBookEdgeStyle(.tiled)
+        #expect(model.book.pages[1].textSlots == slots)
+    }
+
+    @Test func deleteSelectedPageSelectsItsNeighbor() {
+        let (model, _) = makeModel()
+        model.selectPage(EditMutationsTests.coverPageID)
+        #expect(!model.canDeleteSelectedPage)
+        model.selectPage(EditMutationsTests.page2ID)       // last page
+        #expect(model.canDeleteSelectedPage)
+        model.deleteSelectedPage()
+        #expect(model.selectedPageID == EditMutationsTests.page1ID)
+        #expect(!model.book.pages.contains { $0.id == EditMutationsTests.page2ID })
+    }
 }

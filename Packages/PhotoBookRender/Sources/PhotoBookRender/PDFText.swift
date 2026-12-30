@@ -66,13 +66,14 @@ enum PDFText {
     /// exactly `suggested` so the frame is tightly sized to the text, clip to
     /// the slot, then counter-flip locally around the frame rect because Core
     /// Text draws in bottom-left-origin coordinates, and `CTFrameDraw`.
+    /// `topAligned` body text skips the centering offset.
     static func draw(_ text: StyledText, style: BookStyle, slotRect: CGRect,
-                     renderHeight: Double, in context: CGContext) {
+                     renderHeight: Double, topAligned: Bool = false, in context: CGContext) {
         guard !text.string.isEmpty, slotRect.width > 0, slotRect.height > 0 else { return }
         let attributed = attributedString(for: text, style: style, renderHeight: renderHeight)
         let suggested = suggestedHeight(of: attributed, constrainedToWidth: slotRect.width)
         let spare = max(0, slotRect.height - suggested)
-        let frameRect = CGRect(x: slotRect.minX, y: slotRect.minY + spare / 2,
+        let frameRect = CGRect(x: slotRect.minX, y: slotRect.minY + (topAligned ? 0 : spare / 2),
                                width: slotRect.width, height: slotRect.height - spare)
 
         context.saveGState()

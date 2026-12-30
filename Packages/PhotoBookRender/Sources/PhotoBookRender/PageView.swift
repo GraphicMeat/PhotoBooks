@@ -117,6 +117,7 @@ struct TextSlotContent: View {
     let defaultFontName: String
     let size: CGSize
     let renderHeight: Double
+    var isTopAligned = false
 
     var body: some View {
         let points = SlotGeometry.fontPoints(factor: text.pointSizeFactor, renderHeight: renderHeight)
@@ -126,7 +127,8 @@ struct TextSlotContent: View {
             .foregroundStyle(Color(hex: text.colorHex))
             .multilineTextAlignment(Self.textAlignment(text.alignment))
             .frame(width: size.width, height: size.height,
-                   alignment: Self.frameAlignment(text.alignment))
+                   alignment: Alignment(horizontal: Self.frameAlignment(text.alignment).horizontal,
+                                        vertical: isTopAligned ? .top : .center))
             .clipped()
             // Same contract as `PhotoSlotContent`: taps come from
             // `SlotEditingModifier`, and text that overflows its frame (`.clipped()`
@@ -143,7 +145,7 @@ struct TextSlotContent: View {
         }
     }
 
-    /// Model alignment → frame alignment (horizontal; vertically centered).
+    /// Model alignment → horizontal frame alignment.
     static func frameAlignment(_ alignment: PhotoBookCore.TextAlignment) -> Alignment {
         switch alignment {
         case .leading: .leading
@@ -386,7 +388,17 @@ public struct PageView: View {
                 TextSlotContent(text: slot.text,
                                 defaultFontName: book.style.defaultFontName,
                                 size: effectiveRect.size,
-                                renderHeight: Double(proxy.size.height))
+                                renderHeight: Double(proxy.size.height),
+                                isTopAligned: slot.isTopAligned == true)
+                    .overlay {
+                        // Screen only: an empty box of a text layout would be invisible.
+                        if interactions != nil, page.hasTextLayout, slot.text.string.isEmpty {
+                            Rectangle()
+                                .stroke(.gray, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                                .overlay { Text("Your text", bundle: .module).foregroundStyle(.gray) }
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .modifier(SlotEditingModifier(
                         slotID: slot.id, kind: .text,
                         index: page.textSlots.firstIndex(where: { $0.id == slot.id }) ?? 0,
@@ -525,7 +537,8 @@ struct PageSnapshotView: View {
             TextSlotContent(text: slot.text,
                             defaultFontName: book.style.defaultFontName,
                             size: rect.size,
-                            renderHeight: Double(renderSize.height))
+                            renderHeight: Double(renderSize.height),
+                            isTopAligned: slot.isTopAligned == true)
         }
     }
 

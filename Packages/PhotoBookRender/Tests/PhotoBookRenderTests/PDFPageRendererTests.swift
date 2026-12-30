@@ -154,4 +154,26 @@ import Testing
         context.fill(CGRect(x: 0, y: 0, width: width, height: height / 2))           // bottom half blue
         return context.makeImage()!
     }
+
+    /// Body text starts at the top of its box in the PDF; a caption stays
+    /// centered. Probed as the first and last inked rows of a full-page box.
+    @Test func bodyTextStartsAtTheTopCaptionStaysCentered() async throws {
+        func inkedRows(topAligned: Bool?) async throws -> [Int] {
+            var book = ExportFixtures.book(standardCount: 1)
+            book.pages[1].photoSlots = []
+            book.pages[1].textSlots = [TextSlot(
+                frame: .full, text: StyledText(string: "HHH", pointSizeFactor: 0.05),
+                isTopAligned: topAligned)]
+            let bitmap = try await renderToBitmap(page: book.pages[1], book: book,
+                                                  store: ExportFixtures.store(for: book))
+            return (0..<504).filter { y in
+                stride(from: 0, to: 200, by: 1).contains { pixel(bitmap, x: $0, yTop: y).r < 100 }
+            }
+        }
+        let body = try await inkedRows(topAligned: true)
+        let caption = try await inkedRows(topAligned: nil)
+        #expect(try #require(body.last) < 40)
+        #expect(try #require(caption.first) > 230)
+        #expect(try #require(caption.last) < 280)
+    }
 }

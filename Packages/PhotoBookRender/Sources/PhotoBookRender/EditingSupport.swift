@@ -63,8 +63,9 @@ public struct LayoutWireframeView: View {
             }
             for frame in textFrames {
                 let rect = SlotGeometry.rect(for: frame, in: size)
-                for line in 0..<3 {
-                    let y = rect.minY + rect.height * (Double(line) + 0.5) / 3.0
+                let lines = max(3, Int(rect.height / 6))   // a text block reads as a paragraph
+                for line in 0..<lines {
+                    let y = rect.minY + rect.height * (Double(line) + 0.5) / Double(lines)
                     var path = Path()
                     path.move(to: CGPoint(x: rect.minX + 2, y: y))
                     path.addLine(to: CGPoint(x: rect.maxX - 2, y: y))

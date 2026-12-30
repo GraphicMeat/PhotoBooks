@@ -39,6 +39,8 @@ public struct TextEditorContext: Identifiable, Equatable {
 
     public var target: Target
     public var text: StyledText
+    /// Body text gets a multi-line editor; captions and titles a short field.
+    public var isLongText: Bool
 
     /// Sheet routing keys on `id`, so the spine needs one of its own: a fixed
     /// v4 UUID no slot can ever be allocated.
@@ -51,9 +53,10 @@ public struct TextEditorContext: Identifiable, Equatable {
         }
     }
 
-    public init(target: Target, text: StyledText) {
+    public init(target: Target, text: StyledText, isLongText: Bool = false) {
         self.target = target
         self.text = text
+        self.isLongText = isLongText
     }
 }
 
@@ -103,6 +106,10 @@ public final class BookEditorModel {
     /// Layout choices for the selected page grouped by photo count (9 → 1),
     /// the count-grouped strip's data. Refreshed with `alternativeCandidates`.
     public private(set) var layoutOptionsByCount: [(count: Int, candidates: [LayoutCandidate])] = []
+
+    /// Layouts that put a block of text on the selected page, the strip's
+    /// "With text" group. Refreshed alongside `layoutOptionsByCount`.
+    public private(set) var textLayoutOptions: [LayoutCandidate] = []
 
     /// Spread templates offered for the selected page's spread (empty unless
     /// the selection is a spread member) — the spread-template strip's data.
@@ -435,7 +442,8 @@ public final class BookEditorModel {
 
     func textEditorContext(forSlot slotID: UUID) -> TextEditorContext? {
         guard let slot = textSlot(slotID) else { return nil }
-        return TextEditorContext(target: .slot(slotID), text: slot.text)
+        return TextEditorContext(target: .slot(slotID), text: slot.text,
+                                 isLongText: slot.isTopAligned == true)
     }
 
     /// Opens the text editor on the spine title, seeded with what the cover
@@ -471,6 +479,43 @@ public final class BookEditorModel {
     public func addTextSlotToSelectedPage() {
         guard let pageID = selectedPageID else { return }
         addTextSlot(toPageID: pageID)
+    }
+
+    /// Adds a page of text after the selected page and opens the editor on it.
+    public func addTextPage() {
+        guard let pageID = selectedPageID else { return }
+        let newID = UUID()
+        let preset = preset
+        apply { EditMutations.addTextPage(in: &$0, after: pageID, id: newID,
+                                          engine: self.engine, preset: preset) }
+        guard let page = document.book.pages.first(where: { $0.id == newID }) else { return }
+        selectPage(newID)
+        selectedSlotID = nil
+        selectedTextSlotID = page.textSlots.first?.id
+        if let slotID = selectedTextSlotID { beginTextEditing(slotID) }
+    }
+
+    /// Re-lays the selected page around text, keeping its photos and text.
+    public func applyTextLayout(_ candidate: LayoutCandidate) {
+        guard let pageID = selectedPageID else { return }
+        applyAlternative(candidate, to: pageID)
+    }
+
+    /// Interior pages only; a spread must be split first.
+    public var canDeleteSelectedPage: Bool {
+        document.book.pages.contains {
+            $0.id == selectedPageID && $0.role == .standard && $0.spreadID == nil
+        }
+    }
+
+    /// Deletes the selected page (its photos return to the tray) and selects
+    /// the page that takes its place.
+    public func deleteSelectedPage() {
+        guard canDeleteSelectedPage, let pageID = selectedPageID,
+              let index = document.book.pages.firstIndex(where: { $0.id == pageID }) else { return }
+        deselectSlots()
+        apply { EditMutations.deletePage(in: &$0, pageID: pageID) }
+        selectPage(document.book.pages[min(index, document.book.pages.count - 1)].id)
     }
 
     /// Commit a manual move/resize of a text box; locks the slot (no reflow,
@@ -982,12 +1027,14 @@ public final class BookEditorModel {
               let page = document.book.pages.first(where: { $0.id == pageID }) else {
             alternativeCandidates = []
             layoutOptionsByCount = []
+            textLayoutOptions = []
             spreadTemplateOptions = []
             return
         }
         alternativeCandidates = engine.alternatives(for: pageID, in: document.book,
                                                     preset: preset, limit: 8)
         layoutOptionsByCount = engine.layoutOptions(for: pageID, in: document.book, preset: preset)
+        textLayoutOptions = engine.textLayouts(for: pageID, in: document.book, preset: preset)
         if let spreadID = page.spreadID {
             spreadTemplateOptions = engine.spreadLayoutOptions(for: spreadID, in: document.book,
                                                                preset: preset)

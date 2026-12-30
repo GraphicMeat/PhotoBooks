@@ -26,10 +26,19 @@ struct TextEditorOverlay: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TextField(placeholder, text: $draft.string, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(1...4)
-                .accessibilityIdentifier("text-editor-field")
+            if context.isLongText {
+                TextEditor(text: $draft.string)
+                    .font(.body)
+                    .frame(minHeight: 260)
+                    .overlay { RoundedRectangle(cornerRadius: 6).stroke(.quaternary) }
+                    .accessibilityLabel(Text("Your text", bundle: .module))
+                    .accessibilityIdentifier("text-editor-field")
+            } else {
+                TextField(placeholder, text: $draft.string, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(1...4)
+                    .accessibilityIdentifier("text-editor-field")
+            }
 
             styleBar
 
@@ -42,7 +51,9 @@ struct TextEditorOverlay: View {
                     editor.commitText(context, text: draft)
                     dismiss()
                 }
-                .keyboardShortcut(.defaultAction)
+                // Return starts a new paragraph in long text.
+                .keyboardShortcut(context.isLongText ? KeyboardShortcut(.return, modifiers: .command)
+                                                     : .defaultAction)
                 .help(doneHelp)
                 .accessibilityIdentifier("text-editor-done")
             }
@@ -110,7 +121,12 @@ struct TextEditorOverlay: View {
         .accessibilityIdentifier("text-editor-font")
     }
 
-    /// 0.005-factor steps, DISPLAYED as print points on the current
+    /// Half a print point for body text, where 0.005 would jump 3 pt at a time.
+    private var sizeStep: Double {
+        context.isLongText ? 0.5 / (trimHeightInches * 72) : 0.005
+    }
+
+    /// `sizeStep` steps, DISPLAYED as print points on the current
     /// trim height (D13: 7 in trim → 0.05 shows as 25.2 pt).
     private var sizeStepper: some View {
         Stepper {
@@ -118,9 +134,9 @@ struct TextEditorOverlay: View {
                 .formatted(.number.precision(.fractionLength(1))) + " pt")
                 .monospacedDigit()
         } onIncrement: {
-            draft.pointSizeFactor = min(0.2, draft.pointSizeFactor + 0.005)
+            draft.pointSizeFactor = min(0.2, draft.pointSizeFactor + sizeStep)
         } onDecrement: {
-            draft.pointSizeFactor = max(0.005, draft.pointSizeFactor - 0.005)
+            draft.pointSizeFactor = max(0.005, draft.pointSizeFactor - sizeStep)
         }
         .fixedSize()
         .help(Text("Adjust the text size (shown in print points)", bundle: .module))

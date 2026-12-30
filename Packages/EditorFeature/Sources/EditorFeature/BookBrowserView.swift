@@ -539,12 +539,15 @@ public struct BookBrowserView: View {
                                             onApply: { templateID in
                                                 editor.applySpreadTemplate(templateID)
                                             })
-                } else if editor.selectedPageID != nil && !editor.layoutOptionsByCount.isEmpty {
+                } else if editor.selectedPageID != nil
+                            && !(editor.layoutOptionsByCount.isEmpty && editor.textLayoutOptions.isEmpty) {
                     TemplateStripView(groups: editor.layoutOptionsByCount,
+                                      textLayouts: editor.textLayoutOptions,
                                       pageAspect: editor.preset.trimSize.aspectRatio,
                                       onApply: { count, candidate in
                                           editor.applyLayoutOption(count: count, candidate: candidate)
-                                      })
+                                      },
+                                      onApplyText: { editor.applyTextLayout($0) })
                 }
             } else {
                 Text("No pages", bundle: .module)
@@ -706,6 +709,12 @@ public struct BookBrowserView: View {
                     editor.resetSelectedPageToDefault()
                 }
                 .disabled(editor.selectedPageID == nil)
+
+                Button(String(localized: "Delete Page", bundle: .module), systemImage: "trash", role: .destructive) {
+                    editor.deleteSelectedPage()
+                }
+                .disabled(!editor.canDeleteSelectedPage)
+                .accessibilityIdentifier("toolbar-delete-page")
             } label: {
                 Label(String(localized: "Page", bundle: .module), systemImage: "doc")
             }
@@ -717,6 +726,12 @@ public struct BookBrowserView: View {
                 }
                 .disabled(!editor.canAddTextToSelectedPage)
                 .accessibilityIdentifier("toolbar-add-text")
+
+                Button(String(localized: "Add Text Page", bundle: .module), systemImage: "doc.text") {
+                    editor.addTextPage()
+                }
+                .disabled(editor.selectedPageID == nil)
+                .accessibilityIdentifier("toolbar-add-text-page")
 
                 Button(String(localized: "Place Remaining Photos", bundle: .module), systemImage: "rectangle.stack.badge.plus") {
                     editor.placeRemaining()

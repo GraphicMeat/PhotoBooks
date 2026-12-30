@@ -125,7 +125,8 @@ struct PDFPageRenderer {
         for slot in page.textSlots {
             let slotRect = SlotGeometry.rect(for: slot.frame, in: renderSize)
             PDFText.draw(slot.text, style: style, slotRect: slotRect,
-                         renderHeight: renderSize.height, in: context)
+                         renderHeight: renderSize.height,
+                         topAligned: slot.isTopAligned == true, in: context)
         }
     }
 

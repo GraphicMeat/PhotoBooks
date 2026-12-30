@@ -9,8 +9,10 @@ import SwiftUI
 /// page at that count (reflowing the downstream run as needed).
 struct TemplateStripView: View {
     let groups: [(count: Int, candidates: [LayoutCandidate])]
+    let textLayouts: [LayoutCandidate]
     let pageAspect: Double
     let onApply: @MainActor (Int, LayoutCandidate) -> Void
+    let onApplyText: @MainActor (LayoutCandidate) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,6 +23,28 @@ struct TemplateStripView: View {
                 .padding(.top, 8)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 18) {
+                if !textLayouts.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("With text", bundle: .module)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            ForEach(Array(textLayouts.enumerated()), id: \.offset) { index, candidate in
+                                Button {
+                                    onApplyText(candidate)
+                                } label: {
+                                    LayoutWireframeView(candidate: candidate)
+                                        .aspectRatio(pageAspect, contentMode: .fit)
+                                        .frame(height: 60)
+                                }
+                                .buttonStyle(.plain)
+                                .help(Text("Use text layout \(index + 1)", bundle: .module))
+                                .accessibilityLabel(Text("Use text layout \(index + 1)", bundle: .module))
+                                .accessibilityIdentifier("template-strip-text-\(index)")
+                            }
+                        }
+                    }
+                }
                 ForEach(groups, id: \.count) { group in
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(group.count) photos", bundle: .module)
