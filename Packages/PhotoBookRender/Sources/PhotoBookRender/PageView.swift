@@ -476,7 +476,9 @@ public struct PageView: View {
                         onCommit: { finalFrame in
                             previewFrame = nil
                             interactions.onSetPhotoSlotFrame(slot.id, finalFrame)
-                        }
+                        },
+                        onTap: { interactions.onTapPhotoSlot(slot.id) },
+                        onDoubleTap: { interactions.onDoubleTapPhotoSlot(slot.id) }
                     )
                 }
             }
@@ -506,7 +508,9 @@ public struct PageView: View {
                         onCommit: { finalFrame in
                             previewFrame = nil
                             interactions.onSetTextSlotFrame(slot.id, finalFrame)
-                        }
+                        },
+                        onTap: { interactions.onTapTextSlot(slot.id) },
+                        onDoubleTap: { interactions.onDoubleTapTextSlot(slot.id) }
                     )
                 }
             }
