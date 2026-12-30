@@ -447,7 +447,7 @@ public final class BookEditorModel {
     func textEditorContext(forSlot slotID: UUID) -> TextEditorContext? {
         guard let slot = textSlot(slotID) else { return nil }
         return TextEditorContext(target: .slot(slotID), text: slot.text,
-                                 isLongText: slot.isTopAligned == true,
+                                 isLongText: slot.isTopAligned == true && slot.isTitle != true,
                                  isAutomatic: slot.isContents == true)
     }
 

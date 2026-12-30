@@ -1,5 +1,5 @@
-/// What a text box in a text layout holds. A body box starts at the top
-/// (`TextSlot.isTopAligned`); a title box centers its lines up and down, like a caption.
+/// What a text box in a text layout holds. Both start at the top of their box
+/// (`TextSlot.isTopAligned`), level with the photos beside them.
 public enum TextRole: Sendable, Equatable {
     case title, body
 
@@ -16,40 +16,50 @@ public enum TextRole: Sendable, Equatable {
 /// uncropped photos, or a page of text alone. Pure and deterministic.
 enum TextLayouts {
 
-    static func candidates(aspects: [Double], pageAspect: Double, style: BookStyle,
-                           seed: UInt64) -> [LayoutCandidate] {
+    /// `texts` = how many texts the page has: two need a title box each time.
+    static func candidates(aspects: [Double], pageAspect: Double, pageHeight: Double, style: BookStyle,
+                           seed: UInt64, texts: Int) -> [LayoutCandidate] {
         guard !aspects.isEmpty else {
             return [candidate(boxes: [], [(.body, textPage(style))], seed: seed),
-                    opener(style: style, seed: seed)]
+                    opener(style: style, pageHeight: pageHeight, seed: seed)]
         }
         let page = NormRect.full.inset(by: style.pageMargin)
         let tiles = TextTiles.arrangements(aspects: aspects, page: page, pageAspect: pageAspect,
                                            gutter: style.gutter, limit: 10)
         // The tallest text tiles also come with a title on top.
-        let titled = tiles.sorted { $0.text.height > $1.text.height }.prefix(3)
+        let titled = texts > 1 ? tiles : Array(tiles.sorted { $0.text.height > $1.text.height }.prefix(3))
         return tiles.map { candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed) }
-            + titled.map {
-                let (title, body) = split($0.text, top: 0.25, gap: style.gutter)
-                return candidate(boxes: $0.photos, [(.title, title), (.body, body)], seed: seed)
-            }
+            + titled.map { self.titled($0.text, boxes: $0.photos, style: style, pageHeight: pageHeight, seed: seed) }
     }
 
-    /// A chapter's opening page: its title above room for an intro.
-    static func opener(style: BookStyle, seed: UInt64) -> LayoutCandidate {
-        titledColumn(style: style, titleShare: 0.4, seed: seed)
+    /// A chapter's opening page: its title a little down the page, above room
+    /// for an intro.
+    static func opener(style: BookStyle, pageHeight: Double, seed: UInt64) -> LayoutCandidate {
+        titled(column(style, from: 0.25), boxes: [], style: style, pageHeight: pageHeight, seed: seed)
     }
 
-    /// The contents page: a short title band, and the list under it.
-    static func contents(style: BookStyle) -> LayoutCandidate {
-        titledColumn(style: style, titleShare: 0.2, seed: 0)
+    /// The contents page: the title, and the list under it.
+    static func contents(style: BookStyle, pageHeight: Double) -> LayoutCandidate {
+        titled(column(style, from: 0), boxes: [], style: style, pageHeight: pageHeight, seed: 0)
     }
 
-    /// A title and text in one column in the middle of the page.
-    private static func titledColumn(style: BookStyle, titleShare: Double, seed: UInt64) -> LayoutCandidate {
+    /// A column of readable width in the middle of the page.
+    private static func column(_ style: BookStyle, from top: Double) -> NormRect {
         let page = textPage(style)
-        let column = NormRect(x: page.x + page.width * 0.2, y: page.y, width: page.width * 0.6, height: page.height)
-        let (title, body) = split(column, top: titleShare, gap: style.gutter * 2)
-        return candidate(boxes: [], [(.title, title), (.body, body)], seed: seed)
+        return NormRect(x: page.x + page.width * 0.2, y: page.y + page.height * top,
+                        width: page.width * 0.6, height: page.height * (1 - top))
+    }
+
+    /// `area` with room for two title lines on top, and the text under it.
+    private static func titled(_ area: NormRect, boxes: [NormRect], style: BookStyle,
+                               pageHeight: Double, seed: UInt64) -> LayoutCandidate {
+        let points = TextRole.title.style(pageHeight: pageHeight).pointSizeFactor
+        let height = min(points * 1.25 * 2, area.height * 0.4)
+        let bodyY = area.y + height + style.gutter
+        return candidate(boxes: boxes, [
+            (.title, NormRect(x: area.x, y: area.y, width: area.width, height: height)),
+            (.body, NormRect(x: area.x, y: bodyY, width: area.width, height: area.maxY - bodyY)),
+        ], seed: seed)
     }
 
     private static func textPage(_ style: BookStyle) -> NormRect {
@@ -61,11 +71,5 @@ enum TextLayouts {
         LayoutCandidate(origin: .generated(GeneratedLayoutParams(seed: seed, boxes: boxes)),
                         photoSlotFrames: boxes, textSlotFrames: texts.map(\.1),
                         textRoles: texts.map(\.0))
-    }
-
-    private static func split(_ r: NormRect, top share: Double, gap: Double) -> (NormRect, NormRect) {
-        let h = (r.height - gap) * share
-        return (NormRect(x: r.x, y: r.y, width: r.width, height: h),
-                NormRect(x: r.x, y: r.y + h + gap, width: r.width, height: r.height - h - gap))
     }
 }

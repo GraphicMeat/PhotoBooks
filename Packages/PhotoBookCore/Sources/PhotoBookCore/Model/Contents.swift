@@ -1,12 +1,11 @@
 import Foundation
 
 extension Page {
-    /// The chapter this page opens: the title box of an opener layout, which
-    /// always comes before its body box.
+    /// The chapter this page opens: the title of its text layout.
     public var chapterTitle: String? {
-        guard hasTextLayout, let first = textSlots.first, first.isTopAligned != true,
+        guard let slot = textSlots.first(where: { $0.isTitle == true }),
               !textSlots.contains(where: { $0.isContents == true }) else { return nil }
-        let title = first.text.string.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let title = slot.text.string.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return title.isEmpty ? nil : title
     }
 }

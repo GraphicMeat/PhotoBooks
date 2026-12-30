@@ -52,8 +52,12 @@ import Testing
         apply([.title, .body], to: id, in: &book)
         #expect(page(id, in: book).textSlots.map(\.text.string) == ["", "Long story"])
         #expect(page(id, in: book).textSlots[1].text.fontName == "Georgia")
-        apply([.body], to: id, in: &book)
-        #expect(page(id, in: book).textSlots.map(\.text.string) == ["Long story"])
+        // A title keeps its place next to photos too, and still names a chapter.
+        EditMutations.setText(in: &book, slotID: page(id, in: book).textSlots[0].id,
+                              text: StyledText(string: "Rides", pointSizeFactor: 0.05))
+        #expect(page(id, in: book).chapterTitle == "Rides")
+        apply([.title, .body], to: id, in: &book)
+        #expect(page(id, in: book).textSlots.map(\.text.string) == ["Rides", "Long story"])
     }
 
     @Test func captionMovedIntoABodyBoxTakesBodyStyle() {

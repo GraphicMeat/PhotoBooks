@@ -321,15 +321,17 @@ public struct BookEngine: Sendable {
     /// photos across it.
     private func makeTitledPage(title: String, preset: PrintPreset, style: BookStyle,
                                 isContents: Bool = false, nextID: () -> UUID) -> Page {
-        let layout = isContents ? TextLayouts.contents(style: style) : TextLayouts.opener(style: style, seed: 0)
+        let height = preset.trimSize.height
+        let layout = isContents ? TextLayouts.contents(style: style, pageHeight: height)
+            : TextLayouts.opener(style: style, pageHeight: height, seed: 0)
         let pageID = nextID()
         let slots = zip(layout.textRoles, layout.textSlotFrames).map { role, frame -> TextSlot in
             let isBody = role == .body
             let text = StyledText(string: isBody ? "" : title,
-                                  style: role.style(pageHeight: preset.trimSize.height))
+                                  style: role.style(pageHeight: height))
             return TextSlot(id: nextID(), frame: frame, text: text, isLocked: true,
-                            isTopAligned: isBody ? true : nil,
-                            isContents: isBody && isContents ? true : nil)
+                            isTopAligned: true, isContents: isBody && isContents ? true : nil,
+                            isTitle: isBody ? nil : true)
         }
         return Page(id: pageID, origin: layout.origin, textSlots: slots)
     }
@@ -755,8 +757,8 @@ public struct BookEngine: Sendable {
             aspects: page.photoSlots.compactMap { slot in
                 slot.photoID.map { library[$0]?.ref.aspectRatio ?? 1 }
             },
-            pageAspect: preset.trimSize.aspectRatio, style: book.style,
-            seed: Self.stableSeed(for: pageID))
+            pageAspect: preset.trimSize.aspectRatio, pageHeight: preset.trimSize.height,
+            style: book.style, seed: Self.stableSeed(for: pageID), texts: written)
             .filter { $0.textSlotFrames.count >= written }
     }
 

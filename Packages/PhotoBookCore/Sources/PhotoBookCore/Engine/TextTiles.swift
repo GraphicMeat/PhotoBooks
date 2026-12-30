@@ -30,7 +30,9 @@ enum TextTiles {
 
     /// The best, then whatever scores best among those unlike it, and so on.
     private static func pick(from found: [(tile: Tile, score: Double)], limit: Int) -> [Tile] {
-        var found = found, picked: [Tile] = []
+        // No photo much smaller than the others, if there is a way around it.
+        let even = found.filter { evenness($0.tile) >= 0.25 }
+        var found = even.isEmpty ? found : even, picked: [Tile] = []
         while picked.count < limit, let best = found.max(by: { $0.score < $1.score }) {
             picked.append(best.tile)
             found.removeAll { likeness($0.tile, best.tile) > 0.72 }
@@ -40,13 +42,17 @@ enum TextTiles {
 
     /// Photos should be large and near one size; the text a comfortable column.
     private static func score(_ tile: Tile, page: NormRect) -> Double {
-        let areas = tile.photos.map { $0.width * $0.height }
-        let mean = areas.reduce(0, +) / Double(areas.count)
         let text = tile.text.width * tile.text.height / (page.width * page.height)
         let column = tile.text.width / page.width
-        return min(1, areas.min()! / mean * 1.5) * 0.5
+        return min(1, evenness(tile) * 1.5) * 0.5
             - abs(text - 0.28)
             - max(0, column - 0.55)
+    }
+
+    /// The smallest photo's share of the average size: 1 = all the same.
+    private static func evenness(_ tile: Tile) -> Double {
+        let areas = tile.photos.map { $0.width * $0.height }
+        return areas.min()! / (areas.reduce(0, +) / Double(areas.count))
     }
 
     /// How much two arrangements overlap, box for box: 1 = the same.
@@ -75,6 +81,9 @@ enum TextTiles {
             guard depth < (aspects.count > 8 ? 2 : 3) else { return }
             for count in 1...photos.count {
                 for side in Side.allCases {
+                    // The extra gap would push the text out of line with a photo
+                    // that a later cut puts above, below or beside it.
+                    let along: Set<Side> = side == .left || side == .right ? [.left, .right] : [.top, .bottom]
                     // Left and top take the first photos, so the order still reads.
                     let first = side == .left || side == .top
                     let taken = first ? photos.prefix(count) : photos.suffix(count)
@@ -83,7 +92,7 @@ enum TextTiles {
                         guard let (block, remaining) = block(taken, lines: lines, on: side, of: rect) else { continue }
                         var next = boxes
                         next.replaceSubrange(taken, with: block)
-                        cut(remaining, photos: rest, touching: touching.union([side]), boxes: next, depth: depth + 1)
+                        cut(remaining, photos: rest, touching: touching.intersection(along).union([side]), boxes: next, depth: depth + 1)
                     }
                 }
             }

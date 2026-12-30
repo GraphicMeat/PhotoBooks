@@ -109,9 +109,9 @@ import Testing
             for box in all {
                 func meets(_ edge: Double, _ outline: Double, _ neighbors: (NormRect) -> Double?) -> Bool {
                     abs(edge - outline) < 1e-9 || all.contains { other in
-                        // Twice the gap next to the text.
-                        let gap = box == text || other == text ? 0.04 : 0.02
-                        return neighbors(other).map { abs($0 - gap) < 1e-9 } ?? false
+                        // Up to twice the gap next to the text.
+                        let gaps = box == text || other == text ? [0.02, 0.04] : [0.02]
+                        return neighbors(other).map { space in gaps.contains { abs(space - $0) < 1e-9 } } ?? false
                     }
                 }
                 #expect(meets(box.x, left) { $0.y < box.maxY && $0.maxY > box.y ? box.x - $0.maxX : nil })
@@ -147,5 +147,41 @@ import Testing
                                                 gutter: 0.02, limit: 10).isEmpty, "\(shape) on \(pageAspect)")
             }
         }
+    }
+
+    @Test func textUnderAPhotoSharesItsEdges() {
+        // Landscape photo top left, portrait photo down the right side.
+        let shared = layouts(book(photos: 2)).contains { option in
+            let photo = option.photoSlotFrames[0], text = option.textSlotFrames[0]
+            return text.y > photo.maxY && abs(text.x - photo.x) < 1e-9 && abs(text.maxX - photo.maxX) < 1e-9
+                && option.photoSlotFrames[1].x > photo.maxX
+        }
+        #expect(shared)
+    }
+
+    @Test(arguments: 1...8) func noPhotoIsTiny(count: Int) {
+        for option in layouts(book(photos: count)) {
+            let areas = option.photoSlotFrames.map { $0.width * $0.height }
+            #expect(areas.min()! >= 0.25 * areas.reduce(0, +) / Double(count))
+        }
+    }
+
+    @Test(arguments: [5.0, 8, 12]) func titleBoxHoldsTwoLinesAboveTheText(height: Double) {
+        let options = TextLayouts.candidates(aspects: [0.67], pageAspect: 1, pageHeight: height,
+                                             style: .standard, seed: 1, texts: 1)
+            + [TextLayouts.opener(style: .standard, pageHeight: height, seed: 1),
+               TextLayouts.contents(style: .standard, pageHeight: height)]
+        for option in options where option.textRoles == [.title, .body] {
+            let title = option.textSlotFrames[0], body = option.textSlotFrames[1]
+            #expect(abs(title.height * height * 72 - 70) < 1e-6 || title.height < 70 / (height * 72))
+            #expect(abs(body.y - title.maxY - 0.02) < 1e-9 && body.x == title.x && body.height > title.height)
+        }
+    }
+
+    @Test func pageWithTitleAndTextKeepsItsChoiceOfStyles() {
+        var title = body("Rides")
+        title.isTitle = true
+        let options = layouts(book(photos: 5, texts: [title, body("Story")]))
+        #expect(options.count >= 8 && options.allSatisfy { $0.textRoles == [.title, .body] })
     }
 }

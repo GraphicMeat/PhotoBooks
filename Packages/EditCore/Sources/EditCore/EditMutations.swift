@@ -310,12 +310,12 @@ public enum EditMutations {
         var written = texts.filter { !$0.text.string.isEmpty }
         var slots = zip(candidate.textRoles, candidate.textSlotFrames).map { role, frame in
             let isBody = role == .body
-            let old = written.firstIndex { ($0.isTopAligned == true) == isBody }
+            let old = written.firstIndex { ($0.isTopAligned == true && $0.isTitle != true) == isBody }
                 .map { written.remove(at: $0) }
             return TextSlot(frame: frame,
                             text: old?.text ?? StyledText(string: "", style: role.style(pageHeight: pageHeight)),
-                            isLocked: true, isTopAligned: isBody ? true : nil,
-                            isContents: old?.isContents)
+                            isLocked: true, isTopAligned: true,
+                            isContents: old?.isContents, isTitle: isBody ? nil : true)
         }
         for index in slots.indices where slots[index].text.string.isEmpty && !written.isEmpty {
             slots[index].text.string = written.removeFirst().text.string
