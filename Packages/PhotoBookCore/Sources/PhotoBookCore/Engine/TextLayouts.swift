@@ -50,6 +50,15 @@ enum TextLayouts {
             + withNotes(quiet: quiet, page: page, pageSize: pageSize, gutter: style.gutter, room: room, seed: seed)
     }
 
+    /// A page of text, small photos and notes, closed up around the text as it
+    /// is now. nil = too much text for it.
+    static func refitNotes(aspects: [Double], pageSize: SizeInches, style: BookStyle, seed: UInt64, room: TextRoom) -> LayoutCandidate? {
+        let page = self.page(style, pageSize)
+        return withNotes(quiet: quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter, room: room),
+                         page: page, pageSize: pageSize, gutter: style.gutter, room: room, seed: seed)
+            .first { $0.textRoles.first == .body }
+    }
+
     /// Explanations of the photos in two narrow columns: under a large photo,
     /// or at the foot of a page with text and a small photo.
     private static func withNotes(quiet: [TextTiles.Tile], page: NormRect, pageSize: SizeInches, gutter: Double,
@@ -64,7 +73,7 @@ enum TextLayouts {
         if room == nil {
             layouts.append(candidate(boxes: large.photos, notes(in: page, pageSize: pageSize, from: large.text.y), seed: seed))
         }
-        if text.height > 0.2, room?.holds(text) ?? true {
+        if text.height > 0.08, room?.holds(text) ?? true {
             let photos = under.photos.map { NormRect(x: $0.x, y: $0.y - shift, width: $0.width, height: $0.height) }
             let column = NormRect(x: text.x, y: page.y, width: text.width, height: page.height)
             layouts.append(candidate(boxes: photos, [(.body, text)] + notes(in: column, pageSize: pageSize, from: page.maxY - height),

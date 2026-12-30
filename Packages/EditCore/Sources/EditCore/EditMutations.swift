@@ -192,8 +192,8 @@ public enum EditMutations {
                 page.photoSlots[i].crop = recomputedCrop(photoID: page.photoSlots[i].photoID, frame: frame,
                                                          in: book, pageSize: preset.trimSize)
             }
-            for (role, frame) in zip(layout.textRoles, layout.textSlotFrames) {
-                let slot = page.textSlots.firstIndex { ($0.isTitle == true) == (role == .title) }
+            for (role, frame) in zip(layout.textRoles, layout.textSlotFrames) where role != .caption {
+                let slot = page.textSlots.firstIndex { $0.styleRole == role }
                 if let slot { page.textSlots[slot].frame = frame }
             }
             page.origin = layout.origin
@@ -392,8 +392,16 @@ public enum EditMutations {
         }
         var last = pageID, slot = book.pages[p].textSlots[s]
         while true {
-            let text = slot.text.string as NSString, count = fits(slot)
+            let text = slot.text.string as NSString
+            var count = fits(slot)
             guard count > 0, count < text.length else { return }
+            // Never a few words alone on the last page: at least two lines go along.
+            let twoLines = 140
+            if text.length - count < twoLines, text.length > twoLines * 2 {
+                let space = text.rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards,
+                                                  range: NSRange(location: 0, length: text.length - twoLines))
+                if space.location != NSNotFound { count = space.location + 1 }
+            }
             let head = text.substring(to: count), rest = text.substring(from: count)
             book.updateTextSlot(slot.id) { $0.text.string = head.trimmingCharacters(in: .whitespacesAndNewlines) }
             let id = UUID()

@@ -89,12 +89,12 @@ enum PDFText {
     /// A row of round dots, as wide apart as in a table of contents.
     private static func dots(from start: CGPoint, to x: Double, size: Double, colorHex: String, in context: CGContext) {
         guard x > start.x else { return }
-        let c = ColorHex.components(colorHex), dot = max(0.4, size * 0.07)
+        let c = ColorHex.components(colorHex), dot = max(0.8, size * 0.07)
         context.saveGState()
         context.setStrokeColor(CGColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: 1))
         context.setLineWidth(dot)
         context.setLineCap(.round)
-        context.setLineDash(phase: 0, lengths: [0, dot * 2.6])
+        context.setLineDash(phase: 0, lengths: [0, dot * 3])
         context.move(to: start)
         context.addLine(to: CGPoint(x: x, y: start.y))
         context.strokePath()
@@ -191,8 +191,10 @@ enum PDFText {
             slotRect.size.height += above
         }
         let suggested = suggestedHeight(of: attributed, constrainedToWidth: slotRect.width)
+        // The dotted line belongs to the text, so both are centered together.
+        let rule = text.isRuled == true ? 0.4 * text.pointSizeFactor * renderHeight : 0
         let spare = max(0, slotRect.height - suggested)
-        let frameRect = CGRect(x: slotRect.minX, y: slotRect.minY + (topAligned ? 0 : spare / 2),
+        let frameRect = CGRect(x: slotRect.minX, y: slotRect.minY + (topAligned ? 0 : max(0, spare - rule) / 2),
                                width: slotRect.width, height: slotRect.height - spare)
 
         context.saveGState()

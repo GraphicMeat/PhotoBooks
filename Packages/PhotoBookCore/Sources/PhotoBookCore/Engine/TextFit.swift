@@ -109,11 +109,20 @@ extension BookEngine {
         guard let page = book.pages.first(where: { $0.id == pageID }),
               page.role == .standard, page.spreadID == nil, !page.isLocked, page.fitsText != false,
               !page.photoSlots.isEmpty, page.photoSlots.allSatisfy({ $0.photoID != nil && !$0.isLocked }),
-              page.textSlots.allSatisfy({ $0.isBody || $0.isTitle == true }),
               let body = page.textSlots.first(where: \.isBody)?.frame,
-              page.textSlots.count <= 2,
               let room = page.textRoom(pageSize: preset.trimSize, style: book.style, keepsBoxes: true, height: height)
         else { return nil }
+        let notes = page.textSlots.filter { $0.role == .caption }.map(\.frame)
+        if !notes.isEmpty {
+            // Only the layout's own two notes; those the user added stay put.
+            let library = Dictionary(book.photoLibrary.map { ($0.id, $0.aspectRatio) }, uniquingKeysWith: { a, _ in a })
+            let layout = TextLayouts.refitNotes(aspects: page.photoSlots.map { library[$0.photoID!] ?? 1 }, pageSize: preset.trimSize,
+                                                style: book.style, seed: Self.stableSeed(for: pageID), room: room)
+            guard let layout, page.textSlots.count == layout.textRoles.count,
+                  zip(notes, layout.textSlotFrames.dropFirst()).allSatisfy({ abs($0.x - $1.x) + abs($0.y - $1.y) < 1e-6 }) else { return nil }
+            return layout
+        }
+        guard page.textSlots.count <= 2, page.textSlots.allSatisfy({ $0.isBody || $0.isTitle == true }) else { return nil }
         let title = page.textSlots.first { $0.isTitle == true }?.frame
         let top = title?.y ?? body.y
         let refs = Dictionary(book.photoLibrary.map { ($0.id, $0.aspectRatio) }, uniquingKeysWith: { a, _ in a })

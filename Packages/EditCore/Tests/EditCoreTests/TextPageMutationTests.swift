@@ -266,4 +266,40 @@ import Testing
         apply([.caption, .caption], to: id, in: &book)
         #expect(page(id, in: book).textSlots.map(\.role) == [.caption, .caption])
     }
+
+    /// The last page gets two lines at least, not three lonely words.
+    @Test func continuedTextNeverLeavesAFewWordsAlone() {
+        var book = Fixture.fixtureBook()
+        let id = UUID()
+        EditMutations.addTextPage(in: &book, after: Fixture.page1ID, id: id, engine: engine, preset: preset)
+        let story = Array(repeating: "fairground", count: 60).joined(separator: " ")
+        EditMutations.setText(in: &book, slotID: page(id, in: book).textSlots[0].id,
+                              text: StyledText(string: story, pointSizeFactor: 0.03))
+        EditMutations.continueText(in: &book, pageID: id, engine: engine, preset: preset) {
+            let length = $0.text.string.utf16.count
+            return length > 638 ? 638 : length
+        }
+        let first = book.pages.firstIndex { $0.id == id }!
+        let parts = book.pages[first...(first + 1)].map { $0.textSlots[0].text.string }
+        #expect(parts[1].count >= 130)
+        #expect(parts.joined(separator: " ") == story)
+    }
+
+    /// Written after the layout was picked: the photo moves up to the text.
+    @Test func pageWithNotesClosesUpAroundItsText() throws {
+        var book = Book(title: "T", presetID: preset.id, style: .standard)
+        book.photoLibrary = [PhotoRef(id: PhotoID(rawValue: "p"), source: .file(bookmark: Data()), pixelWidth: 3000, pixelHeight: 2000)]
+        let id = UUID()
+        book.pages = [Page(id: id, origin: .template(id: "x"), photoSlots: [PhotoSlot(frame: .full, photoID: PhotoID(rawValue: "p"))])]
+        apply([.body, .caption, .caption], to: id, in: &book)
+        let before = page(id, in: book)
+        var text = before.textSlots[0].text
+        text.string = "A few lines."
+        EditMutations.setText(in: &book, slotID: before.textSlots[0].id, text: text)
+        EditMutations.fitText(in: &book, pageID: id, engine: engine, preset: preset) { _, _ in 0.1 }
+        let after = page(id, in: book)
+        #expect(after.photoSlots[0].frame.y < before.photoSlots[0].frame.y - 0.05)
+        #expect(after.textSlots[0].frame.maxY < after.photoSlots[0].frame.y)
+        #expect(after.textSlots.dropFirst().map(\.frame) == before.textSlots.dropFirst().map(\.frame))
+    }
 }
