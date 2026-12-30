@@ -28,14 +28,14 @@ struct TemplatePicker: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 12) {
+                LazyHGrid(rows: Array(repeating: GridItem(.fixed(172)), count: 2), spacing: 12) {
                     card(nil)
                     ForEach(StarterTemplate.all.filter { group == nil || $0.group == group }) { card($0) }
                 }
                 .padding(2)
             }
             .id(group)      // a new group starts at its first design
-            .frame(height: 176)
+            .frame(height: 360)
             .accessibilityIdentifier("setup-design-picker")
             if let selection { FontNotice(fonts: selection.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8)) }
         }

@@ -307,8 +307,6 @@ struct SlotEditingModifier: ViewModifier {
     var identifierPrefix: String = ""
     let isLocked: Bool
     let isHighlighted: Bool
-    /// Height free above a text box. Its lock sits there, not on the words.
-    var textBadgeRoom: CGFloat = 24
     let interactions: PageEditingInteractions?
 
     func body(content: Content) -> some View {
@@ -320,15 +318,14 @@ struct SlotEditingModifier: ViewModifier {
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if isLocked {
+                    // Text locks by itself once written; its action row shows the lock.
+                    if isLocked, kind == .photo {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 11))
                             .foregroundStyle(.white)
                             .padding(3)
                             .background(.black.opacity(0.55), in: Circle())
                             .padding(4)
-                            .scaleEffect(kind == .text ? min(1, max(0.5, textBadgeRoom / 24)) : 1, anchor: .topTrailing)
-                            .offset(y: kind == .text ? -min(24, textBadgeRoom) : 0)
                             .accessibilityHidden(true)
                     }
                 }
@@ -450,8 +447,6 @@ public struct PageView: View {
                         identifierPrefix: slotIdentifierPrefix,
                         isLocked: slot.isLocked,
                         isHighlighted: slot.id == highlightedSlotID,
-                        // The page margin, less where the box starts higher.
-                        textBadgeRoom: min(effectiveRect.minY, proxy.size.height * 0.05),
                         interactions: interactions))
                     // The modifier makes a new element, which drops the text's own label.
                     .accessibilityLabel(Text(verbatim: slot.text.string))
