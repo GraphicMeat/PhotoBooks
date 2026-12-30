@@ -576,7 +576,7 @@ public final class BookEditorModel {
         insert(item.pages, spread: item.spread, beside: pageID, before: before)
     }
 
-    private func insert(_ pages: [Page], spread: Spread? = nil, beside pageID: UUID, before: Bool) {
+    private func insert(_ pages: [Page], spread: PhotoBookCore.Spread? = nil, beside pageID: UUID, before: Bool) {
         apply { EditMutations.insertPages(pages, spread: spread, in: &$0, beside: pageID, before: before) }
         guard document.book.pages.contains(where: { $0.id == pages[0].id }) else { return }
         deselectSlots()
