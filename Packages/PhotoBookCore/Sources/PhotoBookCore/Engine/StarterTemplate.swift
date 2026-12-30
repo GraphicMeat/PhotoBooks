@@ -83,6 +83,14 @@ public struct StarterTemplate: Decodable, Sendable, Identifiable {
     static var systemFonts: Set<String> { file.systemFonts }
     /// PostScript name → what Google Fonts' CSS API calls the font.
     public static var googleFonts: [String: String] { file.googleFonts }
+
+    /// The families among `fonts` that come from Google Fonts, with their pages there.
+    /// All are under the SIL Open Font License; check that before adding one.
+    public static func googleFamilies(of fonts: some Sequence<String>) -> [(name: String, page: URL)] {
+        Set(fonts.compactMap { googleFonts[$0]?.prefix { $0 != ":" } }).sorted().map { name in
+            (String(name), URL(string: "https://fonts.google.com/specimen/" + name.replacing(" ", with: "+"))!)
+        }
+    }
     static var layouts: [String: Layout] { file.layouts }
 
     /// PostScript names of all fonts of the design.

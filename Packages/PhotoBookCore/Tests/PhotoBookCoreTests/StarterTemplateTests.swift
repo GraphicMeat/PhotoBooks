@@ -39,6 +39,14 @@ import Testing
         #expect(templates.count { $0.fonts.allSatisfy(StarterTemplate.systemFonts.contains) } >= 12)
     }
 
+    @Test func googleFamiliesHaveOnePageEach() {
+        let names = ["LibreFranklin-Regular", "Georgia", "Anton-Regular", "LibreFranklin-ExtraBold"]
+        #expect(StarterTemplate.googleFamilies(of: names).map(\.name) == ["Anton", "Libre Franklin"])
+        #expect(StarterTemplate.googleFamilies(of: names).map(\.page.absoluteString)
+            == ["https://fonts.google.com/specimen/Anton", "https://fonts.google.com/specimen/Libre+Franklin"])
+        #expect(StarterTemplate.googleFamilies(of: ["Georgia"]).isEmpty)
+    }
+
     /// Every template works on every size, with many photos, few, or none.
     @Test(arguments: PresetLibrary.all().map(\.id), [0, 1, 2, 5, 13, 60])
     func everyTemplateFillsEverySize(preset: String, count: Int) {

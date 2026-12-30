@@ -22,7 +22,7 @@ struct TemplatePicker: View {
             }
             .frame(height: 176)
             .accessibilityIdentifier("setup-design-picker")
-            if let selection { FontNotice(fonts: selection.fonts).clipShape(.rect(cornerRadius: 8)) }
+            if let selection { FontNotice(fonts: selection.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8)) }
         }
     }
 
@@ -76,37 +76,58 @@ struct TemplatePicker: View {
     }
 }
 
-/// Offers to download the fonts a book needs and this device lacks. Shows
-/// nothing when all are here; until then Core Text puts another font in.
+/// Offers to download the fonts a book needs and this device lacks, and says
+/// what one may do with them. Shows nothing when all are here, unless the
+/// license is asked for; until then Core Text puts another font in.
 public struct FontNotice: View {
     let fonts: Set<String>
+    let alwaysShowsLicense: Bool
     @State private var isDownloading = false
     @State private var failed = false
 
-    public init(fonts: some Sequence<String>) { self.fonts = Set(fonts) }
+    public init(fonts: some Sequence<String>, alwaysShowsLicense: Bool = false) {
+        self.fonts = Set(fonts)
+        self.alwaysShowsLicense = alwaysShowsLicense
+    }
 
     public var body: some View {
         let missing = DownloadedFonts.shared.missing(fonts)
-        if !missing.isEmpty {
-            HStack {
-                Label(failed ? String(localized: "The fonts could not be downloaded. Check your internet connection and try again.", bundle: .module)
-                        : String(localized: "This design uses fonts that are not on this device. Until you download them, another font takes their place.", bundle: .module),
-                      systemImage: "textformat")
-                Spacer()
-                Button(String(localized: "Download from Google Fonts", bundle: .module)) {
-                    isDownloading = true
-                    Task {
-                        do { try await DownloadedFonts.shared.download(missing); failed = false } catch { failed = true }
-                        isDownloading = false
+        if !missing.isEmpty || alwaysShowsLicense, let license = Self.license(of: fonts) {
+            VStack(alignment: .leading, spacing: 6) {
+                if !missing.isEmpty {
+                    HStack {
+                        Label(failed ? String(localized: "The fonts could not be downloaded. Check your internet connection and try again.", bundle: .module)
+                                : String(localized: "This design uses fonts that are not on this device. Until you download them, another font takes their place.", bundle: .module),
+                              systemImage: "textformat")
+                        Spacer()
+                        Button(String(localized: "Download from Google Fonts", bundle: .module)) {
+                            isDownloading = true
+                            Task {
+                                do { try await DownloadedFonts.shared.download(missing); failed = false } catch { failed = true }
+                                isDownloading = false
+                            }
+                        }
+                        .disabled(isDownloading)
+                        .accessibilityIdentifier("download-fonts")
                     }
                 }
-                .disabled(isDownloading)
-                .accessibilityIdentifier("download-fonts")
+                Text(license)
+                    .font(.caption)
+                    .accessibilityIdentifier("font-license")
             }
             .font(.callout)
             .padding(10)
-            .frame(maxWidth: .infinity)
-            .background(.yellow.opacity(0.25))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(missing.isEmpty ? Color.primary.opacity(0.06) : .yellow.opacity(0.25))
         }
+    }
+
+    /// Links to each family's page and to the license; nil without Google fonts.
+    static func license(of fonts: Set<String>) -> AttributedString? {
+        let families = StarterTemplate.googleFamilies(of: fonts)
+        guard !families.isEmpty else { return nil }
+        let names = families.map { "[\($0.name)](\($0.page))" }.formatted(.list(type: .and, width: .narrow))
+        let license = "[SIL Open Font License](https://openfontlicense.org/open-font-license-official-text/)"
+        return try? AttributedString(markdown: String(localized: "Free for commercial use, also in books you print or sell. Fonts: \(names). License: \(license).", bundle: .module))
     }
 }

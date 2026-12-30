@@ -3770,6 +3770,64 @@
         }
       }
     },
+    "Free for commercial use, also in books you print or sell. Fonts: %@. License: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenlos für die kommerzielle Nutzung, auch in Büchern, die du druckst oder verkaufst. Schriften: %@. Lizenz: %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free for commercial use, also in books you print or sell. Fonts: %@. License: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis para uso comercial, también en libros que imprimas o vendas. Tipos de letra: %@. Licencia: %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratuit pour un usage commercial, y compris dans les livres que vous imprimez ou vendez. Polices : %@. Licence : %@."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis per uso commerciale, anche nei libri che stampi o vendi. Font: %@. Licenza: %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "印刷または販売する本を含め、商用でも無料で使えます。フォント：%@。ライセンス：%@。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인쇄하거나 판매하는 책을 포함해 상업적으로도 무료로 사용할 수 있습니다. 서체: %@. 라이선스: %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratuito para uso comercial, inclusive em livros que você imprime ou vende. Fontes: %@. Licença: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可免费用于商业用途，包括您印刷或出售的书籍。字体：%@。许可证：%@。"
+          }
+        }
+      }
+    },
     "From Folder": {
       "localizations": {
         "de": {
