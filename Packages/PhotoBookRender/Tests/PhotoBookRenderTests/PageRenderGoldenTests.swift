@@ -118,7 +118,8 @@ import Testing
         renderer.scale = 1008 / height
         let screen = try inkedRows(try #require(renderer.cgImage))
 
-        let context = try #require(CGContext(
+        // Only this test touches it, one step after another.
+        nonisolated(unsafe) let context = try #require(CGContext(
             data: nil, width: 1008, height: 1008, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

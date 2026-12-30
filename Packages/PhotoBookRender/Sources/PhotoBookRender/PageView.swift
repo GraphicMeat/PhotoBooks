@@ -444,6 +444,8 @@ public struct PageView: View {
                         // The page margin, less where the box starts higher.
                         textBadgeRoom: min(effectiveRect.minY, proxy.size.height * 0.05),
                         interactions: interactions))
+                    // The modifier makes a new element, which drops the text's own label.
+                    .accessibilityLabel(Text(verbatim: slot.text.string))
                     .anchorPreference(key: SelectedSlotBoundsKey.self, value: .bounds) {
                         slot.id == highlightedSlotID ? $0 : nil
                     }
