@@ -267,22 +267,30 @@ import Testing
         #expect(page(id, in: book).textSlots.map(\.role) == [.caption, .caption])
     }
 
-    /// The last page gets two lines at least, not three lonely words.
-    @Test func continuedTextNeverLeavesAFewWordsAlone() {
+    /// Pages get two lines of a paragraph at least, not three lonely words,
+    /// also in the middle of a long text.
+    @Test(arguments: [500, 638, 690, 1300]) func continuedTextNeverLeavesAFewWordsAlone(fits: Int) {
         var book = Fixture.fixtureBook()
         let id = UUID()
         EditMutations.addTextPage(in: &book, after: Fixture.page1ID, id: id, engine: engine, preset: preset)
-        let story = Array(repeating: "fairground", count: 60).joined(separator: " ")
+        let long = Array(repeating: "fairground", count: 60).joined(separator: " "), short = "A short one."   // 659 and 12
+        let paragraphs = [long, short, long, long]
         EditMutations.setText(in: &book, slotID: page(id, in: book).textSlots[0].id,
-                              text: StyledText(string: story, pointSizeFactor: 0.03))
+                              text: StyledText(string: paragraphs.joined(separator: "\n\n"), pointSizeFactor: 0.03))
         EditMutations.continueText(in: &book, pageID: id, engine: engine, preset: preset) {
-            let length = $0.text.string.utf16.count
-            return length > 638 ? 638 : length
+            // Core Text ends a line after a space, never inside a word.
+            let text = $0.text.string
+            return text.count <= fits ? text.count : text.prefix(fits).lastIndex(where: \.isWhitespace)!.utf16Offset(in: text) + 1
         }
-        let first = book.pages.firstIndex { $0.id == id }!
-        let parts = book.pages[first...(first + 1)].map { $0.textSlots[0].text.string }
-        #expect(parts[1].count >= 130)
-        #expect(parts.joined(separator: " ") == story)
+        let pages = book.pages.flatMap(\.textSlots).filter(\.isBody).map(\.text.string)
+        #expect(pages.count > 1)
+        for text in pages {
+            for end in [text.components(separatedBy: "\n").first!, text.components(separatedBy: "\n").last!] {
+                #expect(end.count >= 60 || end == short, "\(end)")
+            }
+        }
+        #expect(pages.joined(separator: " ").split(whereSeparator: \.isWhitespace)
+                == paragraphs.joined(separator: " ").split(whereSeparator: \.isWhitespace))
     }
 
     /// Written after the layout was picked: the photo moves up to the text.

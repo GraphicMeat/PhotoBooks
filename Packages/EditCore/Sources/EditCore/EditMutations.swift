@@ -395,13 +395,7 @@ public enum EditMutations {
             let text = slot.text.string as NSString
             var count = fits(slot)
             guard count > 0, count < text.length else { return }
-            // Never a few words alone on the last page: at least two lines go along.
-            let twoLines = 140
-            if text.length - count < twoLines, text.length > twoLines * 2 {
-                let space = text.rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards,
-                                                  range: NSRange(location: 0, length: text.length - twoLines))
-                if space.location != NSNotFound { count = space.location + 1 }
-            }
+            count = pageBreak(in: text, before: count)
             let head = text.substring(to: count), rest = text.substring(from: count)
             book.updateTextSlot(slot.id) { $0.text.string = head.trimmingCharacters(in: .whitespacesAndNewlines) }
             let id = UUID()
@@ -412,6 +406,22 @@ public enum EditMutations {
             book.updateTextSlot(next.id) { $0 = next }
             (last, slot) = (id, next)
         }
+    }
+
+    /// The best place for a page to end at `count` or before it: no page starts
+    /// or ends with only a few words of a paragraph.
+    private static func pageBreak(in text: NSString, before count: Int) -> Int {
+        let twoLines = 140
+        let paragraph = text.paragraphRange(for: NSRange(location: count, length: 0))
+        let head = count - paragraph.location, tail = NSMaxRange(paragraph) - count
+        guard head > 0, tail < twoLines || head < twoLines / 2 else { return count }
+        if tail < twoLines, paragraph.length > twoLines * 2 {
+            let space = text.rangeOfCharacter(from: .whitespaces, options: .backwards,
+                                              range: NSRange(location: paragraph.location, length: paragraph.length - twoLines))
+            if space.location != NSNotFound { return space.location + 1 }
+        }
+        // Too short to share out: all of it goes to the next page.
+        return paragraph.location > 0 ? paragraph.location : count
     }
 
     /// Puts a chapter's title in a white framed box on a page of photos, on the
