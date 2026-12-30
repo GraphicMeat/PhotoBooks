@@ -33,7 +33,12 @@ struct TextEditorOverlay: View {
             } else if context.isLongText {
                 TextEditor(text: $draft.string)
                     .font(.body)
+                    #if os(macOS)
                     .frame(minHeight: 260)
+                    #else
+                    // Low enough that Done stays above the keyboard on a phone held sideways.
+                    .frame(minHeight: 44)
+                    #endif
                     .overlay { RoundedRectangle(cornerRadius: 6).stroke(.quaternary) }
                     .accessibilityLabel(Text("Your text", bundle: .module))
                     .accessibilityIdentifier("text-editor-field")
