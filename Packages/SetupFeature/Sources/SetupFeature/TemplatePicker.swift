@@ -32,7 +32,7 @@ struct TemplatePicker: View {
                     card(nil)
                     ForEach(StarterTemplate.all.filter { group == nil || $0.group == group }) { card($0) }
                 }
-                .padding(2)
+                .padding(6)      // room for a card's focus ring
             }
             .id(group)      // a new group starts at its first design
             .fixedSize(horizontal: false, vertical: true)      // as high as the cards, plus a scroll bar that always shows

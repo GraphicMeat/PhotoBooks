@@ -4,9 +4,9 @@ import PhotoBookCore
 
 @Suite struct PrintPresetTests {
 
-    @Test func libraryLoadsAllTwelvePresets() {
+    @Test func libraryLoadsAllElevenPresets() {
         let all = PresetLibrary.all()
-        #expect(all.count == 12)
+        #expect(all.count == 11)
         #expect(all.map(\.id) == [
             "blurb-mini-square",
             "blurb-small-square",
@@ -16,7 +16,6 @@ import PhotoBookCore
             "blurb-large-landscape",
             "generic-a4-portrait",
             "generic-a4-landscape",
-            "generic-portrait-23x27",
             "trade-5x8",
             "trade-6x9",
             "magazine-premium"
@@ -106,5 +105,15 @@ import PhotoBookCore
         let listed = try #require(PresetLibrary.custom(SizeInches(width: 7, height: 7)))
         #expect(listed.id == "blurb-small-square")
         #expect(!Book(title: "T", presetID: listed.id, style: .standard).isCustomSize)
+    }
+
+    /// 23 × 27 cm was on the list in test builds only. It is a custom size
+    /// now, also in the books made with those builds.
+    @Test func the23x27SizeIsACustomOne() throws {
+        let typed = try #require(PresetLibrary.custom(SizeInches(width: 23 / 2.54, height: 27 / 2.54)))
+        #expect(typed.displayName == "23 × 27 cm")
+        #expect(typed.isCustom)
+        #expect(PresetLibrary.preset(id: "generic-portrait-23x27") == typed)
+        #expect(Book(title: "T", presetID: "generic-portrait-23x27", style: .standard).isCustomSize)
     }
 }
