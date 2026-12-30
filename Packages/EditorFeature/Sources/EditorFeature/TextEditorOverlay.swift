@@ -161,6 +161,8 @@ struct TextEditorOverlay: View {
             Image(systemName: "text.alignright").tag(PhotoBookCore.TextAlignment.trailing)
         }
         .pickerStyle(.segmented)
+        // On the Mac the label took the icons' room and broke in two.
+        .labelsHidden()
         .frame(maxWidth: 140)
         .help(Text("Align the text left, center, or right", bundle: .module))
         .accessibilityIdentifier("text-editor-alignment")
