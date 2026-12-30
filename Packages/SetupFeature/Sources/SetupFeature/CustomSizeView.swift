@@ -1,3 +1,4 @@
+import Credits
 import PhotoBookCore
 import SwiftUI
 
@@ -32,6 +33,9 @@ struct CustomSizeView: View {
                 .accessibilityIdentifier("custom-size-use")
             }
             Text("Each side from \(limit(PresetLibrary.customSides.lowerBound)) to \(limit(PresetLibrary.customSides.upperBound)). Check that your print shop offers this size.", bundle: .module)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text("Removing the sponsor pages from a custom size uses \(BookPrice.customSize.credits) credits, also with Lifetime.", bundle: .module)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
