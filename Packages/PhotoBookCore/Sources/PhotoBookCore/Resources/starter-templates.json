@@ -424,7 +424,7 @@
    "onColor": "#0B0B0B",
    "dark": "#0B0B0B",
    "styles": {
-    "title": {"font": "ArchivoBlack-Regular", "points": 32, "color": "ink", "align": "leading", "isCaps": true, "width": 1.2},
+    "title": {"font": "ArchivoBlack-Regular", "points": 32, "color": "ink", "align": "leading", "isCaps": true, "width": 1.5},
     "heading": {"font": "IBMPlexMono-SemiBold", "points": 11, "color": "ink", "align": "leading", "width": 1.2},
     "body": {"font": "IBMPlexMono-Regular", "points": 8.5, "color": "ink", "align": "leading", "width": 1.25},
     "caption": {"font": "IBMPlexMono-Regular", "points": 7, "color": "ink", "align": "leading", "width": 1.25},
