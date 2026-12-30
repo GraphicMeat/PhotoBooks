@@ -130,9 +130,10 @@ import Testing
         // Baseline hash from pre-B4 code (see test doc), re-captured for the
         // schema v5 → v6 stamp (spine text style), then for the new
         // `style.photoOrder` key (always encoded), then for pages packed strictly
-        // in sequence order (issue #6). If you intentionally changed engine or serialization output,
+        // in sequence order (issue #6), then for the schema v6 → v7 stamp
+        // (top-aligned body text). If you intentionally changed engine or serialization output,
         // re-capture this hash from the new baseline; an UNEXPECTED change here
         // is a determinism regression.
-        #expect(hex == "734c4e2f2b17a8e2283295b077ce6951f5dc25d7870ecc88ae267fd3247cf703", "got \(hex)")
+        #expect(hex == "1c9f9a28b4db2cd0bb4a0529bd010b5a4934e50191e8149fe40953618ca093e5", "got \(hex)")
     }
 }
