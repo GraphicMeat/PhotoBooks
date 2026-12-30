@@ -102,6 +102,44 @@ import Testing
         try GoldenImage.assertMatchesGolden(rendered, named: "page-text-slot")
     }
 
+    /// Screen text must break and space its lines like the PDF does, at any
+    /// zoom: compares the first and last inked row of a long text.
+    @Test(arguments: [11.0, 12], [420.0, 600, 1008]) func textRunsAsFarDownAsInThePDF(points: Double, height: Double) async throws {
+        var book = fixtureBook(refs: [], pages: [])
+        let text = Array(repeating: "Hamburg fair on the green, long before the first lamp was lit.", count: 20)
+        book.pages = [Page(origin: .template(id: "x"), textSlots: [
+            TextSlot(frame: NormRect(x: 0.1, y: 0.05, width: 0.45, height: 0.9),
+                     text: StyledText(string: text.joined(separator: " "), pointSizeFactor: points / 504),
+                     isTopAligned: true)])]
+        let size = CGSize(width: height, height: height)
+
+        let renderer = ImageRenderer(content: PageSnapshotView(
+            page: book.pages[0], book: book, renderSize: size, images: [:]))
+        renderer.scale = 1008 / height
+        let screen = try inkedRows(try #require(renderer.cgImage))
+
+        let context = try #require(CGContext(
+            data: nil, width: 1008, height: 1008, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.scaleBy(x: 2, y: 2)
+        try await PDFPageRenderer(book: book, maxDPI: 144).draw(
+            page: book.pages[0], in: context, mediaSize: CGSize(width: 504, height: 504),
+            contentRect: CGRect(x: 0, y: 0, width: 504, height: 504), imageStore: store)
+        let pdf = try inkedRows(try #require(context.makeImage()))
+
+        #expect(abs(screen.first - pdf.first) <= 2)
+        #expect(abs(screen.last - pdf.last) <= 2, "screen ends at \(screen.last), PDF at \(pdf.last)")
+    }
+
+    private func inkedRows(_ image: CGImage) throws -> (first: Int, last: Int) {
+        let pixels = GoldenImage.rgbaPixels(of: image)
+        let rows = (0..<image.height).filter { y in
+            (0..<image.width).contains { pixels[(y * image.width + $0) * 4] < 128 }
+        }
+        return (try #require(rows.first), try #require(rows.last))
+    }
+
     @Test func pageWithMissingPhoto() async throws {
         let page = Page(
             id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A3")!,
