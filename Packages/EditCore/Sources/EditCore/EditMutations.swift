@@ -395,7 +395,7 @@ public enum EditMutations {
             let text = slot.text.string as NSString
             var count = fits(slot)
             guard count > 0, count < text.length else { return }
-            count = pageBreak(in: text, before: count)
+            count = pageBreak(in: slot, count: count, fits: fits)
             let head = text.substring(to: count), rest = text.substring(from: count)
             book.updateTextSlot(slot.id) { $0.text.string = head.trimmingCharacters(in: .whitespacesAndNewlines) }
             let id = UUID()
@@ -408,18 +408,22 @@ public enum EditMutations {
         }
     }
 
-    /// The best place for a page to end at `count` or before it: no page starts
-    /// or ends with only a few words of a paragraph.
-    private static func pageBreak(in text: NSString, before count: Int) -> Int {
-        let twoLines = 140
+    /// Where a page that holds `count` units of a text ends: no page starts or
+    /// ends with only a few words of a paragraph. Moving a line on means
+    /// measuring a box one line lower, so the page still ends with a full line.
+    private static func pageBreak(in slot: TextSlot, count: Int, fits: (TextSlot) -> Int) -> Int {
+        let text = slot.text.string as NSString, line = (slot.lineHeight ?? 1.4) * slot.text.pointSizeFactor
         let paragraph = text.paragraphRange(for: NSRange(location: count, length: 0))
-        let head = count - paragraph.location, tail = NSMaxRange(paragraph) - count
-        guard head > 0, tail < twoLines || head < twoLines / 2 else { return count }
-        if tail < twoLines, paragraph.length > twoLines * 2 {
-            let space = text.rangeOfCharacter(from: .whitespaces, options: .backwards,
-                                              range: NSRange(location: paragraph.location, length: paragraph.length - twoLines))
-            if space.location != NSNotFound { return space.location + 1 }
+        guard count > paragraph.location else { return count }
+        var end = count
+        for lines in 0...2 {
+            var shorter = slot
+            shorter.frame.height -= Double(lines) * line
+            end = lines == 0 ? count : fits(shorter)
+            // Two lines are 140 letters or so; two lines moved on are enough.
+            if NSMaxRange(paragraph) - end >= 140 || lines == 2 { break }
         }
+        if end - paragraph.location >= 70 { return end }
         // Too short to share out: all of it goes to the next page.
         return paragraph.location > 0 ? paragraph.location : count
     }

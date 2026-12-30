@@ -277,9 +277,11 @@ import Testing
         let paragraphs = [long, short, long, long]
         EditMutations.setText(in: &book, slotID: page(id, in: book).textSlots[0].id,
                               text: StyledText(string: paragraphs.joined(separator: "\n\n"), pointSizeFactor: 0.03))
+        let full = page(id, in: book).textSlots[0].frame.height
         EditMutations.continueText(in: &book, pageID: id, engine: engine, preset: preset) {
             // Core Text ends a line after a space, never inside a word.
-            let text = $0.text.string
+            let text = $0.text.string, line = 1.4 * $0.text.pointSizeFactor
+            let fits = fits - 66 * Int(((full - $0.frame.height) / line).rounded())
             return text.count <= fits ? text.count : text.prefix(fits).lastIndex(where: \.isWhitespace)!.utf16Offset(in: text) + 1
         }
         let pages = book.pages.flatMap(\.textSlots).filter(\.isBody).map(\.text.string)
