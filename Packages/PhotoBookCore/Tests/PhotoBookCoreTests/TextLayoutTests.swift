@@ -39,8 +39,8 @@ import Testing
     @Test(arguments: 1...8) func photosPackAroundTextWithoutOverlap(count: Int) {
         let book = book(photos: count)
         let options = layouts(book)
-        // Text right, left, below, above, and an opener.
-        #expect(options.count == 5)
+        // A choice of masonry styles, some with a title.
+        #expect(options.count >= (count == 1 ? 6 : 8))
         #expect(options.contains { $0.textRoles == [.title, .body] })
         for option in options {
             #expect(option.photoSlotFrames.count == count)
@@ -64,10 +64,10 @@ import Testing
     }
 
     @Test func neverOffersALayoutThatWouldDropWrittenText() {
-        #expect(layouts(book(photos: 1, texts: [body("a"), body("b")])).map(\.textRoles)
-                == [[.title, .body]])
+        let options = layouts(book(photos: 1, texts: [body("a"), body("b")]))
+        #expect(!options.isEmpty && options.allSatisfy { $0.textRoles == [.title, .body] })
         // Empty boxes hold nothing worth keeping.
-        #expect(layouts(book(photos: 1, texts: [body("a"), body("")])).count == 5)
+        #expect(layouts(book(photos: 1, texts: [body("a"), body("")])).contains { $0.textRoles == [.body] })
         #expect(layouts(book(photos: 0, texts: [body("a"), body("b"), body("c")])).isEmpty)
     }
 
@@ -99,30 +99,52 @@ import Testing
         }
     }
 
-    @Test(arguments: 1...8) func textAndPhotoEdgesLineUp(count: Int) throws {
-        let options = layouts(book(photos: count))
-        let page = NormRect.full.inset(by: 0.05), gap = 0.04
-        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
-        for (index, option) in options.enumerated() {
-            let boxes = option.photoSlotFrames, text = option.textSlotFrames[0]
-            let left = try #require(boxes.map(\.x).min()), top = try #require(boxes.map(\.y).min())
-            let right = try #require(boxes.map { $0.x + $0.width }.max())
-            let bottom = try #require(boxes.map { $0.y + $0.height }.max())
-            switch index {
-            case 0:     // text right of the photos
-                #expect(near(left, page.x) && near(top, text.y) && near(text.x, right + gap))
-            case 1:     // text left
-                #expect(near(right, page.x + page.width) && near(top, text.y))
-                #expect(near(text.x + text.width, left - gap))
-            case 3:     // text above
-                #expect(near(top, text.y + text.height + gap))
-            default:    // text below, opener
-                #expect(near(top, page.y) && near(text.y, bottom + gap))
+    /// Masonry without ragged ends: each edge of each box is on the outline of
+    /// the whole, or one gap away from a neighbor.
+    @Test(arguments: 1...8) func everyEdgeIsFlush(count: Int) throws {
+        for option in layouts(book(photos: count)) where option.textRoles == [.body] {
+            let boxes = option.photoSlotFrames, text = option.textSlotFrames[0], all = boxes + [text]
+            let left = all.map(\.x).min()!, right = all.map(\.maxX).max()!
+            let top = all.map(\.y).min()!, bottom = all.map(\.maxY).max()!
+            for box in all {
+                func meets(_ edge: Double, _ outline: Double, _ neighbors: (NormRect) -> Double?) -> Bool {
+                    abs(edge - outline) < 1e-9 || all.contains { other in
+                        // Twice the gap next to the text.
+                        let gap = box == text || other == text ? 0.04 : 0.02
+                        return neighbors(other).map { abs($0 - gap) < 1e-9 } ?? false
+                    }
+                }
+                #expect(meets(box.x, left) { $0.y < box.maxY && $0.maxY > box.y ? box.x - $0.maxX : nil })
+                #expect(meets(box.maxX, right) { $0.y < box.maxY && $0.maxY > box.y ? $0.x - box.maxX : nil })
+                #expect(meets(box.y, top) { $0.x < box.maxX && $0.maxX > box.x ? box.y - $0.maxY : nil })
+                #expect(meets(box.maxY, bottom) { $0.x < box.maxX && $0.maxX > box.x ? $0.y - box.maxY : nil })
             }
-            if index >= 2 {
-                // Same edges as the photos, unless those are too narrow to read under.
-                #expect(near(text.x, left) && near(text.width, right - left)
-                        || near(text.width, page.width) && right - left < page.width * 0.6)
+        }
+    }
+
+    @Test func textSitsInManyPlacesAmongManyPhotos() {
+        let texts = layouts(book(photos: 5)).filter { $0.textRoles == [.body] }.map { $0.textSlotFrames[0] }
+        #expect(texts.contains { $0.x > 0.06 })
+        #expect(texts.contains { $0.maxX < 0.94 })
+        #expect(texts.contains { $0.y > 0.06 })
+        #expect(texts.contains { $0.maxY < 0.94 })
+        for text in texts { #expect(text.width >= 0.9 * 0.26 && text.height >= 0.9 * 0.26) }
+    }
+
+    @Test func anyMixOfPhotosGetsALayout() {
+        let page = NormRect.full.inset(by: 0.05)
+        var random = SplitMix64(seed: 3)
+        for count in Array(1...8) + [12, 24] {
+            for pageAspect in [0.77, 1, 1.25] {
+                let shapes = (0..<count).map { _ in [0.4, 0.67, 0.75, 1, 1.33, 1.5, 1.78, 3][Int(random.next() % 8)] }
+                #expect(!TextTiles.arrangements(aspects: shapes, page: page, pageAspect: pageAspect,
+                                                gutter: 0.02, limit: 10).isEmpty, "\(shapes) on \(pageAspect)")
+            }
+        }
+        for shape in [0.3, 0.4, 0.8, 1, 1.25, 2, 3, 5] {
+            for pageAspect in [0.77, 1, 1.25] {
+                #expect(!TextTiles.arrangements(aspects: [shape], page: page, pageAspect: pageAspect,
+                                                gutter: 0.02, limit: 10).isEmpty, "\(shape) on \(pageAspect)")
             }
         }
     }

@@ -111,7 +111,7 @@ import Testing
         model.applyTextLayout(layout)
         #expect(model.book.pages[1].textSlots.map(\.frame) == layout.textSlotFrames)
         #expect(model.layoutOptionsByCount.isEmpty)        // photo layouts would squeeze the text
-        #expect(model.textLayoutOptions.count == 5)
+        #expect(model.textLayoutOptions.count > 5)
     }
 
     @Test func edgeStyleChangeKeepsWrittenTextInPlace() throws {
