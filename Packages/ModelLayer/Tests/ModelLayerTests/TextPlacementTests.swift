@@ -138,6 +138,9 @@ import Testing
 
     @Test func contentsPageUpdatesItselfInTheSameUndoStep() throws {
         let (model, undo) = makeModel()
+        // One undo group per user action, as separate clicks give in the app.
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
         #expect(!model.canAddContentsPage)                 // no chapter to list yet
         model.selectPage(EditMutationsTests.page1ID)
         model.applyTextLayout(try #require(model.textLayoutOptions.last))
@@ -152,8 +155,12 @@ import Testing
         #expect(model.textEditorContext(forSlot: slotID)?.isAutomatic == true)
         #expect(model.book.pages[1].textSlots.last?.text.string == "2\u{2003}Rides")
 
+        undo.endUndoGrouping()
+
         let before = model.book
+        undo.beginUndoGrouping()
         model.addTextPage()                                // lands before the chapter
+        undo.endUndoGrouping()
         #expect(model.book.pages[1].textSlots.last?.text.string == "3\u{2003}Rides")
         undo.undo()
         #expect(model.book == before)
