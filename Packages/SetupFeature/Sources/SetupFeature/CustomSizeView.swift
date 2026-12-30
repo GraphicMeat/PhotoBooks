@@ -5,6 +5,7 @@ import SwiftUI
 /// Width and height fields for a book size that isn't on the list, in the
 /// units the user's region measures with.
 struct CustomSizeView: View {
+    private let isSelected: Bool
     private let onPick: (PrintPreset) -> Void
 
     @State private var width: Double?
@@ -12,6 +13,7 @@ struct CustomSizeView: View {
 
     /// `current` = the book's own size, if it has one, to start from.
     init(current: PrintPreset? = nil, onPick: @escaping (PrintPreset) -> Void) {
+        isSelected = current != nil
         self.onPick = onPick
         let units = Locale.current.measurementSystem != .us ? 2.54 : 1
         func shown(_ inches: Double) -> Double { (inches * units * 100).rounded() / 100 }
@@ -29,7 +31,7 @@ struct CustomSizeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Custom Size", bundle: .module).font(.headline)
+            Label(String(localized: "Specify Your Own Size", bundle: .module), systemImage: "ruler").font(.title3.bold())
             // The button goes under the fields on a phone.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { fields; useButton }
@@ -39,8 +41,15 @@ struct CustomSizeView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text("Removing the sponsor pages from a custom size uses \(BookPrice.customSize.credits) credits, also with Lifetime.", bundle: .module)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.callout)
+        }
+        // A card like the sizes below it, in the accent color to stand out.
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(Color.accentColor.opacity(isSelected ? 1 : 0.5), lineWidth: isSelected ? 2 : 1)
         }
     }
 
@@ -56,6 +65,7 @@ struct CustomSizeView: View {
             if let preset { onPick(preset) }
         }
         .fixedSize()
+        .buttonStyle(.borderedProminent)
         .disabled(preset == nil)
         .accessibilityIdentifier("custom-size-use")
     }

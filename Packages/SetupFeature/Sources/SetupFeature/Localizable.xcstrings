@@ -3306,60 +3306,60 @@
         }
       }
     },
-    "Custom Size": {
+    "Specify Your Own Size": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eigene Größe"
+            "value": "Eigene Größe angeben"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Custom Size"
+            "value": "Specify Your Own Size"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tamaño personalizado"
+            "value": "Indica tu propio tamaño"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Format personnalisé"
+            "value": "Indiquer votre propre format"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dimensione personalizzata"
+            "value": "Specifica le tue dimensioni"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "カスタムサイズ"
+            "value": "サイズを自分で指定"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사용자 지정 크기"
+            "value": "원하는 크기 직접 지정"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tamanho personalizado"
+            "value": "Especifique seu próprio tamanho"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自定义尺寸"
+            "value": "自行指定尺寸"
           }
         }
       }

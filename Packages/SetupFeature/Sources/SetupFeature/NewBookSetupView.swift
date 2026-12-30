@@ -476,11 +476,10 @@ public struct NewBookSetupView: View {
             }
             ScrollView {
                 // On top: below the cards nothing showed that it is there.
-                CustomSizeView {
+                CustomSizeView(current: selectedPreset?.isCustom == true ? selectedPreset : nil) {
                     selectedPreset = $0
                     selectedAspectClass = $0.aspectClass
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 14)
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 190), spacing: 14)],
