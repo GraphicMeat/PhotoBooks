@@ -1,5 +1,5 @@
 {
-"systemFonts": ["AmericanTypewriter", "AmericanTypewriter-Bold", "Arial-BoldMT", "ArialMT", "ArialRoundedMTBold", "Avenir-Book", "Avenir-Heavy", "AvenirNext-DemiBold", "AvenirNext-Medium", "AvenirNext-Regular", "AvenirNextCondensed-Bold", "AvenirNextCondensed-DemiBold", "AvenirNextCondensed-Heavy", "AvenirNextCondensed-HeavyItalic", "AvenirNextCondensed-Medium", "AvenirNextCondensed-Regular", "Baskerville", "Baskerville-Italic", "BodoniSvtyTwoITCTT-Bold", "BodoniSvtyTwoITCTT-Book", "BodoniSvtyTwoITCTT-BookIta", "BodoniSvtyTwoOSITCTT-Book", "BodoniSvtyTwoOSITCTT-BookIt", "BradleyHandITCTT-Bold", "ChalkboardSE-Bold", "ChalkboardSE-Regular", "Charter-Italic", "Charter-Roman", "Cochin", "Cochin-Bold", "Cochin-Italic", "Copperplate", "Copperplate-Light", "CourierNewPS-BoldMT", "CourierNewPS-ItalicMT", "CourierNewPSMT", "DINCondensed-Bold", "Didot", "Didot-Italic", "Futura-Bold", "Futura-CondensedExtraBold", "Futura-CondensedMedium", "Futura-Medium", "Galvji", "Galvji-Bold", "Georgia", "Georgia-Bold", "Georgia-BoldItalic", "Georgia-Italic", "GillSans", "GillSans-Bold", "GillSans-Italic", "GillSans-Light", "GillSans-SemiBold", "GillSans-UltraBold", "Helvetica", "Helvetica-Bold", "HelveticaNeue", "HelveticaNeue-Bold", "HelveticaNeue-CondensedBlack", "HelveticaNeue-Light", "HelveticaNeue-Medium", "HiraMinProN-W3", "HoeflerText-Black", "HoeflerText-Italic", "HoeflerText-Regular", "Impact", "Menlo-Bold", "Menlo-Regular", "Noteworthy-Light", "Optima-Italic", "Optima-Regular", "Palatino-Italic", "Palatino-Roman", "Rockwell-Regular", "TimesNewRomanPS-BoldItalicMT", "TimesNewRomanPS-BoldMT", "TimesNewRomanPS-ItalicMT", "TimesNewRomanPSMT", "TrebuchetMS", "TrebuchetMS-Italic"],
+"systemFonts": ["AmericanTypewriter", "AmericanTypewriter-Bold", "Arial-BoldMT", "ArialMT", "ArialRoundedMTBold", "Avenir-Book", "Avenir-Heavy", "AvenirNext-DemiBold", "AvenirNext-Medium", "AvenirNext-Regular", "AvenirNextCondensed-Bold", "AvenirNextCondensed-DemiBold", "AvenirNextCondensed-Heavy", "AvenirNextCondensed-HeavyItalic", "AvenirNextCondensed-Medium", "AvenirNextCondensed-Regular", "Baskerville", "Baskerville-Italic", "BigShoulders-ExtraBold", "BodoniSvtyTwoITCTT-Bold", "BodoniSvtyTwoITCTT-Book", "BodoniSvtyTwoITCTT-BookIta", "BodoniSvtyTwoOSITCTT-Book", "BodoniSvtyTwoOSITCTT-BookIt", "BradleyHandITCTT-Bold", "ChalkboardSE-Bold", "ChalkboardSE-Regular", "Charter-Italic", "Charter-Roman", "Cochin", "Cochin-Bold", "Cochin-Italic", "Copperplate", "Copperplate-Light", "CourierNewPS-BoldMT", "CourierNewPS-ItalicMT", "CourierNewPSMT", "DINCondensed-Bold", "Didot", "Didot-Italic", "Futura-Bold", "Futura-CondensedExtraBold", "Futura-CondensedMedium", "Futura-Medium", "Galvji", "Galvji-Bold", "Georgia", "Georgia-Bold", "Georgia-BoldItalic", "Georgia-Italic", "GillSans", "GillSans-Bold", "GillSans-Italic", "GillSans-Light", "GillSans-SemiBold", "GillSans-UltraBold", "Helvetica", "Helvetica-Bold", "HelveticaNeue", "HelveticaNeue-Bold", "HelveticaNeue-CondensedBlack", "HelveticaNeue-Light", "HelveticaNeue-Medium", "HiraMinProN-W3", "HoeflerText-Black", "HoeflerText-Italic", "HoeflerText-Regular", "Impact", "Menlo-Bold", "Menlo-Regular", "Noteworthy-Light", "Optima-Italic", "Optima-Regular", "Palatino-Italic", "Palatino-Roman", "Rockwell-Regular", "TimesNewRomanPS-BoldItalicMT", "TimesNewRomanPS-BoldMT", "TimesNewRomanPS-ItalicMT", "TimesNewRomanPSMT", "TrebuchetMS", "TrebuchetMS-Italic"],
 "googleFonts": {
   "Limelight-Regular": "Limelight",
   "JosefinSans-SemiBold": "Josefin Sans:wght@600",
@@ -33,7 +33,6 @@
   "ArchivoNarrow-Regular": "Archivo Narrow",
   "Barlow-Regular": "Barlow",
   "BarlowCondensed-Bold": "Barlow Condensed:wght@700",
-  "BigShouldersDisplay-ExtraBold": "Big Shoulders Display:wght@800",
   "Bitter-Bold": "Bitter:wght@700",
   "Bitter-Regular": "Bitter",
   "Bungee-Regular": "Bungee",
@@ -1144,7 +1143,7 @@
    "onColor": "#FFFFFF",
    "dark": "#111111",
    "styles": {
-    "title": {"font": "Helvetica-Bold", "points": 34, "color": "ink", "align": "leading", "width": 1.46},
+    "title": {"font": "Helvetica-Bold", "points": 34, "color": "ink", "align": "leading", "width": 1.84},
     "heading": {"font": "Helvetica-Bold", "points": 12, "color": "ink", "align": "leading", "width": 1.27},
     "body": {"font": "Helvetica", "points": 8.5, "color": "ink", "align": "leading"},
     "caption": {"font": "Helvetica", "points": 7, "color": "ink", "align": "leading"},
@@ -1315,11 +1314,11 @@
    "onColor": "#FFFFFF",
    "dark": "#0D0D0D",
    "styles": {
-    "title": {"font": "BigShouldersDisplay-ExtraBold", "points": 66, "color": "ink", "align": "leading", "isCaps": true, "width": 0.74, "line": 1.2},
-    "heading": {"font": "BigShouldersDisplay-ExtraBold", "points": 18, "color": "accent", "align": "leading", "isCaps": true, "width": 0.74, "line": 1.2},
+    "title": {"font": "BigShoulders-ExtraBold", "points": 66, "color": "ink", "align": "leading", "isCaps": true},
+    "heading": {"font": "BigShoulders-ExtraBold", "points": 18, "color": "accent", "align": "leading", "isCaps": true},
     "body": {"font": "Archivo-Regular", "points": 9, "color": "ink", "align": "leading"},
     "caption": {"font": "Archivo-Regular", "points": 7.5, "color": "ink", "align": "leading"},
-    "footer": {"font": "BigShouldersDisplay-ExtraBold", "points": 9, "color": "ink", "align": "leading"}},
+    "footer": {"font": "BigShoulders-ExtraBold", "points": 9, "color": "ink", "align": "leading"}},
    "footer": {"pages": "all", "leftName": "section", "rightName": "section", "isDotted": false, "firstNumber": 1},
    "cover": "cover-top-title",
    "front": ["blank-accent+title-huge", "full+contents-big"],
@@ -1449,7 +1448,7 @@
    "onColor": "#000000",
    "dark": "#000000",
    "styles": {
-    "title": {"font": "Helvetica-Bold", "points": 30, "color": "ink", "align": "leading", "width": 1.46},
+    "title": {"font": "Helvetica-Bold", "points": 30, "color": "ink", "align": "leading", "width": 1.71},
     "heading": {"font": "Helvetica-Bold", "points": 11, "color": "ink", "align": "leading", "width": 1.27},
     "body": {"font": "Helvetica", "points": 8.5, "color": "ink", "align": "leading", "width": 1.25},
     "caption": {"font": "Helvetica", "points": 7, "color": "ink", "align": "leading"},
@@ -1758,7 +1757,7 @@
    "onColor": "#FFF0D6",
    "dark": "#4A2A18",
    "styles": {
-    "title": {"font": "Gloock-Regular", "points": 34, "color": "accent", "align": "leading", "width": 1.65, "line": 1.2},
+    "title": {"font": "Gloock-Regular", "points": 34, "color": "accent", "align": "leading", "width": 2.09, "line": 1.2},
     "heading": {"font": "Gloock-Regular", "points": 14, "color": "ink", "align": "leading", "width": 1.35, "line": 1.2},
     "body": {"font": "Bitter-Regular", "points": 9.5, "color": "ink", "align": "leading"},
     "caption": {"font": "Bitter-Regular", "points": 7.5, "color": "ink", "align": "leading"},
