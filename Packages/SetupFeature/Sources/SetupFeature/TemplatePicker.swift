@@ -139,7 +139,7 @@ public struct FontNotice: View {
                     .accessibilityIdentifier("download-fonts")
                     // On a phone the button goes under the text.
                     ViewThatFits(in: .horizontal) {
-                        HStack { message.frame(minWidth: 280, alignment: .leading); Spacer(); button }
+                        HStack { message.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity, alignment: .leading); button }
                         VStack(alignment: .leading) { message; button }
                     }
                 }
