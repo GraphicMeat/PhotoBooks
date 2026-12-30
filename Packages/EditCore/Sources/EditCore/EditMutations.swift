@@ -227,7 +227,8 @@ public enum EditMutations {
             id: id,
             frame: frame,
             text: StyledText(string: "Text", fontName: "",
-                             pointSizeFactor: 0.05, colorHex: "#000000",
+                             pointSizeFactor: 0.05,
+                             colorHex: BookStyle.contrastingColorHex(on: book.backgroundHex(of: book.pages[index])),
                              alignment: .center),
             isLocked: true)
         book.pages[index].textSlots.append(slot)
@@ -334,7 +335,7 @@ public enum EditMutations {
                 newTextSlots.append(TextSlot(frame: frame,
                                              text: StyledText(string: "", fontName: "",
                                                               pointSizeFactor: 0.04,
-                                                              colorHex: "#000000",
+                                                              colorHex: BookStyle.contrastingColorHex(on: book.backgroundHex(of: page)),
                                                               alignment: .center)))
             }
         }
