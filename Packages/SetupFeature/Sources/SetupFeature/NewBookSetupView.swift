@@ -424,6 +424,7 @@ public struct NewBookSetupView: View {
 
     @State private var edgeStyleDefault: EdgeStyle = .framed
     @State private var photoOrder: PhotoOrder = .oldestFirst
+    @State private var template: StarterTemplate?
 
     private var bookShapeStep: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -533,17 +534,21 @@ public struct NewBookSetupView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    standoutSpacingPicker
-                    edgeStylePicker
-                        .help(Text("Framed: photos sit inside a page margin with gaps. Tiled: photos fill to the page edge but keep gaps between them. Borderless: photos tile edge-to-edge with no gaps.", bundle: .module))
-                        .accessibilityIdentifier("setup-edge-style-picker")
+                    TemplatePicker(selection: $template)
+                    // A design brings its own pages.
+                    if template == nil {
+                        standoutSpacingPicker
+                        edgeStylePicker
+                            .help(Text("Framed: photos sit inside a page margin with gaps. Tiled: photos fill to the page edge but keep gaps between them. Borderless: photos tile edge-to-edge with no gaps.", bundle: .module))
+                            .accessibilityIdentifier("setup-edge-style-picker")
+                    }
                     photoOrderPicker
                 }
                 .padding(.bottom, 8)
             }
             HStack {
                 if let selectedPreset {
-                    Text("\(selectedPreset.displayName) · \(edgeStyleDefault.title)", bundle: .module)
+                    Text("\(selectedPreset.displayName) · \(template?.name ?? edgeStyleDefault.title)", bundle: .module)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -660,7 +665,8 @@ public struct NewBookSetupView: View {
         // come back importance-stamped); re-running it here would double the
         // wait for no benefit, so only analyze when something is unstamped.
         let alreadyAnalyzed = !selected.isEmpty && selected.allSatisfy { $0.importance != nil }
-        let shouldAnalyze = analyzeImportance && !alreadyAnalyzed
+        let template = template
+        let shouldAnalyze = analyzeImportance && template == nil && !alreadyAnalyzed
         let provider = activeProvider
         Task {
             // Optional impure pre-pass: stamp content-importance onto the refs
@@ -690,9 +696,12 @@ public struct NewBookSetupView: View {
             let seed = UInt64.random(in: .min ... .max)
             let contentsTitle = String(localized: "Contents", bundle: .module)
             let book = await Task.detached(priority: .userInitiated) {
-                var generated = BookEngine().makeBook(title: title, photos: stamped, preset: preset,
-                                                      style: chosenStyle, seed: seed,
-                                                      contentsTitle: contentsTitle)
+                var generated = template.map {
+                    BookEngine().makeBook(title: title, photos: stamped, preset: preset, template: $0,
+                                          photoOrder: chosenStyle.photoOrder, seed: seed, contentsTitle: contentsTitle)
+                } ?? BookEngine().makeBook(title: title, photos: stamped, preset: preset,
+                                           style: chosenStyle, seed: seed,
+                                           contentsTitle: contentsTitle)
                 generated.photoLibrary.append(contentsOf: unselected)
                 return generated
             }.value

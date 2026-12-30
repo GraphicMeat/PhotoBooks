@@ -1276,7 +1276,7 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
             func checkout(pack: BookPack, currency: String, secret: String) async throws -> URL {
                 URL(string: "http://checkout.invalid/\(pack.rawValue)")!
             }
-            func unlock(requestID: String, digest: String, secret: String) async throws -> UnlockReply {
+            func unlock(requestID: String, digest: String, beyondLifetime: Bool, secret: String) async throws -> UnlockReply {
                 throw CreditsError.unreachable
             }
         }

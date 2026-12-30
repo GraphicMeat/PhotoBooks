@@ -39,7 +39,18 @@ struct BookStepState: Equatable {
         case needsCredits(newBook: NewPhotos?)
     }
 
+    /// What this book costs and what is there to pay it.
+    struct Cost: Equatable {
+        var price = BookPrice.photoBook
+        /// Already spent on this same book, before it grew.
+        var paid = 0
+        var needed = 1
+        var booksLeft = 0
+        var hasLifetime = false
+    }
+
     var kind: Kind
+    var cost = Cost()
     /// "That didn’t work. Try again in a moment." in the note area.
     var showsFailure = false
     /// A credit call started earlier (before the flow was opened again)
@@ -65,14 +76,30 @@ struct BookStepState: Equatable {
     static func make(entitlement: BookEntitlement, account: Account?, isUnreachable: Bool,
                      paymentPending: Bool, placed: Int, hasPendingUnlock: Bool, paymentProblem: Bool,
                      refreshError: CreditsError?, storeKind: StoreKind, failure: BookStepFailure?,
-                     offersUnavailable: Bool, creditCallRunning: Bool = false) -> BookStepState {
+                     offersUnavailable: Bool, creditCallRunning: Bool = false,
+                     price: BookPrice = .photoBook) -> BookStepState {
+        var cost = Cost(price: price, booksLeft: account?.booksLeft ?? 0, hasLifetime: account?.unlimited != nil)
+        if case .locked(_, _, _, let paid, let needed) = entitlement { (cost.paid, cost.needed) = (paid, needed) }
+        var state = decide(entitlement: entitlement, account: account, isUnreachable: isUnreachable,
+                           paymentPending: paymentPending, placed: placed, hasPendingUnlock: hasPendingUnlock,
+                           paymentProblem: paymentProblem, refreshError: refreshError, storeKind: storeKind,
+                           failure: failure, offersUnavailable: offersUnavailable,
+                           creditCallRunning: creditCallRunning, cost: cost)
+        state.cost = cost
+        return state
+    }
+
+    private static func decide(entitlement: BookEntitlement, account: Account?, isUnreachable: Bool,
+                               paymentPending: Bool, placed: Int, hasPendingUnlock: Bool, paymentProblem: Bool,
+                               refreshError: CreditsError?, storeKind: StoreKind, failure: BookStepFailure?,
+                               offersUnavailable: Bool, creditCallRunning: Bool, cost: Cost) -> BookStepState {
         let wasPaid: NewPhotos?
         switch entitlement {
         case .unlimited:
             return BookStepState(kind: .lifetime)
         case .unlocked:
             return BookStepState(kind: .justUnlocked(booksLeft: account?.booksLeft))
-        case .locked(let new, let placedNow, let paid):
+        case .locked(let new, let placedNow, let paid, _, _):
             wasPaid = paid ? NewPhotos(new: new, placed: placedNow) : nil
         }
         let failed = failure == .other
@@ -90,10 +117,10 @@ struct BookStepState: Equatable {
         }
         // A call that runs is the pending one. With credits left it shows as
         // "Has credits" with progress; at balance 0 as the unfinished unlock.
-        if hasPendingUnlock, !(creditCallRunning && left > 0) {
+        if hasPendingUnlock, !(creditCallRunning && left >= cost.needed) {
             return BookStepState(kind: .unfinishedUnlock, showsFailure: failed, creditCallRunning: creditCallRunning)
         }
-        if left > 0 {
+        if left >= cost.needed {
             let kind: Kind = wasPaid.map { .newBook($0, booksLeft: left) } ?? .hasCredits(booksLeft: left)
             return BookStepState(kind: kind, showsFailure: failed)
         }
@@ -102,7 +129,8 @@ struct BookStepState: Equatable {
         if walletRefused { return BookStepState(kind: .recoveryCodeNeeded, showsFailure: failed) }
         // Unlimited without a pass valid now: never the pack list, which
         // would offer Lifetime again. Try again reads a new pass.
-        if account?.unlimited != nil { return BookStepState(kind: .unreachable) }
+        // Lifetime does not cover the other books: those need a pack.
+        if account?.unlimited != nil, cost.price == .photoBook { return BookStepState(kind: .unreachable) }
         if offersUnavailable { return BookStepState(kind: .pricesUnavailable) }
         return BookStepState(kind: .needsCredits(newBook: wasPaid), showsFailure: failed)
     }
@@ -120,9 +148,9 @@ struct BookStepState: Equatable {
                        storeKind: storeKind,
                        failure: controller.visibleFailure(updatedAt: credits.updatedAt, callRunning: model.isUsingCredit),
                        offersUnavailable: controller.offers == .unavailable,
-                       creditCallRunning: model.isUsingCredit)
+                       creditCallRunning: model.isUsingCredit, price: model.book.price)
         if controller.busy == .credit, let pressed = controller.pressedKind, !now.isSuccess {
-            return BookStepState(kind: pressed)
+            return BookStepState(kind: pressed, cost: now.cost)
         }
         return now
     }

@@ -6,7 +6,7 @@ import UIKit
 #endif
 
 /// System font families for the text style bar. Families are picked by
-/// display name but STORED as the family's first member's PostScript name
+/// display name but STORED as the PostScript name of its regular font
 /// (D13) — matching the contract's `StyledText.fontName` convention;
 /// "" remains "book default".
 public enum FontCatalog {
@@ -35,9 +35,10 @@ public enum FontCatalog {
         }
         #else
         return UIFont.familyNames.sorted().compactMap { family in
-            guard let postScriptName = UIFont.fontNames(forFamilyName: family).sorted()
-                .min(by: { distance(ofFont: $0) < distance(ofFont: $1) }),
-                  !postScriptName.isEmpty
+            let names = UIFont.fontNames(forFamilyName: family).sorted()
+            // Asked for a family alone, the system answers with its regular font.
+            let regular = UIFont(descriptor: UIFontDescriptor(fontAttributes: [.family: family]), size: 12).fontName
+            guard let postScriptName = names.contains(regular) ? regular : names.first, !postScriptName.isEmpty
             else { return nil }
             return Family(displayName: family, postScriptName: postScriptName)
         }
@@ -52,12 +53,13 @@ public enum FontCatalog {
         let traits = NSFontTraitMask(rawValue: member.count > 3 ? (member[3] as? UInt ?? 0) : 0)
         return abs(weight - 5) + (traits.isDisjoint(with: [.italicFontMask, .condensedFontMask, .expandedFontMask]) ? 0 : 100)
     }
-    #else
-    private static func distance(ofFont name: String) -> Double {
-        guard let descriptor = UIFont(name: name, size: 12)?.fontDescriptor else { return .infinity }
-        let traits = descriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
-        let weight = (traits?[.weight] as? NSNumber)?.doubleValue ?? 0
-        return abs(weight) + (descriptor.symbolicTraits.isDisjoint(with: [.traitItalic, .traitCondensed, .traitExpanded]) ? 0 : 100)
-    }
     #endif
+
+    /// The families for a font menu. A chosen font that is not its family's
+    /// entry gets its own, so the menu is never blank.
+    public static func families(including fontName: String) -> [Family] {
+        let all = families()
+        guard !fontName.isEmpty, !all.contains(where: { $0.postScriptName == fontName }) else { return all }
+        return all + [Family(displayName: fontName, postScriptName: fontName)]
+    }
 }

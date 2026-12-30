@@ -89,11 +89,14 @@ public enum BookUnlockRule {
 
     /// The server's baseline digest: one line per photo,
     /// `id TAB capturedAtMillis-or-"-" TAB WIDTHxHEIGHT`, sorted by UTF-8 bytes,
-    /// joined with `\n`, SHA-256, base64url without padding.
-    public static func digest(of fingerprints: [PhotoFingerprint]) -> String {
-        let lines = fingerprints
+    /// joined with `\n`, SHA-256, base64url without padding. Each credit after
+    /// the first one spent on a book has its own digest: a last line
+    /// `credit TAB number`, which no photo line can equal.
+    public static func digest(of fingerprints: [PhotoFingerprint], credit: Int = 1) -> String {
+        var lines = fingerprints
             .map { "\($0.id)\t\($0.capturedAt.map(String.init) ?? "-")\t\($0.width)x\($0.height)" }
             .sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
+        if credit > 1 { lines.append("credit\t\(credit)") }
         let hash = SHA256.hash(data: Data(lines.joined(separator: "\n").utf8))
         return Data(hash).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")

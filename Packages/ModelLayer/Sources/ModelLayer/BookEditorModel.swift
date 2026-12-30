@@ -257,7 +257,7 @@ public final class BookEditorModel {
         case .missingPhoto(let photoID), .lowResolution(let photoID, _):
             selectedSlotID = page.photoSlots.first { $0.id == issue.slotID }?.id
                 ?? page.photoSlots.first { $0.photoID == photoID }?.id
-        case .textOverflow:
+        case .textOverflow, .sampleText:
             selectedTextSlotID = page.textSlots.first { $0.id == issue.slotID }?.id
         case .pageCountOutOfRange:
             break
@@ -446,7 +446,10 @@ public final class BookEditorModel {
 
     func textEditorContext(forSlot slotID: UUID) -> TextEditorContext? {
         guard let slot = textSlot(slotID) else { return nil }
-        return TextEditorContext(target: .slot(slotID), text: slot.text,
+        var text = slot.text
+        // Sample text makes room for the user's own.
+        if slot.isPlaceholder { text.string = "" }
+        return TextEditorContext(target: .slot(slotID), text: text,
                                  isLongText: slot.isTopAligned == true && slot.isTitle != true,
                                  isAutomatic: slot.isContents == true)
     }
@@ -463,6 +466,12 @@ public final class BookEditorModel {
         switch context.target {
         case .slot(let slotID):
             let pageID = document.book.pages.first { $0.textSlots.contains { $0.id == slotID } }?.id
+            var text = text
+            if let slot = textSlot(slotID) {
+                // Nothing written: the sample stays.
+                if slot.isPlaceholder, text.string.isEmpty { text.string = slot.text.string }
+                text = fittingTitle(text, in: slot)
+            }
             apply {
                 EditMutations.setText(in: &$0, slotID: slotID, text: text)
                 if let pageID { self.fitText(in: &$0, pageID: pageID) }
@@ -470,6 +479,21 @@ public final class BookEditorModel {
         case .spine:
             apply { EditMutations.setSpineText(in: &$0, text) }
         }
+    }
+
+    /// A new title in a template's box is set smaller until all of it shows,
+    /// unless the user chose the size.
+    private func fittingTitle(_ text: StyledText, in slot: TextSlot) -> StyledText {
+        guard slot.placeholder != nil, slot.styleRole == .title || slot.styleRole == .heading,
+              text.pointSizeFactor == slot.text.pointSizeFactor else { return text }
+        var fitted = slot
+        fitted.text = text
+        let smallest = 8 / (preset.trimSize.height * 72)
+        while fitted.text.pointSizeFactor > smallest,
+              Preflight.textOverflows(fitted, trimSize: preset.trimSize, style: document.book.style) {
+            fitted.text.pointSizeFactor *= 0.95
+        }
+        return fitted.text
     }
 
     // MARK: Fitting photos and text to each other

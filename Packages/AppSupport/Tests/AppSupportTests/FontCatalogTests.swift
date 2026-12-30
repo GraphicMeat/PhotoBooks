@@ -28,4 +28,16 @@ import Testing
             #expect(!family.postScriptName.contains(face), "\(family.postScriptName)")
         }
     }
+
+    @Test(arguments: ["Palatino": "Palatino-Roman", "Georgia": "Georgia", "Baskerville": "Baskerville"])
+    func aFamilyStandsForItsRegularFont(family: String, regular: String) {
+        #expect(FontCatalog.families().first { $0.displayName == family }?.postScriptName == regular)
+    }
+
+    @Test func aFontOutsideTheListGetsItsOwnEntry() {
+        let all = FontCatalog.families()
+        #expect(FontCatalog.families(including: "Palatino-BoldItalic").last?.postScriptName == "Palatino-BoldItalic")
+        #expect(FontCatalog.families(including: "") == all)
+        #expect(FontCatalog.families(including: all[0].postScriptName) == all)
+    }
 }

@@ -957,6 +957,125 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
         #expect(try Curve25519.Signing.PrivateKey(rawRepresentation: FakeCreditsServer.testPrivateKey)
             .publicKey.rawRepresentation == FakeCreditsServer.testPublicKey)
     }
+
+    // MARK: - Books that cost more than one credit
+
+    /// Spends every missing credit, as the book step does.
+    private func pay(_ account: CreditsAccount, _ placed: [PhotoFingerprint], _ price: BookPrice) async throws {
+        for credit in account.missingCredits(placed: placed, records: [], price: price) {
+            _ = try await account.unlock(placed: placed, credit: credit)
+        }
+    }
+
+    @Test(arguments: [(BookPrice.photoBook, 1), (.textBook, 2), (.customSize, 4)])
+    func aBookCostsItsPriceOnce(_ price: BookPrice, _ cost: Int) async throws {
+        let h = Harness()
+        let account = try await h.account(books: 6)
+        #expect(account.entitlement(placed: photos(5), records: [], price: price)
+                == .locked(newPhotos: 5, placed: 5, wasPaid: false, creditsNeeded: cost))
+        try await pay(account, photos(5), price)
+        #expect(try await h.booksLeft() == 6 - cost)
+        #expect(account.entitlement(placed: photos(5), records: [], price: price) == .unlocked(newPhotos: 0))
+        #expect(h.account().entitlement(placed: photos(5), records: [], price: price) == .unlocked(newPhotos: 0))
+        try await pay(account, photos(5), price)
+        #expect(try await h.booksLeft() == 6 - cost)
+    }
+
+    @Test func aPaidBookThatGrowsCostsTheDifference() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 6)
+        try await pay(account, photos(5), .photoBook)
+        #expect(account.entitlement(placed: photos(5), records: [], price: .textBook)
+                == .locked(newPhotos: 0, placed: 5, wasPaid: false, creditsPaid: 1, creditsNeeded: 1))
+        try await pay(account, photos(5), .textBook)
+        #expect(try await h.booksLeft() == 4)
+        #expect(account.entitlement(placed: photos(5), records: [], price: .customSize)
+                == .locked(newPhotos: 0, placed: 5, wasPaid: false, creditsPaid: 2, creditsNeeded: 2))
+        try await pay(account, photos(5), .customSize)
+        #expect(try await h.booksLeft() == 2)
+        // Smaller again: still paid.
+        for price in [BookPrice.photoBook, .textBook, .customSize] {
+            #expect(account.entitlement(placed: photos(5), records: [], price: price) == .unlocked(newPhotos: 0))
+        }
+    }
+
+    @Test func lifetimePaysForPhotoBooksOnly() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 6)
+        await h.server.setUnlimited(.lifetime, walletID: try h.walletID())
+        await account.refresh()
+        #expect(account.entitlement(placed: photos(5), records: []) == .unlimited)
+        _ = try await account.unlockWithLifetime(placed: photos(5))
+        #expect(try await h.booksLeft() == 6)
+        // The free receipt is no part of the price.
+        #expect(account.entitlement(placed: photos(5), records: [], price: .textBook)
+                == .locked(newPhotos: 0, placed: 5, wasPaid: false, creditsPaid: 0, creditsNeeded: 2))
+        try await pay(account, photos(5), .textBook)
+        #expect(try await h.booksLeft() == 4)
+        #expect(account.entitlement(placed: photos(5), records: [], price: .textBook) == .unlocked(newPhotos: 0))
+    }
+
+    @Test func aGrownBookStaysPaidAfterBuyingLifetime() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 2)
+        try await pay(account, photos(5), .photoBook)
+        try await pay(account, photos(5), .textBook)
+        await h.server.setUnlimited(.lifetime, walletID: try h.walletID())
+        await account.refresh()
+        #expect(account.entitlement(placed: photos(5), records: [], price: .textBook) == .unlocked(newPhotos: 0))
+    }
+
+    @Test func aLostReplyOnASecondCreditIsNotPaidTwice() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 4)
+        _ = try await account.unlock(placed: photos(5), credit: 2)
+        await h.server.fail(.unlock, .after(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await account.unlock(placed: photos(5), credit: 3) }
+        try await pay(h.account(), photos(5), .customSize)
+        #expect(try await h.booksLeft() == 0)
+    }
+
+    @Test(arguments: [(1, BookPrice.textBook, 2), (1, .customSize, 4), (2, .photoBook, 1)])
+    func aLostReplyBeforeThePriceChangesIsPartOfTheNewPrice(_ credit: Int, _ price: BookPrice, _ total: Int) async throws {
+        let h = Harness()
+        let account = try await h.account(books: 6)
+        await h.server.fail(.unlock, .after(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await account.unlock(placed: photos(5), credit: credit) }
+        try await pay(account, photos(5), price)
+        #expect(try await h.booksLeft() == 6 - total)
+        #expect(account.entitlement(placed: photos(5), records: [], price: price) == .unlocked(newPhotos: 0))
+        #expect(!account.hasPendingUnlock(for: photos(5)))
+    }
+
+    /// A changed app could ask for credit 2 as if Lifetime covered it.
+    @Test func aFreeReceiptNeverPaysForADearerBook() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 0)
+        await h.server.setUnlimited(.lifetime, walletID: try h.walletID())
+        await account.refresh()
+        let secret = try #require(try h.wallets.wallet(in: .production)).secret
+        var records: [UnlockRecord] = []
+        for credit in [2, 3] {
+            let digest = BookUnlockRule.digest(of: photos(5), credit: credit)
+            let reply = try await h.server.unlock(requestID: UUID().uuidString, digest: digest, secret: secret)
+            records.append(UnlockRecord(receipt: reply.receipt, baseline: photos(5)))
+        }
+        #expect(account.entitlement(placed: photos(5), records: records, price: .textBook)
+                == .locked(newPhotos: 0, placed: 5, wasPaid: false, creditsPaid: 0, creditsNeeded: 2))
+    }
+
+    @Test func aPackBoughtWithLifetimeIsAwaited() async throws {
+        let h = Harness()
+        _ = try await h.account(books: 0, .direct)
+        await h.server.setUnlimited(.lifetime, walletID: try h.walletID())
+        let account = h.account(.direct, storefront: DirectStorefront(api: h.server) { _ in })
+        await account.refresh()
+        _ = try await account.buy(.books3)
+        #expect(await account.purchasedLinkOpened())
+        await h.server.credit(.books3, walletID: try h.walletID())
+        await account.refresh()
+        #expect(!account.paymentPending)
+    }
 }
 
 /// Answers every purchase with one fixed result; wallets come from the fake.

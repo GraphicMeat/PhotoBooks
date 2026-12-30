@@ -72,10 +72,11 @@ extension Storefront {
 public enum BookEntitlement: Equatable, Sendable {
     /// A receipt covers it. `newPhotos` = photos added since it was paid for.
     case unlocked(newPhotos: Int)
-    /// A valid lifetime pass covers every book.
+    /// A valid lifetime pass covers this photo book.
     case unlimited
     /// `wasPaid`: a receipt for this book exists, but too many photos are new.
-    case locked(newPhotos: Int, placed: Int, wasPaid: Bool)
+    /// `creditsPaid`: already spent on this same book, which costs more now.
+    case locked(newPhotos: Int, placed: Int, wasPaid: Bool, creditsPaid: Int = 0, creditsNeeded: Int = 1)
 }
 
 public enum UnlockError: Error, Equatable, Sendable {
@@ -136,12 +137,12 @@ public final class CreditsAccount {
 
     // Observed: entitlement() and hasPendingUnlock(for:) read these.
     private var wallet: Wallet?
-    private var archivedRecords: [UnlockRecord]
+    private var archivedRecords: [VerifiedRecord]
     private var pendingRequests: [PendingUnlock] = []
     @ObservationIgnored private var walletTask: Task<Wallet, Error>?
-    @ObservationIgnored private var inFlight: [String: (baseline: [PhotoFingerprint], task: Task<UnlockRecord, Error>)] = [:]
+    @ObservationIgnored private var inFlight: [String: (pending: PendingUnlock, task: Task<UnlockRecord, Error>)] = [:]
     /// Validity of the books' own records, checked once per record.
-    @ObservationIgnored private var ownValidity: [UnlockRecord: Bool] = [:]
+    @ObservationIgnored private var ownReceipts: [UnlockRecord: ReceiptVerifier.Receipt?] = [:]
     /// Receipt signature checks made since init. Internal, for tests.
     @ObservationIgnored private(set) var receiptVerifications = 0
     /// Order of requests sent, and the newest one whose reply was applied.
@@ -168,6 +169,11 @@ public final class CreditsAccount {
     /// The account when this app last opened a checkout page, until the
     /// `photobooks://purchased` link that follows it.
     @ObservationIgnored private var openedCheckout: OpenedCheckout?
+
+    private struct VerifiedRecord {
+        let record: UnlockRecord
+        let receipt: ReceiptVerifier.Receipt
+    }
 
     private struct OpenedCheckout {
         let account: Account?
@@ -211,7 +217,7 @@ public final class CreditsAccount {
         self.directory = directory
         self.now = now
         // Only valid receipts are kept, so entitlement() never checks them again.
-        archivedRecords = archive.records().filter(verifier.isValid)
+        archivedRecords = Self.verified(archive.records(), verifier)
         wallet = try? Self.storedWallet(in: wallets, accepted: verifier.accepted)
         pendingRequests = Self.loadPendingRequests(in: directory.appendingPathComponent("pending-unlocks", isDirectory: true))
         loadCache()
@@ -226,8 +232,8 @@ public final class CreditsAccount {
     public func accept(_ environments: Set<CreditsEnvironment>) {
         guard environments != verifier.accepted else { return }
         verifier = ReceiptVerifier(publicKey: verifier.publicKey, accepted: environments)
-        ownValidity = [:]
-        archivedRecords = archive.records().filter(verifier.isValid)
+        ownReceipts = [:]
+        archivedRecords = Self.verified(archive.records(), verifier)
         wallet = try? Self.storedWallet(in: wallets, accepted: environments)
         account = nil
         updatedAt = nil
@@ -260,36 +266,78 @@ public final class CreditsAccount {
 
     /// Decides from the pass and the receipts alone, without the network.
     /// `records` are the book's own; the archive's are added here.
-    public func entitlement(placed: [PhotoFingerprint], records: [UnlockRecord]) -> BookEntitlement {
-        if let wallet, let pass = wallet.pass,
+    public func entitlement(placed: [PhotoFingerprint], records: [UnlockRecord],
+                            price: BookPrice = .photoBook) -> BookEntitlement {
+        if price == .photoBook, let wallet, let pass = wallet.pass,
            verifier.passIsValid(pass, walletID: wallet.walletID, now: now()) {
             return .unlimited
         }
-        let own = records.filter(isValidOwn)
-        let archived = archivedRecords
+        let own = verifiedOwn(records)
         let placedCount = Set(placed.map(\.id)).count
-        guard placedCount > 0 else { return .locked(newPhotos: 0, placed: 0, wasPaid: !own.isEmpty) }
-
-        let newCounts = (own + archived).compactMap { record -> Int? in
-            guard BookUnlockRule.isSameBook(placed: placed, baseline: record.baseline) else { return nil }
-            return BookUnlockRule.newPhotoCount(placed: placed, baseline: record.baseline)
+        guard placedCount > 0 else {
+            return .locked(newPhotos: 0, placed: 0, wasPaid: !own.isEmpty, creditsNeeded: price.credits)
         }
-        if let lowest = newCounts.min() { return .unlocked(newPhotos: lowest) }
+
+        let covering = Self.covering(placed, own + archivedRecords)
+        let needed = missing(covering, placed, price: price).count
+        if let lowest = covering.map({ Self.newPhotos(placed, $0) }).min() {
+            if needed == 0 { return .unlocked(newPhotos: lowest) }
+            return .locked(newPhotos: lowest, placed: placedCount, wasPaid: false,
+                           creditsPaid: price.credits - needed, creditsNeeded: needed)
+        }
 
         // The archive holds receipts of every book: one belongs to this book
         // only if it shares at least one photo with it.
-        let paidCounts = own.map { BookUnlockRule.newPhotoCount(placed: placed, baseline: $0.baseline) }
-            + archived.map { BookUnlockRule.newPhotoCount(placed: placed, baseline: $0.baseline) }
-                .filter { $0 < placedCount }
-        return .locked(newPhotos: paidCounts.min() ?? placedCount, placed: placedCount, wasPaid: !paidCounts.isEmpty)
+        let paidCounts = own.map { Self.newPhotos(placed, $0) }
+            + archivedRecords.map { Self.newPhotos(placed, $0) }.filter { $0 < placedCount }
+        return .locked(newPhotos: paidCounts.min() ?? placedCount, placed: placedCount, wasPaid: !paidCounts.isEmpty,
+                       creditsNeeded: needed)
     }
 
-    private func isValidOwn(_ record: UnlockRecord) -> Bool {
-        if let known = ownValidity[record] { return known }
-        receiptVerifications += 1
-        let valid = verifier.isValid(record)
-        ownValidity[record] = valid
-        return valid
+    /// The numbers of the credits still to spend on this book, in order;
+    /// empty once it is paid. Lifetime is not looked at here.
+    public func missingCredits(placed: [PhotoFingerprint], records: [UnlockRecord], price: BookPrice) -> [Int] {
+        missing(Self.covering(placed, verifiedOwn(records) + archivedRecords), placed, price: price)
+    }
+
+    private func missing(_ covering: [VerifiedRecord], _ placed: [PhotoFingerprint], price: BookPrice) -> [Int] {
+        // A request without an answer may be paid already: it comes first,
+        // whatever the book cost when it was sent.
+        let received = Set(covering.map(\.receipt.credit))
+        let unanswered = ownPendingRequests
+            .filter { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) && !received.contains($0.number) }
+            .map(\.number).sorted()
+        if price == .photoBook { return covering.isEmpty ? [unanswered.first ?? 1] : [] }
+        // Only credits really spent count here, never one Lifetime gave for
+        // free. An older receipt does not say: credit 1 may have been free.
+        let paid = Set(covering.filter { $0.receipt.wasPaid ?? ($0.receipt.credit > 1 || account?.unlimited == nil) }
+            .map(\.receipt.credit))
+        let unpaid = (2...BookPrice.lastCreditNumber).filter { !paid.contains($0) && !unanswered.contains($0) }
+        return Array((unanswered + unpaid).prefix(max(0, price.credits - paid.count)))
+    }
+
+    private static func covering(_ placed: [PhotoFingerprint], _ records: [VerifiedRecord]) -> [VerifiedRecord] {
+        records.filter { BookUnlockRule.isSameBook(placed: placed, baseline: $0.record.baseline) }
+    }
+
+    private static func newPhotos(_ placed: [PhotoFingerprint], _ verified: VerifiedRecord) -> Int {
+        BookUnlockRule.newPhotoCount(placed: placed, baseline: verified.record.baseline)
+    }
+
+    private static func verified(_ records: [UnlockRecord], _ verifier: ReceiptVerifier) -> [VerifiedRecord] {
+        records.compactMap { record in
+            verifier.receipt(of: record).map { VerifiedRecord(record: record, receipt: $0) }
+        }
+    }
+
+    private func verifiedOwn(_ records: [UnlockRecord]) -> [VerifiedRecord] {
+        records.compactMap { record in
+            if let known = ownReceipts[record] { return known.map { VerifiedRecord(record: record, receipt: $0) } }
+            receiptVerifications += 1
+            let receipt = verifier.receipt(of: record)
+            ownReceipts[record] = .some(receipt)
+            return receipt.map { VerifiedRecord(record: record, receipt: $0) }
+        }
     }
 
     // MARK: - Server calls
@@ -328,29 +376,29 @@ public final class CreditsAccount {
         ownPendingRequests.contains { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
     }
 
-    /// The archived receipt that covers these photos, the one with the fewest
-    /// new photos, or nil. Read-only: lets a book file that lost its receipt
-    /// get it back from the archive.
-    public func archivedRecord(covering placed: [PhotoFingerprint]) -> UnlockRecord? {
-        archivedRecords
-            .filter { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
-            .min {
-                BookUnlockRule.newPhotoCount(placed: placed, baseline: $0.baseline)
-                    < BookUnlockRule.newPhotoCount(placed: placed, baseline: $1.baseline)
-            }
+    /// The archived receipts that cover these photos, for each credit the one
+    /// with the fewest new photos. Read-only: lets a book file that lost its
+    /// receipts get them back from the archive.
+    public func archivedRecords(covering placed: [PhotoFingerprint]) -> [UnlockRecord] {
+        Dictionary(grouping: Self.covering(placed, archivedRecords), by: \.receipt.credit)
+            .sorted { $0.key < $1.key }
+            .compactMap { $0.value.min { Self.newPhotos(placed, $0) < Self.newPhotos(placed, $1) }?.record }
     }
 
-    /// True when one of the book's own `records` verifies and covers these
+    /// True when the book's own `records` alone verify and pay for these
     /// photos. Uses the same cached check as `entitlement`.
-    public func ownRecordsCover(_ placed: [PhotoFingerprint], records: [UnlockRecord]) -> Bool {
-        records.contains { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) && isValidOwn($0) }
+    public func ownRecordsCover(_ placed: [PhotoFingerprint], records: [UnlockRecord],
+                                price: BookPrice = .photoBook) -> Bool {
+        missing(Self.covering(placed, verifiedOwn(records)), placed, price: price).isEmpty
     }
 
     /// Spends a credit (or none, for an unlimited wallet) on these photos and
     /// returns the receipt with the baseline it was paid for. The record is in
     /// the archive before this returns, unless writing the archive failed.
-    public func unlock(placed: [PhotoFingerprint]) async throws -> UnlockRecord {
-        try await unlock(placed: placed, saving: true)
+    /// - Parameter credit: its number from `missingCredits`. Number 1 is free
+    ///   for an unlimited wallet, the others never are.
+    public func unlock(placed: [PhotoFingerprint], credit: Int = 1) async throws -> UnlockRecord {
+        try await unlock(placed: placed, credit: credit, saving: true)
     }
 
     /// Lifetime: gives a book a receipt without spending a credit. Reads the
@@ -364,41 +412,33 @@ public final class CreditsAccount {
         guard !placed.isEmpty else { throw UnlockError.emptyBook }
         await refresh()
         guard refreshError == nil, account?.unlimited != nil else { return nil }
-        return try await unlock(placed: placed, saving: false)
+        return try await unlock(placed: placed, credit: 1, saving: false)
     }
 
     /// - Parameter saving: write a new request to disk before sending it.
-    private func unlock(placed: [PhotoFingerprint], saving: Bool) async throws -> UnlockRecord {
+    private func unlock(placed: [PhotoFingerprint], credit: Int, saving: Bool) async throws -> UnlockRecord {
         guard !placed.isEmpty else { throw UnlockError.emptyBook }
         // Never while a restore or recovery may change the wallet.
         guard !isChangingWallet else { throw CreditsBusy() }
         // A request belongs to the wallet it is made for: know it first,
         // unless the call is shared or the book already paid for.
-        if wallet == nil, !isRunningOrPaid(placed) {
+        if wallet == nil, runningUnlock(placed, credit) == nil, paidRecord(placed, credit) == nil {
             _ = try await currentWallet()
             guard !isChangingWallet else { throw CreditsBusy() }
         }
 
         // Everything up to starting the task runs without suspending, so two
         // calls can never both decide to send a new request.
-        if let shared = inFlight.values.first(where: {
-            BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
-        }) {
-            return try await shared.task.value
-        }
+        if let shared = runningUnlock(placed, credit) { return try await shared.value }
         // Already paid for (the caller normally checks entitlement first).
-        if let paid = archivedRecords.first(where: {
-            BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
-        }) {
-            return paid
-        }
+        if let paid = paidRecord(placed, credit) { return paid }
         guard let walletID = wallet?.walletID else { throw CreditsBusy() }
-        let pending = try pendingRequest(for: placed, walletID: walletID, saving: saving)
+        let pending = try pendingRequest(for: placed, credit: credit, walletID: walletID, saving: saving)
         if let shared = inFlight[pending.requestID] {
             return try await shared.task.value
         }
         let task = Task { try await self.send(pending, placed: placed, saving: saving, mayReplaceConflict: true) }
-        inFlight[pending.requestID] = (pending.baseline, task)
+        inFlight[pending.requestID] = (pending, task)
         isUnlocking = true
         defer {
             inFlight[pending.requestID] = nil
@@ -457,9 +497,14 @@ public final class CreditsAccount {
         }
     }
 
-    private func isRunningOrPaid(_ placed: [PhotoFingerprint]) -> Bool {
-        inFlight.values.contains { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
-            || archivedRecords.contains { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) }
+    private func runningUnlock(_ placed: [PhotoFingerprint], _ credit: Int) -> Task<UnlockRecord, Error>? {
+        inFlight.values.first {
+            $0.pending.number == credit && BookUnlockRule.isSameBook(placed: placed, baseline: $0.pending.baseline)
+        }?.task
+    }
+
+    private func paidRecord(_ placed: [PhotoFingerprint], _ credit: Int) -> UnlockRecord? {
+        Self.covering(placed, archivedRecords).first { $0.receipt.credit == credit }?.record
     }
 
     /// The packs on sale and their prices, from the App Store or the server.
@@ -744,7 +789,7 @@ public final class CreditsAccount {
     }
 
     private static func showsPayment(_ account: Account, since start: Account?) -> Bool {
-        account.unlimited != nil || account.booksLeft > (start?.booksLeft ?? 0)
+        account.unlimited != nil && start?.unlimited == nil || account.booksLeft > (start?.booksLeft ?? 0)
     }
 
     /// False only for the sideload build when the store definitely holds no
@@ -889,6 +934,9 @@ public final class CreditsAccount {
         var baseline: [PhotoFingerprint]
         /// The wallet it was made for, the only one it is ever sent with.
         var walletID: String
+        /// Nil in requests saved by older versions: credit 1.
+        var credit: Int?
+        var number: Int { credit ?? 1 }
     }
 
     /// Saved requests of this device's wallet. Another wallet's (another
@@ -917,10 +965,10 @@ public final class CreditsAccount {
     /// when `saving`. A saved one is reused even when photos changed since,
     /// so a lost reply never costs a second credit. Throws if a new one
     /// cannot be saved.
-    private func pendingRequest(for placed: [PhotoFingerprint], walletID: String,
+    private func pendingRequest(for placed: [PhotoFingerprint], credit: Int, walletID: String,
                                 saving: Bool) throws -> PendingUnlock {
         let saved = pendingRequests.filter {
-            $0.walletID == walletID && BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
+            $0.walletID == walletID && $0.number == credit && BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline)
         }
         if let best = saved.min(by: {
             BookUnlockRule.newPhotoCount(placed: placed, baseline: $0.baseline)
@@ -928,13 +976,14 @@ public final class CreditsAccount {
         }) {
             return best
         }
-        return try newPendingRequest(for: placed, walletID: walletID, saving: saving)
+        return try newPendingRequest(for: placed, credit: credit, walletID: walletID, saving: saving)
     }
 
     /// A new request, written to disk before it is used when `saving`.
-    private func newPendingRequest(for placed: [PhotoFingerprint], walletID: String,
+    private func newPendingRequest(for placed: [PhotoFingerprint], credit: Int, walletID: String,
                                    saving: Bool) throws -> PendingUnlock {
-        let pending = PendingUnlock(requestID: UUID().uuidString.lowercased(), baseline: placed, walletID: walletID)
+        let pending = PendingUnlock(requestID: UUID().uuidString.lowercased(), baseline: placed, walletID: walletID,
+                                    credit: credit)
         guard saving else { return pending }
         try FileManager.default.createDirectory(at: pendingDirectory, withIntermediateDirectories: true)
         try JSONEncoder().encode(pending).write(to: pendingURL(pending.requestID), options: .atomic)
@@ -998,7 +1047,7 @@ public final class CreditsAccount {
     ///   with a new ID and the current photos. At most once per `unlock()`.
     private func send(_ pending: PendingUnlock, placed: [PhotoFingerprint], saving: Bool,
                       mayReplaceConflict: Bool) async throws -> UnlockRecord {
-        let digest = BookUnlockRule.digest(of: pending.baseline)
+        let digest = BookUnlockRule.digest(of: pending.baseline, credit: pending.number)
         let reply: UnlockReply
         let sent: Sent
         do {
@@ -1008,7 +1057,8 @@ public final class CreditsAccount {
                 // Never with another wallet: it would spend a second credit.
                 guard wallet.walletID == pending.walletID else { throw CreditsBusy() }
                 do {
-                    return try await api.unlock(requestID: pending.requestID, digest: digest, secret: wallet.secret)
+                    return try await api.unlock(requestID: pending.requestID, digest: digest,
+                                                beyondLifetime: pending.number > 1, secret: wallet.secret)
                 } catch CreditsError.server(let code) where Self.definiteRefusals.contains(code) {
                     throw UnlockRefused(code: code)
                 }
@@ -1016,7 +1066,8 @@ public final class CreditsAccount {
         } catch let refused as UnlockRefused {
             removePending(pending)
             if refused.code == "request_conflict", mayReplaceConflict {
-                return try await send(try newPendingRequest(for: placed, walletID: pending.walletID, saving: saving),
+                return try await send(try newPendingRequest(for: placed, credit: pending.number, walletID: pending.walletID,
+                                                            saving: saving),
                                       placed: placed, saving: saving, mayReplaceConflict: false)
             }
             throw CreditsError.server(refused.code)
@@ -1029,10 +1080,12 @@ public final class CreditsAccount {
         }
         let record = UnlockRecord(receipt: reply.receipt, baseline: pending.baseline)
         receiptVerifications += 1
-        guard verifier.isValid(record) else { throw UnlockError.invalidReceipt }
+        guard let receipt = verifier.receipt(of: record), receipt.credit == pending.number else {
+            throw UnlockError.invalidReceipt
+        }
         do {
             try archive.add(record)
-            archivedRecords.append(record)
+            archivedRecords.append(VerifiedRecord(record: record, receipt: receipt))
             removePending(pending)
         } catch {
             // Keep the request: sending it again returns the same receipt for free.

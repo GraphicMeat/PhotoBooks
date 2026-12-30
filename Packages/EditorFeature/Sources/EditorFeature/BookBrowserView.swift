@@ -193,6 +193,7 @@ public struct BookBrowserView: View {
             if sizeClass != .compact { zoomedPage = nil }
         }
         #endif
+        .safeAreaInset(edge: .top, spacing: 0) { FontNotice(fonts: book.fontNames) }
         .environment(editor)
         .onAppear {
             editor.undoManager = undoManager

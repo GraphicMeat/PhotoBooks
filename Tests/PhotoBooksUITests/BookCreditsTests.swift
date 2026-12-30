@@ -258,7 +258,7 @@ final class BookCreditsTests: XCTestCase {
         let lifetime = app.buttons["export-buy-lifetime"]
         XCTAssertTrue(lifetime.waitForExistence(timeout: 20), "The App Store prices never loaded")
         lifetime.click()
-        XCTAssertTrue(text("Lifetime is active. No sponsor pages in any book.").waitForExistence(timeout: 30),
+        XCTAssertTrue(text("Lifetime is active. No sponsor pages in this book.").waitForExistence(timeout: 30),
                       "Buying lifetime did not show it")
         let buttons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'export-buy-'"))
         XCTAssertEqual(buttons.count, 0, "Lifetime still offers packs")
