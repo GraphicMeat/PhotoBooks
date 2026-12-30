@@ -33,9 +33,9 @@ enum TextLayouts {
         let titled = texts > 1 ? tiles : Array(tiles.sorted { $0.text.height > $1.text.height }.prefix(3))
         let quiet = self.quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter, room: room)
             .filter { room?.holds($0.text) ?? true }
-            // More text than any of these hold: a smaller row of photos over it.
+            // More text than any of these hold: smaller photos beside or over it.
             + (room != nil && !tiles.contains { room!.holds($0.text) }
-                ? overColumn(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter).filter { room!.holds($0.text) }.prefix(2) : [])
+                ? column(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter).filter { room!.holds($0.text) }.prefix(2) : [])
         let withTitle = (texts > 1 ? quiet + titled : titled)
             .map { self.titled($0.text, boxes: $0.photos, style: style, pageHeight: pageSize.height, seed: seed) }
         return (quiet + tiles).map { candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed) }
@@ -50,7 +50,7 @@ enum TextLayouts {
         let page = self.page(style, pageSize)
         let quiet = [1, 0.9, 0.8, 0.7, 0.6].flatMap {
             self.quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter, room: room, scale: $0)
-        } + overColumn(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter)
+        } + column(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter)
         return TextTiles.refit(TextTiles.Tile(photos: photos, text: text), others: quiet, aspects: aspects, page: page,
                                pageAspect: pageSize.aspectRatio, gutter: style.gutter, room: room).map {
             hasTitle ? titled($0.text, boxes: $0.photos, style: style, pageHeight: pageSize.height, seed: seed)
@@ -90,25 +90,39 @@ enum TextLayouts {
         }
     }
 
-    /// One to three photos in a row over a full column of text, largest first:
-    /// as wide as the text, then smaller to leave it more room.
-    private static func overColumn(aspects: [Double], page: NormRect, pageSize: SizeInches,
-                                   gutter: Double) -> [TextTiles.Tile] {
+    /// For more text than a masonry holds: one to three photos on top of each
+    /// other beside a full column of text, or in a row over it. Largest first.
+    private static func column(aspects: [Double], page: NormRect, pageSize: SizeInches,
+                               gutter: Double) -> [TextTiles.Tile] {
         guard aspects.count <= 3 else { return [] }
-        let gap = gutter / max(1, pageSize.aspectRatio), gaps = Double(aspects.count - 1) * gap
-        let width = min(page.width, 5.25 / pageSize.width), left = (1 - width) / 2
-        let shape = aspects.reduce(0, +) / pageSize.aspectRatio
-        return stride(from: 1, through: 0.4, by: -0.1).map { scale in
-            let height = min(page.height * 0.6, (width - gaps) / shape) * scale
+        let ratio = pageSize.aspectRatio, gapX = gutter / max(1, ratio), gapY = gutter * min(1, ratio)
+        let count = Double(aspects.count)
+        let beside = stride(from: 0.5, through: 0.25, by: -0.05).compactMap { share -> TextTiles.Tile? in
+            let width = page.width * share
+            var y = page.y
+            let boxes = aspects.map { aspect -> NormRect in
+                let height = width * ratio / aspect
+                defer { y += height + gapY }
+                return NormRect(x: page.x, y: y, width: width, height: height)
+            }
+            guard y - gapY <= page.maxY + 1e-9 else { return nil }
+            let left = page.x + width + gapX * 2
+            return TextTiles.Tile(photos: boxes, text: NormRect(x: left, y: page.y, width: page.maxX - left, height: page.height))
+        }
+        let width = min(page.width, 6 / pageSize.width), left = (1 - width) / 2
+        let fullHeight = min(page.height * 0.6, (width - (count - 1) * gapX) * ratio / aspects.reduce(0, +))
+        let over = stride(from: 1, through: 0.4, by: -0.1).map { scale in
+            let height = fullHeight * scale
             var x = left
             let boxes = aspects.map { aspect -> NormRect in
-                let width = height * aspect / pageSize.aspectRatio
-                defer { x += width + gap }
+                let width = height * aspect / ratio
+                defer { x += width + gapX }
                 return NormRect(x: x, y: page.y, width: width, height: height)
             }
             let top = page.y + height + gutter * 2
             return TextTiles.Tile(photos: boxes, text: NormRect(x: left, y: top, width: width, height: page.maxY - top))
         }
+        return beside + over
     }
 
     /// A chapter's opening page: its title a little down the page, above room

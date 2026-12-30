@@ -6,32 +6,39 @@ public typealias TextHeight = (_ slot: TextSlot, _ width: Double) -> Double
 
 /// How the text on a page fills the room a layout has for it.
 final class TextRoom {
-    private let height: (Double) -> Double, most: Double
-    private var heights: [Int: Double] = [:]
+    private let height: (Double) -> (text: Double, title: Double), shrinks: Double
+    private var heights: [Int: (text: Double, title: Double)] = [:]
 
-    /// `most` = how much too long the text may be: a smaller size takes that up.
-    init(most: Double, height: @escaping (Double) -> Double) {
-        (self.most, self.height) = (most, height)
+    /// `height` = what the text and the title over it need at a width;
+    /// `shrinks` = the share of that the text can do with, set smaller.
+    init(shrinks: Double, height: @escaping (Double) -> (text: Double, title: Double)) {
+        (self.shrinks, self.height) = (shrinks, height)
     }
 
-    /// 1 = full, more = too long.
-    private func fill(_ tile: NormRect) -> Double {
+    private func needed(_ tile: NormRect) -> (text: Double, title: Double) {
         // Many layouts share a width or nearly so: measure in steps of 1%.
         let step = Int(tile.width * 100)
         let needed = heights[step] ?? height(Double(step) / 100)
         heights[step] = needed
-        return needed / tile.height
+        return needed
     }
 
-    func holds(_ tile: NormRect) -> Bool { fill(tile) <= most }
+    /// True when the text fits, at its smallest size if it must.
+    func holds(_ tile: NormRect) -> Bool {
+        let needed = needed(tile)
+        return needed.title + needed.text * shrinks <= tile.height
+    }
 
     /// True when the text fits only at a smaller size, if at all.
-    func overflows(_ tile: NormRect) -> Bool { fill(tile) > 1 }
+    func overflows(_ tile: NormRect) -> Bool {
+        let needed = needed(tile)
+        return needed.title + needed.text > tile.height
+    }
 
     /// 0 = just right, less = too full or too empty.
     func suits(_ tile: NormRect) -> Double {
-        let fill = fill(tile)
-        if fill > most { return -2 - fill }
+        let needed = needed(tile), fill = (needed.title + needed.text) / tile.height
+        if !holds(tile) { return -2 - fill }
         // White space counts by its size: a small box may stay half empty.
         return fill > 1 ? 1 - fill : min(0, fill - 0.6) * tile.width * tile.height * 1.5
     }
@@ -67,16 +74,14 @@ extension Page {
     }
 
     /// The room the page's text needs; nil when nothing is written yet.
-    /// `keepsBoxes` = an empty title box stays, so it takes room too.
+    /// `keepsBoxes` = an empty title box stays, so its line takes room too.
     func textRoom(pageSize: SizeInches, gutter: Double, keepsBoxes: Bool, height: @escaping TextHeight) -> TextRoom? {
         guard var body = textSlots.first(where: { $0.isBody && !$0.text.string.isEmpty }) else { return nil }
         let title = textSlots.first { $0.isTitle == true && (keepsBoxes || !$0.text.string.isEmpty) }
         if fitsText != false { body.text.pointSizeFactor = 12 / (pageSize.height * 72) }
-        // 10 points take (10 / 12)² of the room.
-        return TextRoom(most: fitsText == false ? 1 : 1.4) { width in
-            height(body, width) + (title.map {
-                ($0.text.string.isEmpty ? $0.frame.height : Self.titleHeight($0.text, width: width, pageSize: pageSize)) + gutter
-            } ?? 0)
+        // 10 points take (10 / 12)² of the room, and a little for line ends.
+        return TextRoom(shrinks: fitsText == false ? 1 : 0.74) { width in
+            (height(body, width), title.map { Self.titleHeight($0.text, width: width, pageSize: pageSize) + gutter } ?? 0)
         }
     }
 }

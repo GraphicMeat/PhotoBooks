@@ -135,6 +135,39 @@ import Testing
         #expect(height(text, text.frame.width) <= text.frame.height + 1e-9)
     }
 
+    /// Whatever style the page had: 220 words fit beside photos on a small
+    /// square, 300 on larger books, with and without a title.
+    @Test(arguments: ["blurb-standard-landscape", "blurb-small-square", "blurb-standard-portrait"], [1, 3, 4])
+    func noTextIsCut(presetID: String, count: Int) {
+        let preset = PresetLibrary.preset(id: presetID)!
+        func height(_ slot: TextSlot, _ width: Double) -> Double {
+            let em = slot.text.pointSizeFactor * preset.trimSize.height
+            return (Double(slot.text.string.count) * em * 0.45 / (width * preset.trimSize.width)).rounded(.up)
+                * em * 1.4 / preset.trimSize.height
+        }
+        var base = Book(title: "T", presetID: presetID, style: .standard)
+        base.photoLibrary = (0..<count).map {
+            PhotoRef(id: PhotoID(rawValue: "p\($0)"), source: .file(bookmark: Data()),
+                     pixelWidth: $0.isMultiple(of: 2) ? 3000 : 2000, pixelHeight: $0.isMultiple(of: 2) ? 2000 : 3000)
+        }
+        let id = UUID()
+        base.pages = [Page(id: id, origin: .template(id: "x"),
+                           photoSlots: base.photoLibrary.map { PhotoSlot(frame: .full, photoID: $0.id) })]
+        for layout in engine.textLayouts(for: id, in: base, preset: preset) {
+            var book = base
+            EditMutations.applyAlternative(in: &book, candidate: layout, pageID: id, pageSize: preset.trimSize)
+            for (string, slot) in zip(["The Night Train", String(repeating: "a", count: presetID.contains("square") ? 1320 : 1800)].suffix(layout.textRoles.count),
+                                      book.pages[0].textSlots) {
+                var text = slot.text
+                text.string = string
+                EditMutations.setText(in: &book, slotID: slot.id, text: text)
+            }
+            EditMutations.fitText(in: &book, pageID: id, engine: engine, preset: preset, height: height)
+            let text = book.pages[0].textSlots.last!
+            #expect(height(text, text.frame.width) <= text.frame.height + 1e-9)
+        }
+    }
+
     @Test func handSizedTextStopsTheFit() {
         var book = textPage()
         var text = book.pages[1].textSlots[0].text

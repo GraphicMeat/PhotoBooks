@@ -30,15 +30,23 @@ enum TextTiles {
                       pageAspect: Double, gutter: Double, room: TextRoom) -> Tile? {
         func score(_ tile: Tile) -> Double {
             // The fit counts most, then the look, then how little changes.
-            likeness(tile, current) + room.suits(tile.text) * 3 + min(1, evenness(tile) * 1.5) * 0.5
+            likeness(tile, kept) + room.suits(tile.text) * 3 + min(1, evenness(tile) * 1.5) * 0.5
                 - max(0, tile.text.width / page.width - 0.6) * 2
                 // Under 3% of the page a photo is a thumbnail.
                 - max(0, 0.03 - tile.photos.map { $0.width * $0.height }.min()!) * 50
         }
-        guard room.suits(current.text) < -0.05 else { return nil }
+        // Text with free page under it takes that first.
+        var kept = current
+        if room.overflows(current.text) {
+            let below = current.photos.filter { $0.y >= current.text.maxY - 1e-6 && $0.x < current.text.maxX && $0.maxX > current.text.x }
+            let bottom = below.map { $0.y - gutter * min(1, pageAspect) * 2 }.min() ?? page.maxY
+            kept.text.height = max(current.text.height, bottom - current.text.y)
+        }
+        let same = kept.text == current.text ? nil : kept
+        guard room.suits(kept.text) < -0.05 else { return same }
         let found = others + shares.flatMap { search(aspects, page, pageAspect, gutter, $0) }
         guard let best = found.map({ (tile: $0, score: score($0)) }).max(by: { $0.score < $1.score }),
-              best.score > score(current) + 0.2 else { return nil }
+              best.score > score(kept) + 0.2 else { return same }
         return best.tile
     }
 

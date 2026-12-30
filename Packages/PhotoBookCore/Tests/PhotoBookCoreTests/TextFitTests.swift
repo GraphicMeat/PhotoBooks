@@ -128,10 +128,14 @@ import Testing
     }
 
     /// Text under a row of photos uses the page below it before it shrinks.
-    @Test func textUnderPhotosTakesTheSpaceBelow() throws {
-        let book = page(photos: 3, letters: 800)
+    @Test(arguments: [750, 800, 900]) func textUnderPhotosTakesTheSpaceBelow(letters: Int) throws {
+        var book = page(photos: 3, letters: letters)
+        let old = book.pages[0].textSlots[0]
+        try #require(height(old, old.frame.width) > old.frame.height)
         let layout = try #require(refit(book))
-        #expect(layout.textSlotFrames[0].maxY > 0.9)
+        book.pages[0].textSlots[0].frame = layout.textSlotFrames[0]
+        book.pages[0].fitTextSize(pageSize: preset.trimSize, height: height)
+        #expect(points(book.pages[0]) >= 12 - 1e-6)
     }
 
     @Test func sizeTakesUpTheLastBit() {

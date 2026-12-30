@@ -16,7 +16,7 @@ extension Page {
               let b = textSlots.firstIndex(where: { $0.isTopAligned == true && $0.isTitle != true }) else { return }
         let title = textSlots[t].frame, body = textSlots[b].frame, gap = body.y - title.maxY
         guard abs(title.x - body.x) < 1e-6, abs(title.width - body.width) < 1e-6, gap > -1e-6, gap < 0.05 else { return }
-        guard textSlots[t].text.pointSizeFactor > 0, !textSlots[t].text.string.isEmpty else { return }
+        guard textSlots[t].text.pointSizeFactor > 0 else { return }
         let height = min(Self.titleHeight(textSlots[t].text, width: title.width, pageSize: pageSize),
                          (body.maxY - title.y) * 0.5)
         textSlots[t].frame.height = height
