@@ -1022,8 +1022,8 @@ public struct BookBrowserView: View {
             .font(.callout)
             .padding(10)
             .frame(maxWidth: .infinity)
-            .background(.yellow.opacity(0.25))
-            .background(.background)  // or the text lies on the canvas color
+            .background(.yellow.opacity(0.25), ignoresSafeAreaEdges: [])
+            .background(.background, ignoresSafeAreaEdges: [])  // or the text lies on the canvas color
             .accessibilityIdentifier("missing-photos-banner")
         }
     }

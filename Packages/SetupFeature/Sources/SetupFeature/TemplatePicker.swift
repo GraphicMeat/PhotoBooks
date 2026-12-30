@@ -134,6 +134,10 @@ public struct FontNotice: View {
                         }
                     }
                     .fixedSize()
+                    #if os(iOS)
+                    .bold()
+                    .tint(.primary)  // blue is hard to read on the yellow
+                    #endif
                     .disabled(isDownloading)
                     .accessibilityIdentifier("download-fonts")
                     // On a phone the button goes under the text.
@@ -150,8 +154,8 @@ public struct FontNotice: View {
             .font(.callout)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(missing.isEmpty ? Color.primary.opacity(0.06) : .yellow.opacity(0.25))
-            .background(.background)  // or the text lies on the canvas color
+            .background(missing.isEmpty ? Color.primary.opacity(0.06) : .yellow.opacity(0.25), ignoresSafeAreaEdges: [])
+            .background(.background, ignoresSafeAreaEdges: [])  // or the text lies on the canvas color
         }
     }
 
