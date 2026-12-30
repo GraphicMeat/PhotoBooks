@@ -39,6 +39,12 @@ import Testing
         #expect(templates.count { $0.fonts.allSatisfy(StarterTemplate.systemFonts.contains) } >= 12)
     }
 
+    @Test func everyGroupHasAChoice() {
+        for group in StarterTemplate.Group.allCases {
+            #expect(templates.count { $0.group == group } >= 5, "\(group)")
+        }
+    }
+
     @Test func googleFamiliesHaveOnePageEach() {
         let names = ["LibreFranklin-Regular", "Georgia", "Anton-Regular", "LibreFranklin-ExtraBold"]
         #expect(StarterTemplate.googleFamilies(of: names).map(\.name) == ["Anton", "Libre Franklin"])
@@ -143,7 +149,7 @@ import Testing
                 let paper = light(book.backgroundHex(of: page))
                 for slot in page.textSlots where !page.photoSlots.contains(where: { $0.frame.y < slot.frame.maxY && $0.frame.maxY > slot.frame.y
                     && $0.frame.x < slot.frame.maxX && $0.frame.maxX > slot.frame.x }) {
-                    let ink = light(slot.text.colorHex)
+                    let ink = light(slot.text.colorHex), paper = slot.isBoxed == true ? 1 : paper
                     let contrast = (max(ink, paper) + 0.05) / (min(ink, paper) + 0.05)
                     #expect(contrast >= (slot.styleRole == .body || slot.styleRole == .caption ? 4.5 : 3), "\(template.id) \(slot.text.string.prefix(20)) \(contrast)")
                 }

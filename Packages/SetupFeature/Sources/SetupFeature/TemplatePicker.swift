@@ -6,23 +6,52 @@ import SwiftUI
 /// The finished designs a book can start from; nil = pages laid out around the photos.
 struct TemplatePicker: View {
     @Binding var selection: StarterTemplate?
+    @State private var group: StarterTemplate.Group?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Book design", bundle: .module).font(.headline)
+            HStack {
+                Text("Book design", bundle: .module).font(.headline)
+                Spacer()
+                Picker(selection: $group) {
+                    Text("All designs", bundle: .module).tag(StarterTemplate.Group?.none)
+                    ForEach(StarterTemplate.Group.allCases, id: \.self) { Text(Self.name(of: $0)).tag(Optional($0)) }
+                } label: {
+                    Text("Kind of design", bundle: .module)
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+                .accessibilityIdentifier("setup-design-group")
+            }
             Text("Let your photos shape the pages, or start from a finished design with sample text.", bundle: .module)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 12) {
                     card(nil)
-                    ForEach(StarterTemplate.all) { card($0) }
+                    ForEach(StarterTemplate.all.filter { group == nil || $0.group == group }) { card($0) }
                 }
                 .padding(2)
             }
+            .id(group)      // a new group starts at its first design
             .frame(height: 176)
             .accessibilityIdentifier("setup-design-picker")
             if let selection { FontNotice(fonts: selection.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8)) }
+        }
+    }
+
+    private static func name(of group: StarterTemplate.Group) -> String {
+        switch group {
+        case .quiet: String(localized: "Quiet", bundle: .module)
+        case .classic: String(localized: "Classic", bundle: .module)
+        case .modern: String(localized: "Modern", bundle: .module)
+        case .bold: String(localized: "Bold", bundle: .module)
+        case .dark: String(localized: "Dark", bundle: .module)
+        case .colorful: String(localized: "Colorful", bundle: .module)
+        case .vintage: String(localized: "Vintage", bundle: .module)
+        case .stories: String(localized: "Stories", bundle: .module)
+        case .grids: String(localized: "Many photos", bundle: .module)
         }
     }
 
@@ -95,24 +124,28 @@ public struct FontNotice: View {
         if !missing.isEmpty || alwaysShowsLicense, let license = Self.license(of: fonts) {
             VStack(alignment: .leading, spacing: 6) {
                 if !missing.isEmpty {
-                    HStack {
-                        Label(failed ? String(localized: "The fonts could not be downloaded. Check your internet connection and try again.", bundle: .module)
-                                : String(localized: "This design uses fonts that are not on this device. Until you download them, another font takes their place.", bundle: .module),
-                              systemImage: "textformat")
-                        Spacer()
-                        Button(String(localized: "Download from Google Fonts", bundle: .module)) {
-                            isDownloading = true
-                            Task {
-                                do { try await DownloadedFonts.shared.download(missing); failed = false } catch { failed = true }
-                                isDownloading = false
-                            }
+                    let message = Label(failed ? String(localized: "The fonts could not be downloaded. Check your internet connection and try again.", bundle: .module)
+                                        : String(localized: "This design uses fonts that are not on this device. Until you download them, another font takes their place.", bundle: .module),
+                                        systemImage: "textformat")
+                    let button = Button(String(localized: "Download from Google Fonts", bundle: .module)) {
+                        isDownloading = true
+                        Task {
+                            do { try await DownloadedFonts.shared.download(missing); failed = false } catch { failed = true }
+                            isDownloading = false
                         }
-                        .disabled(isDownloading)
-                        .accessibilityIdentifier("download-fonts")
+                    }
+                    .fixedSize()
+                    .disabled(isDownloading)
+                    .accessibilityIdentifier("download-fonts")
+                    // On a phone the button goes under the text.
+                    ViewThatFits(in: .horizontal) {
+                        HStack { message.frame(minWidth: 280, alignment: .leading); Spacer(); button }
+                        VStack(alignment: .leading) { message; button }
                     }
                 }
                 Text(license)
                     .font(.caption)
+                    .tint(.primary)
                     .accessibilityIdentifier("font-license")
             }
             .font(.callout)
@@ -128,6 +161,9 @@ public struct FontNotice: View {
         guard !families.isEmpty else { return nil }
         let names = families.map { "[\($0.name)](\($0.page))" }.formatted(.list(type: .and, width: .narrow))
         let license = "[SIL Open Font License](https://openfontlicense.org/open-font-license-official-text/)"
-        return try? AttributedString(markdown: String(localized: "Free for commercial use, also in books you print or sell. Fonts: \(names). License: \(license).", bundle: .module))
+        var note = try? AttributedString(markdown: String(localized: "Free for commercial use, also in books you print or sell. Fonts: \(names). License: \(license).", bundle: .module))
+        // Links in the text's color, to read well on the notice; the line marks them.
+        for run in note?.runs ?? .init() where run.link != nil { note?[run.range].underlineStyle = .single }
+        return note
     }
 }

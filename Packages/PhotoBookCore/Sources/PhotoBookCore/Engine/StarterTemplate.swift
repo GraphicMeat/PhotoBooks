@@ -4,8 +4,14 @@ import Foundation
 /// of pages with sample text. Data-driven: a new design is a new entry in
 /// starter-templates.json, no code changes.
 public struct StarterTemplate: Decodable, Sendable, Identifiable {
+    /// What to look under for a design.
+    public enum Group: String, CaseIterable, Decodable, Sendable {
+        case quiet, classic, modern, bold, dark, colorful, vintage, stories, grids
+    }
+
     public let id: String
     public let name: String
+    public let group: Group
     public let paper: String, ink: String, accent: String, dark: String
     /// Text on a page in the accent or dark color.
     let onColor: String
