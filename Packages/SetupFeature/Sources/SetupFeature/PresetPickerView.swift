@@ -27,6 +27,12 @@ public struct PresetPickerView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
             ScrollView {
+                CustomSizeView {
+                    if $0.id != editor.preset.id { editor.changePreset(to: $0) }
+                    dismiss()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 12)
                 ForEach([AspectClass.square, .landscape, .portrait], id: \.rawValue) { aspectClass in
                     let presets = PresetLibrary.all().filter { $0.aspectClass == aspectClass }
                     if !presets.isEmpty {
@@ -58,11 +64,6 @@ public struct PresetPickerView: View {
                         .padding(.bottom, 12)
                     }
                 }
-                CustomSizeView {
-                    if $0.id != editor.preset.id { editor.changePreset(to: $0) }
-                    dismiss()
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack {
                 Spacer()
