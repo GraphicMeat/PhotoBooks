@@ -152,6 +152,7 @@ public struct BookBrowserView: View {
     @State private var showTray = false
     @State private var showRelinkSheet = false
     @State private var showPresetPicker = false
+    @State private var templatePageTarget: TemplatePageTarget?
     @State private var showTextStyles = false
     @State private var showSectionName = false
     @State private var sectionName = ""
@@ -228,6 +229,9 @@ public struct BookBrowserView: View {
             RelinkView(document: document)
                 .environment(editor)
         }
+        .sheet(item: $templatePageTarget) { target in
+            TemplatePageSheet(target: target, editor: editor, imageStore: imageStore)
+        }
         .sheet(isPresented: $showPresetPicker) {
             PresetPickerView()
                 .environment(editor)
@@ -248,7 +252,7 @@ public struct BookBrowserView: View {
     /// A sheet of the editor covers the window.
     private var editorSheetOpen: Bool {
         var open = editor.cropEditingContext != nil || editor.textEditingContext != nil
-            || showRelinkSheet || showPresetPicker || showTextStyles || showSectionName
+            || showRelinkSheet || showPresetPicker || templatePageTarget != nil || showTextStyles || showSectionName
         #if os(iOS)
         open = open || showReorderSheet
         #endif
@@ -480,12 +484,7 @@ public struct BookBrowserView: View {
         }
         .padding(.vertical, 5)
         .contextMenu {
-            Button(page.isLocked
-                       ? String(localized: "Unlock Page", bundle: .module)
-                       : String(localized: "Lock Page", bundle: .module),
-                   systemImage: page.isLocked ? "lock.open" : "lock") {
-                editor.togglePageLock(page.id)
-            }
+            PageMenu(page: page, editor: editor) { templatePageTarget = $0 }
         }
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text(verbatim: "\(page.photoSlots.count)"))
@@ -643,6 +642,7 @@ public struct BookBrowserView: View {
                      highlightedSlotID: editor.selectedSlotID ?? editor.selectedTextSlotID,
                      replaceSourceSlotID: editor.replaceSourceSlotID)
                 .editing(editingInteractions)
+                .pageMenu(book.pages[index], editor: editor) { templatePageTarget = $0 }
         } else {
             Color(white: 0.97)
                 .aspectRatio(editor.preset.trimSize.aspectRatio, contentMode: .fit)
@@ -1112,6 +1112,7 @@ public struct BookBrowserView: View {
                                                  highlightedSlotID: editor.selectedSlotID ?? editor.selectedTextSlotID,
                                                  replaceSourceSlotID: editor.replaceSourceSlotID)
                                             .editing(editingInteractions)
+                                            .pageMenu(page, editor: editor) { templatePageTarget = $0 }
                                     }
                                     // Fixed row height for the three-panel cover sheet in the
                                     // compact scroll; the sheet scales to fit within it.
@@ -1122,6 +1123,7 @@ public struct BookBrowserView: View {
                                              highlightedSlotID: editor.selectedSlotID ?? editor.selectedTextSlotID,
                                              replaceSourceSlotID: editor.replaceSourceSlotID)
                                         .editing(editingInteractions)
+                                        .pageMenu(page, editor: editor) { templatePageTarget = $0 }
                                         .clipShape(RoundedRectangle(cornerRadius: 4))
                                         .shadow(radius: 2)
                                 }
