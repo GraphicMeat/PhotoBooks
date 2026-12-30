@@ -584,6 +584,7 @@ public struct NewBookSetupView: View {
             .navigationTitle(Text("Automatic", bundle: .module))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden()  // the document's, which closes the book
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

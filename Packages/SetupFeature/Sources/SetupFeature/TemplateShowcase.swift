@@ -30,6 +30,7 @@ struct TemplateShowcase: View {
             .navigationTitle(Text(verbatim: template.name))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden()  // the document's, which closes the book
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -40,6 +41,7 @@ struct TemplateShowcase: View {
         }
         #if os(macOS)
         .frame(minWidth: 480, idealWidth: 860, minHeight: 420, idealHeight: 660)
+        .presentationSizing(.fitted)  // or the sheet opens at its smallest
         #endif
         .task {
             let refs = Dictionary(photos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -64,7 +66,8 @@ struct TemplateShowcase: View {
                         }
                         .aspectRatio(preset.trimSize.aspectRatio * Double(opening.count), contentMode: .fit)
                         .overlay { Rectangle().stroke(Color.secondary.opacity(0.3), lineWidth: 1) }
-                        .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+                        // Behind the pages, or each text and photo casts a shadow of its own.
+                        .background { Rectangle().fill(.white).shadow(color: .black.opacity(0.25), radius: 6, y: 2) }
                         .padding(12)
                         .containerRelativeFrame([.horizontal, .vertical])
                     }
@@ -81,7 +84,7 @@ struct TemplateShowcase: View {
     private var controls: some View {
         let index = current ?? 0, count = sample?.openings.count ?? 0
         return HStack {
-            Button { turn(to: index - 1) } label: { Label(String(localized: "Back", bundle: .module), systemImage: "chevron.backward") }
+            Button { turn(by: -1) } label: { Label(String(localized: "Back", bundle: .module), systemImage: "chevron.backward") }
                 .keyboardShortcut(.leftArrow, modifiers: [])
                 .disabled(index == 0)
                 .accessibilityIdentifier("setup-design-back")
@@ -90,7 +93,7 @@ struct TemplateShowcase: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
             Spacer()
-            Button { turn(to: index + 1) } label: {
+            Button { turn(by: 1) } label: {
                 Label(String(localized: "Next", bundle: .module), systemImage: "chevron.forward")
             }
             .keyboardShortcut(.rightArrow, modifiers: [])
@@ -101,5 +104,9 @@ struct TemplateShowcase: View {
         .controlSize(.large)
     }
 
-    private func turn(to index: Int) { withAnimation { current = index } }
+    /// Reads the page now: a keyboard shortcut can run an action from an earlier page.
+    private func turn(by step: Int) {
+        let last = (sample?.openings.count ?? 1) - 1
+        withAnimation { current = min(max((current ?? 0) + step, 0), last) }
+    }
 }
