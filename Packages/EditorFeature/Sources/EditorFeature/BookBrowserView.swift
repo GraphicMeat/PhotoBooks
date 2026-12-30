@@ -65,6 +65,8 @@ private struct ZoomableEditorCanvas<Content: View>: View {
     let trimSize: SizeInches
     let pageCount: Int
     let extraWidthInches: Double
+    /// A click on a page or around it, but on no photo or text.
+    let onTapBackground: () -> Void
     @ViewBuilder let content: () -> Content
     @GestureState private var pinchScale = 1.0
 
@@ -84,6 +86,8 @@ private struct ZoomableEditorCanvas<Content: View>: View {
                     .shadow(color: .black.opacity(0.16), radius: 8, y: 4)
                     .padding(32)
                     .frame(minWidth: proxy.size.width, minHeight: proxy.size.height)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onTapBackground)
             }
             .scrollIndicators(mode == .fitSpread ? .hidden : .automatic)
             .onChange(of: baseSize.width, initial: true) { _, width in
@@ -628,11 +632,17 @@ public struct BookBrowserView: View {
                              trimSize: editor.preset.trimSize,
                              pageCount: pageCount,
                              extraWidthInches: extraWidthInches,
+                             onTapBackground: deselect,
                              content: content)
         .modifier(PhotoActionsInlineOverlay(editor: editor,
                                             slotIsLocked: editor.selectedSlotIsLocked,
                                             pageIsLocked: editor.selectedPageIsLocked))
-        .modifier(TextActionsInlineOverlay(editor: editor))
+        .modifier(TextActionsInlineOverlay(document: document, editor: editor))
+    }
+
+    /// While a photo is being replaced, a stray click changes nothing.
+    private func deselect() {
+        if !editor.isReplacing { editor.deselectSlots() }
     }
 
     @ViewBuilder
@@ -1160,6 +1170,8 @@ public struct BookBrowserView: View {
                         }
                     }
                     .padding()
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: deselect)
                 }
                 .onChange(of: exportModel.isFlowPresented) { _, presented in
                     if !presented, let pageID = editor.selectedPageID {
@@ -1210,7 +1222,7 @@ public struct BookBrowserView: View {
             .modifier(PhotoActionsInlineOverlay(editor: editor,
                                                 slotIsLocked: editor.selectedSlotIsLocked,
                                                 pageIsLocked: editor.selectedPageIsLocked))
-            .modifier(TextActionsInlineOverlay(editor: editor))
+            .modifier(TextActionsInlineOverlay(document: document, editor: editor))
         }
     }
 

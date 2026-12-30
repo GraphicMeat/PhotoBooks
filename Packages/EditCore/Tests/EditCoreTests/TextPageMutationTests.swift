@@ -312,4 +312,34 @@ import Testing
         #expect(after.textSlots[0].frame.maxY < after.photoSlots[0].frame.y)
         #expect(after.textSlots.dropFirst().map(\.frame) == before.textSlots.dropFirst().map(\.frame))
     }
+
+    /// Three boxes placed by hand, as on a page the user filled with "Add Text".
+    @Test func layoutsForSeveralTextsKeepThemAll() {
+        let preset = PresetLibrary.preset(id: "blurb-standard-portrait")!
+        var base = Fixture.fixtureBook()
+        base.presetID = preset.id
+        let id = Fixture.page1ID
+        let strings = ["A note of some length, set small, about the photo on the page before.", "Rides", "And a line below it."]
+        base.pages[1].photoSlots = []
+        base.pages[1].textSlots = zip(strings, [0.015, 0.05, 0.02]).map {
+            TextSlot(frame: .full, text: StyledText(string: $0, pointSizeFactor: $1), isLocked: true)
+        }
+        let layouts = engine.textLayouts(for: id, in: base, preset: preset)
+        #expect(layouts.count >= 5)
+        for layout in layouts {
+            var book = base
+            EditMutations.applyAlternative(in: &book, candidate: layout, pageID: id, pageSize: preset.trimSize)
+            #expect(Set(page(id, in: book).textSlots.map(\.text.string)) == Set(strings))
+            // The largest text is the title.
+            if let title = page(id, in: book).textSlots.first(where: { $0.isTitle == true }) { #expect(title.text.string == "Rides") }
+        }
+    }
+
+    @Test func newTextBoxesNeverHideEachOther() {
+        var book = Fixture.fixtureBook()
+        for _ in 0..<4 { EditMutations.addTextSlot(in: &book, pageID: Fixture.page1ID) }
+        let frames = page(Fixture.page1ID, in: book).textSlots.map(\.frame)
+        #expect(Set(frames.map { "\($0.x) \($0.y)" }).count == 4)
+        #expect(frames.allSatisfy { $0.maxX <= 1 && $0.maxY <= 1 })
+    }
 }

@@ -526,8 +526,8 @@ public final class BookEditorModel {
         }
     }
 
-    /// Add a default text box to a page, select it, and open the text editor
-    /// so the user can type immediately. The box is a pinned freeform overlay.
+    /// Add a default text box to a page and select it. The box is a pinned
+    /// freeform overlay.
     public func addTextSlot(toPageID pageID: UUID) {
         let newID = UUID()
         apply { EditMutations.addTextSlot(in: &$0, pageID: pageID, id: newID) }
@@ -535,7 +535,6 @@ public final class BookEditorModel {
         selectedSlotID = nil
         selectedTextSlotID = newID
         selectedPageID = pageID
-        beginTextEditing(newID)
     }
 
     /// Convenience: add a text box to the currently selected page.
@@ -544,7 +543,7 @@ public final class BookEditorModel {
         addTextSlot(toPageID: pageID)
     }
 
-    /// Adds a page of text after the selected page and opens the editor on it.
+    /// Adds a page of text after the selected page and selects its box.
     public func addTextPage() {
         guard let pageID = selectedPageID else { return }
         let newID = UUID()
@@ -555,7 +554,6 @@ public final class BookEditorModel {
         selectPage(newID)
         selectedSlotID = nil
         selectedTextSlotID = page.textSlots.first?.id
-        if let slotID = selectedTextSlotID { beginTextEditing(slotID) }
     }
 
     /// True when the selected page's text is longer than its box.
@@ -593,7 +591,6 @@ public final class BookEditorModel {
         selectedSlotID = nil
         selectedTextSlotID = id
         selectedPageID = page.id
-        beginTextEditing(id)
     }
 
     // MARK: Text styles and footer of the whole book
@@ -635,7 +632,7 @@ public final class BookEditorModel {
         apply { EditMutations.setTextRole(in: &$0, slotID: id, role) }
     }
 
-    /// Adds a small explanation to the selected page and opens the editor on it.
+    /// Adds a small explanation to the selected page and selects it.
     public func addNote(_ text: String) {
         guard canAddTextToSelectedPage, let pageID = selectedPageID else { return }
         let id = UUID()
@@ -643,7 +640,6 @@ public final class BookEditorModel {
         guard textSlot(id) != nil else { return }
         selectedSlotID = nil
         selectedTextSlotID = id
-        beginTextEditing(id)
     }
 
     /// The name typed for the footer from the selected page on.

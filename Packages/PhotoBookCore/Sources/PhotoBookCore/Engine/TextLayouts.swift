@@ -39,15 +39,68 @@ enum TextLayouts {
         let titled = texts > 1 ? tiles : Array(tiles.sorted { $0.text.height > $1.text.height }.prefix(3))
         let quiet = self.quiet(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter, room: room)
             .filter { room?.holds($0.text) ?? true }
-            // More text than any of these hold: smaller photos beside or over it.
-            + (room != nil && !tiles.contains { room!.holds($0.text) }
-                ? column(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter).filter { room!.holds($0.text) }.prefix(2) : [])
-        let withTitle = (texts > 1 ? quiet + titled : titled)
+        let column = self.column(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter)
+        // More text than any of these hold: smaller photos beside or over it.
+        let calm = quiet + (room != nil && !tiles.contains { room!.holds($0.text) } ? column.filter { room!.holds($0.text) }.prefix(2)
+            // Many texts need a full column, too.
+            : texts > 2 ? column.prefix(3) : [])
+        let withTitle = (texts > 1 ? calm + titled : titled)
             .map { self.titled($0.text, boxes: $0.photos, style: style, pageHeight: pageSize.height, seed: seed) }
-        return (quiet + tiles).map { candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed) }
+        return (calm + tiles).map { candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed) }
             // Room for a title that isn't written yet comes off the text's.
             + withTitle.filter { texts > 1 || room?.holds($0.textSlotFrames[1]) ?? true }
             + withNotes(quiet: quiet, page: page, pageSize: pageSize, gutter: style.gutter, room: room, seed: seed)
+    }
+
+    /// `layout` for a page with more texts than it has boxes: the box for text
+    /// becomes one for each. `letters` = the length of each text, in
+    /// the order they go into the boxes. On a page without photos the texts
+    /// also stand in columns, or step by step to the left and right.
+    static func several(_ layout: LayoutCandidate, letters: [Int], pageSize: SizeInches, style: BookStyle,
+                        seed: UInt64) -> [LayoutCandidate] {
+        let page = self.page(style, pageSize), aspect = pageSize.aspectRatio
+        let gapX = style.gutter * 2 / max(1, aspect), gapY = style.gutter * 2 * min(1, aspect)
+        /// Boxes on top of each other, a longer text in a higher one.
+        func rows(_ area: NormRect, _ letters: [Int]) -> [NormRect] {
+            let least = Double(letters.reduce(0, +)) / Double(letters.count) / 2 + 1
+            let weights = letters.map { max(Double($0), least) }
+            let height = area.height - gapY * Double(letters.count - 1), all = weights.reduce(0, +)
+            var y = area.y
+            return weights.map {
+                let row = NormRect(x: area.x, y: y, width: area.width, height: height * $0 / all)
+                y += row.height + gapY
+                return row
+            }
+        }
+        func columns(_ area: NormRect, _ letters: [Int], _ count: Int) -> [NormRect] {
+            let width = (area.width - gapX * Double(count - 1)) / Double(count), perColumn = (letters.count + count - 1) / count
+            return stride(from: 0, to: letters.count, by: perColumn).enumerated().flatMap { column, first in
+                rows(NormRect(x: area.x + Double(column) * (width + gapX), y: area.y, width: width, height: area.height),
+                     Array(letters[first..<min(first + perColumn, letters.count)]))
+            }
+        }
+        guard !layout.textRoles.contains(.caption), let body = layout.textRoles.firstIndex(of: .body) else { return [] }
+        let titles = layout.textRoles.count - 1, letters = Array(letters.dropFirst(titles)), area = layout.textSlotFrames[body]
+        guard letters.count > 1 else { return [] }
+        var choices = [rows(area, letters)]
+        if layout.photoSlotFrames.isEmpty {
+            let wide = NormRect(x: page.x, y: area.y, width: page.width, height: page.maxY - area.y)
+            choices += [columns(wide, letters, 2), columns(wide, letters, 3)]
+            choices.append(rows(wide, letters).enumerated().map { index, row in
+                let width = row.width * 0.6
+                return NormRect(x: index.isMultiple(of: 2) ? row.x : row.maxX - width, y: row.y, width: width, height: row.height)
+            })
+            if letters.count == 2 { choices.remove(at: 2) }     // three columns
+        }
+        return choices.filter { boxes in
+            boxes.allSatisfy { $0.width * pageSize.width > 1.4 && $0.height * pageSize.height > 0.4 }
+        }.map { boxes in
+            // The title starts where the texts under it start.
+            let left = boxes.map(\.x).min()!, right = boxes.map(\.maxX).max()!
+            let titles = zip(layout.textRoles, layout.textSlotFrames).filter { $0.0 != .body }
+                .map { ($0.0, NormRect(x: left, y: $0.1.y, width: right - left, height: $0.1.height)) }
+            return candidate(boxes: layout.photoSlotFrames, titles + boxes.map { (.body, $0) }, seed: seed)
+        }
     }
 
     /// A page of text, small photos and notes, closed up around the text as it

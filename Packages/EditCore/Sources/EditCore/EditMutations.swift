@@ -217,9 +217,15 @@ public enum EditMutations {
     /// caller so it can select + open the editor on the new box.
     public static func addTextSlot(in book: inout Book, pageID: UUID, id: UUID = UUID()) {
         guard let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return }
+        // A little off the last one, or the new box would hide it.
+        var frame = NormRect(x: 0.25, y: 0.42, width: 0.50, height: 0.16)
+        while frame.maxY < 0.95, book.pages[index].textSlots.contains(where: { abs($0.frame.x - frame.x) + abs($0.frame.y - frame.y) < 0.02 }) {
+            frame.x += 0.03
+            frame.y += 0.06
+        }
         let slot = TextSlot(
             id: id,
-            frame: NormRect(x: 0.25, y: 0.42, width: 0.50, height: 0.16),
+            frame: frame,
             text: StyledText(string: "Text", fontName: "",
                              pointSizeFactor: 0.05, colorHex: "#000000",
                              alignment: .center),
@@ -358,7 +364,8 @@ public enum EditMutations {
                             role: role == .caption ? .caption : nil)
         }
         for index in slots.indices where slots[index].text.string.isEmpty && !written.isEmpty {
-            slots[index].text.string = written.removeFirst().text.string
+            let next = slots[index].isTitle == true ? written.titleIndex ?? 0 : 0
+            slots[index].text.string = written.remove(at: next).text.string
         }
         return slots
     }
