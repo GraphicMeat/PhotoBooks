@@ -414,4 +414,29 @@ import Testing
         #expect(footer(.recoveryCodeNeeded, canOpenProfile: false).roles == [.cancel, .continueWithSponsorPages])
         #expect(footer(.recoveryCodeNeeded, canOpenProfile: true).button(.openProfile)?.prominent == true)
     }
+
+    // MARK: - Books that cost more than one credit
+
+    private func proState(books: Int, unlimited: Account.Unlimited? = nil, paid: Int = 0, needed: Int = 4) -> BookStepState {
+        let account = Account(walletID: "w", environment: .production, booksLeft: books, unlimited: unlimited,
+                              pass: nil, history: [])
+        return BookStepState.make(
+            entitlement: .locked(newPhotos: 48, placed: 48, wasPaid: false, creditsPaid: paid, creditsNeeded: needed),
+            account: account, isUnreachable: false, paymentPending: false, placed: 48, hasPendingUnlock: false,
+            paymentProblem: false, refreshError: nil, storeKind: .appStore, failure: nil, offersUnavailable: false,
+            price: .customSize)
+    }
+
+    @Test func aDearerBookNeedsAllItsCredits() {
+        #expect(proState(books: 4).kind == .hasCredits(booksLeft: 4))
+        #expect(proState(books: 3).kind == .needsCredits(newBook: nil))
+        #expect(proState(books: 3).cost == .init(price: .customSize, paid: 0, needed: 4, booksLeft: 3))
+        #expect(proState(books: 1, paid: 3, needed: 1).kind == .hasCredits(booksLeft: 1))
+    }
+
+    @Test func lifetimeSeesThePacksForADearerBook() {
+        #expect(proState(books: 0, unlimited: .lifetime).kind == .needsCredits(newBook: nil))
+        #expect(proState(books: 0, unlimited: .lifetime).cost.hasLifetime)
+        #expect(proState(books: 4, unlimited: .lifetime).kind == .hasCredits(booksLeft: 4))
+    }
 }

@@ -78,7 +78,7 @@ Square, portrait, and landscape presets with sizes in centimeters and inches. Sw
 - **Print-ready PDF with bleed** for any other print service.
 - **Digital PDF** — lightweight, for sharing and on-device viewing.
 - **WYSIWYG** — screen and PDF renderers share the same layout math, so the print matches the preview.
-- **Free to export, pay once per book**: every export is free, in every format, and includes sponsor pages. Paying once for a book removes them from all its exports. Buy 1, 3 or 10 books, or lifetime for every book.
+- **Free to export, pay once per book**: every export is free, in every format, and includes sponsor pages. Paying once for a book removes them from all its exports. Buy 1, 3 or 10 books, or lifetime for every photo book in a standard size. A book with more than 2,000 words uses 2 credits, a custom size 4, also with lifetime.
 
 ### Localized
 
@@ -148,8 +148,10 @@ Free exports carry a sponsor page after the cover and before the last page
 (print adds a blank beside each, so facing pages and spreads stay aligned, and
 the Blurb spine counts them).
 
-Paying once for a book removes them. One credit pays for one book; packs hold
-1, 3 or 10 credits, and lifetime covers every book. The App Store build sells
+Paying once for a book removes them. One credit pays for one photo book, 2 for a
+book with more than 2,000 words and 4 for a custom size (`BookPrice`). A paid
+book that grows costs only the difference. Packs hold 1, 3 or 10 credits, and
+lifetime covers photo books in standard sizes with up to 2,000 words. The App Store build sells
 them through StoreKit, the Developer ID build through Stripe's payment page,
 which opens in the browser and returns through graphicmeat.com to
 `photobooks://purchased`. The balance lives on the graphicmeat.com credits
@@ -166,7 +168,7 @@ app checks offline, so a paid book exports again without a network, in every
 format, until more than half of its photos are new. A photo counts as already
 in the book when its ID, or its capture date and pixel size, match the photos
 the book was paid with. Removing photos never locks a book. With lifetime, no
-book gets sponsor pages.
+photo book in a standard size with up to 2,000 words gets sponsor pages.
 
 Website feedback is disabled until `PHOTOBOOKS_REVIEW_ENDPOINT` is configured with
 an HTTPS URL. The client proposes a JSON POST contract with `id` (UUID), `rating`

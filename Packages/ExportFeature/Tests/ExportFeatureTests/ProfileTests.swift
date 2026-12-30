@@ -288,6 +288,18 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         #expect(make(account: account(history: [])).history.isEmpty)
     }
 
+    @Test func theCreditsOfOneBookAreOneLine() {
+        let now = Date(timeIntervalSince1970: 1_797_446_400)
+        let used = [0.0, 1, 2, 3, 600].map { Account.HistoryEntry(at: now - $0, type: .used, pack: nil, credits: 1) }
+        #expect(make(account: account(history: used), now: now).history.map(\.text)
+                == ["Used 4 for a book", "Used 1 for a book"])
+    }
+
+    @Test func aGrownBookShowsWhatIsStillNeeded() {
+        let grown = BookEntitlement.locked(newPhotos: 0, placed: 48, wasPaid: false, creditsPaid: 1, creditsNeeded: 3)
+        #expect(make(book: ProfileBook(entitlement: grown, placed: 48)).thisBook == "Already paid: 1. Still needed: 3.")
+    }
+
     @Test func anEntryOfAnUnknownKindIsSkipped() throws {
         let json = """
         {"walletID":"w","environment":"production","booksLeft":2,"unlimited":null,"pass":null,"history":[

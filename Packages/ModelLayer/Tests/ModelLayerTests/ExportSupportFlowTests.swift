@@ -763,4 +763,58 @@ private final class CreditsHarness {
         })
         #expect(model.entitlement == .unlimited)
     }
+
+    // MARK: - Books that cost more than one credit
+
+    private func customBook() -> Book {
+        var book = book()
+        book.presetID = "custom-9.1x10.2"
+        return book
+    }
+
+    @Test func aCustomSizeSpendsFourCreditsAndKeepsItsReceipts() async throws {
+        let h = CreditsHarness()
+        let document = BookDocument(book: customBook())
+        let model = model(document, credits: try await h.account(books: 5))
+        model.begin()
+        await model.useCredit(undoManager: undoManager())
+        #expect(model.bookStepError == nil)
+        #expect(try await h.booksLeft() == 1)
+        #expect(document.unlocks.records.count == 4)
+        // The book's own receipts are enough on another Mac.
+        try? FileManager.default.removeItem(at: h.archive.directory)
+        let elsewhere = self.model(document, credits: h.account())
+        #expect(elsewhere.entitlement == .unlocked(newPhotos: 0))
+    }
+
+    @Test func tooFewCreditsSpendNone() async throws {
+        let h = CreditsHarness()
+        let model = model(BookDocument(book: customBook()), credits: try await h.account(books: 3))
+        model.begin()
+        await model.useCredit(undoManager: undoManager())
+        #expect(model.bookStepError == .server("no_credits"))
+        #expect(try await h.booksLeft() == 3)
+    }
+
+    @Test func aCustomSizeInterruptedHalfwayAsksOnlyForTheRest() async throws {
+        let h = CreditsHarness()
+        let document = BookDocument(book: customBook())
+        let model = model(document, credits: try await h.account(books: 4))
+        model.begin()
+        await h.server.fail(.unlock, .after(.unreachable))
+        await model.useCredit(undoManager: undoManager())
+        #expect(model.bookStepError == .unreachable)
+        #expect(try await h.booksLeft() == 3)
+        await model.useCredit(undoManager: undoManager())
+        #expect(model.entitlement == .unlocked(newPhotos: 0))
+        #expect(try await h.booksLeft() == 0)
+    }
+
+    @Test func aCustomSizeWithLifetimeShowsTheBookStep() async throws {
+        let h = CreditsHarness()
+        let model = model(BookDocument(book: customBook()), credits: try await h.account(books: 0, lifetime: true))
+        model.begin()
+        #expect(model.showsBookStep)
+        #expect(model.entitlement == .locked(newPhotos: 10, placed: 10, wasPaid: false, creditsNeeded: 4))
+    }
 }

@@ -225,13 +225,14 @@ public actor FakeCreditsServer: CreditsAPI {
     public func checkout(pack: BookPack, currency: String, secret: String) async throws -> URL {
         let started = try await begin(.checkout)
         let id = try authenticate(secret)
-        guard wallets[id]?.unlimited == nil else { throw CreditsError.server("already_unlimited") }
+        guard pack != .lifetime || wallets[id]?.unlimited == nil else { throw CreditsError.server("already_unlimited") }
         // Lowercase only, as in the contract.
         guard ["eur", "usd", "gbp"].contains(currency) else { throw CreditsError.server("bad_request") }
         return try await end(started, URL(string: "https://checkout.invalid/\(pack.rawValue)?currency=\(currency)")!)
     }
 
-    public func unlock(requestID: String, digest: String, secret: String) async throws -> UnlockReply {
+    public func unlock(requestID: String, digest: String, beyondLifetime: Bool = false,
+                       secret: String) async throws -> UnlockReply {
         unlockRequestIDs.append(requestID)
         let started = try await begin(.unlock)
         let id = try authenticate(secret)
@@ -249,12 +250,12 @@ public actor FakeCreditsServer: CreditsAPI {
             return try await end(started, UnlockReply(receipt: prior.receipt, account: account(id)))
         }
         guard var state = wallets[id] else { throw CreditsError.server("unauthorized") }
-        let cost = state.unlimited == nil ? 1 : 0
+        let cost = state.unlimited == nil || beyondLifetime ? 1 : 0
         guard state.booksLeft >= cost else { throw CreditsError.server("no_credits") }
         state.booksLeft -= cost
         state.history.append(.init(at: now(), type: .used, pack: nil, credits: cost))
         wallets[id] = state
-        let receipt = try sign(#"{"v":1,"digest":"\#(digest)","env":"\#(state.environment.rawValue)","iat":\#(Int(now().timeIntervalSince1970))}"#,
+        let receipt = try sign(#"{"v":1,"digest":"\#(digest)","env":"\#(state.environment.rawValue)","iat":\#(Int(now().timeIntervalSince1970)),"credits":\#(cost)}"#,
                                context: "photobooks-unlock-v1:")
         unlocksByRequest[requestID] = Unlock(walletID: id, digest: digest, receipt: receipt)
         return try await end(started, UnlockReply(receipt: receipt, account: account(id)))

@@ -154,8 +154,8 @@ public protocol CreditsAPI: Sendable {
     func offers() async throws -> [ServerOffer]
     /// `POST /checkout`
     func checkout(pack: BookPack, currency: String, secret: String) async throws -> URL
-    /// `POST /unlocks`
-    func unlock(requestID: String, digest: String, secret: String) async throws -> UnlockReply
+    /// `POST /unlocks`. `beyondLifetime`: costs a credit with Lifetime too.
+    func unlock(requestID: String, digest: String, beyondLifetime: Bool, secret: String) async throws -> UnlockReply
 }
 
 /// The contract over HTTPS. Every request times out after 10 seconds.
@@ -219,8 +219,17 @@ public struct HTTPCreditsAPI: CreditsAPI {
         return reply.url
     }
 
-    public func unlock(requestID: String, digest: String, secret: String) async throws -> UnlockReply {
-        try await send("POST", "unlocks", secret: secret, body: ["requestID": requestID, "digest": digest])
+    private struct UnlockBody: Encodable {
+        let requestID: String
+        let digest: String
+        /// Left out when nil.
+        let beyondLifetime: Bool?
+    }
+
+    public func unlock(requestID: String, digest: String, beyondLifetime: Bool = false,
+                       secret: String) async throws -> UnlockReply {
+        try await send("POST", "unlocks", secret: secret,
+                       body: UnlockBody(requestID: requestID, digest: digest, beyondLifetime: beyondLifetime ? true : nil))
     }
 
     private struct Envelope: Decodable {

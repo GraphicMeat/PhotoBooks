@@ -55,7 +55,7 @@
       "internalID" : "LIFETIME",
       "localizations" : [
         {
-          "description" : "Every book, forever, without sponsor pages.",
+          "description" : "Photo books in standard sizes, forever, without sponsor pages.",
           "displayName" : "Lifetime",
           "locale" : "en_US"
         }

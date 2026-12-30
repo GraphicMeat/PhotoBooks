@@ -33,6 +33,12 @@ struct PackList: View {
         case .loaded(let loaded):
             VStack(alignment: .leading, spacing: 16) {
                 cards(loaded)
+                if loaded.contains(where: { $0.pack == .lifetime }) {
+                    Text(verbatim: Self.lifetimeLimits)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if storeKind == .direct {
                     Text("Opens a secure payment page in your browser.", bundle: .module)
                         .font(.callout)
@@ -41,6 +47,11 @@ struct PackList: View {
                 }
             }
         }
+    }
+
+    static var lifetimeLimits: String {
+        String(localized: "Lifetime covers photo books in standard sizes with up to \(BookPrice.wordLimit) words. Custom sizes and longer texts use credits.",
+               bundle: .module)
     }
 
     /// All in one row where they fit, otherwise two in a row (iPhone), or
@@ -84,7 +95,7 @@ struct PackList: View {
         let name = name(offer.pack)
         let running = buying == offer.pack
         let saving = offer.saving(among: offers, locale: locale)
-        let forever = offer.pack == .lifetime ? String(localized: "Every book, forever", bundle: .module) : nil
+        let forever = offer.pack == .lifetime ? String(localized: "Every photo book, forever", bundle: .module) : nil
         let perBook = offer.pricePerBook(locale: locale).map { String(localized: "\($0) a book", bundle: .module) }
         return Button {
             buy(offer.pack)

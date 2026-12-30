@@ -25,13 +25,13 @@ import Testing
         await server.credit(.books1, walletID: try #require(account.account?.walletID))
         let placed = photos(10)
 
-        #expect(account.archivedRecord(covering: placed) == nil)
+        #expect(account.archivedRecords(covering: placed).isEmpty)
         let record = try await account.unlock(placed: placed)
 
-        #expect(account.archivedRecord(covering: placed) == record)
-        #expect(account.archivedRecord(covering: placed + photos(4, "q")) == record, "a few new photos still match")
-        #expect(account.archivedRecord(covering: photos(10, "q")) == nil, "another book")
-        #expect(account.archivedRecord(covering: []) == nil)
+        #expect(account.archivedRecords(covering: placed) == [record])
+        #expect(account.archivedRecords(covering: placed + photos(4, "q")) == [record], "a few new photos still match")
+        #expect(account.archivedRecords(covering: photos(10, "q")).isEmpty, "another book")
+        #expect(account.archivedRecords(covering: []).isEmpty)
     }
 
     @Test func ownRecordsCoverOnlyWithAReceiptThatVerifies() async throws {
