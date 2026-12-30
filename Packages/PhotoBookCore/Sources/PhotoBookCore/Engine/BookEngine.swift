@@ -364,7 +364,7 @@ public struct BookEngine: Sendable {
     }
 
     private func isReshuffleable(_ page: Page) -> Bool {
-        !page.isLocked
+        !page.isLocked && !page.hasTextLayout
             && page.photoSlots.allSatisfy { !$0.isLocked }
             && page.textSlots.allSatisfy { !$0.isLocked }
     }
@@ -376,7 +376,8 @@ public struct BookEngine: Sendable {
     public func alternatives(for pageID: UUID, in book: Book, preset: PrintPreset,
                              limit: Int) -> [LayoutCandidate] {
         guard limit > 0,
-              let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return [] }
+              let index = book.pages.firstIndex(where: { $0.id == pageID }),
+              !book.pages[index].hasTextLayout else { return [] }
         let page = book.pages[index]
         let analyzedByID = analyzedLibrary(of: book)
         let photos = page.photoSlots.compactMap { slot in
@@ -401,10 +402,11 @@ public struct BookEngine: Sendable {
     /// explicit `edgeStyle`. Used to re-frame a page to another edge mode even
     /// when it is locked — an explicit edge-style change is a deliberate
     /// instruction that overrides the reshuffle lock gate. Returns `nil` for an
-    /// unknown id or a page with no bound photos.
+    /// unknown id, a text layout or a page with no bound photos.
     public func edgeStyleCandidate(for pageID: UUID, in book: Book,
                                    edgeStyle: EdgeStyle, preset: PrintPreset) -> LayoutCandidate? {
-        guard let idx = book.pages.firstIndex(where: { $0.id == pageID }) else { return nil }
+        guard let idx = book.pages.firstIndex(where: { $0.id == pageID }),
+              !book.pages[idx].hasTextLayout else { return nil }
         let page = book.pages[idx]
         let analyzedByID = analyzedLibrary(of: book)
         let photos = page.photoSlots.compactMap { slot in
@@ -689,6 +691,27 @@ public struct BookEngine: Sendable {
             n -= 1
         }
         return result
+    }
+
+    // MARK: - textLayouts
+
+    /// Layouts that give text a block of its own on the page, around the
+    /// photos it already has (none = a text-only page). Offered even when the
+    /// page's slots are locked, since picking one is a deliberate edit. Never
+    /// offers a layout with fewer boxes than the page has written texts.
+    public func textLayouts(for pageID: UUID, in book: Book, preset: PrintPreset)
+        -> [LayoutCandidate] {
+        guard let page = book.pages.first(where: { $0.id == pageID }),
+              page.role == .standard, page.spreadID == nil, !page.isLocked else { return [] }
+        let library = analyzedLibrary(of: book)
+        let written = page.textSlots.count { !$0.text.string.isEmpty }
+        return TextLayouts.candidates(
+            aspects: page.photoSlots.compactMap { slot in
+                slot.photoID.map { library[$0]?.ref.aspectRatio ?? 1 }
+            },
+            pageAspect: preset.trimSize.aspectRatio, style: book.style,
+            seed: Self.stableSeed(for: pageID))
+            .filter { $0.textSlotFrames.count >= written }
     }
 
     // MARK: - convert / revert spreads

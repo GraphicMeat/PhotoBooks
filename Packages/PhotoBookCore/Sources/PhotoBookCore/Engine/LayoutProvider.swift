@@ -33,13 +33,16 @@ public struct LayoutCandidate: Sendable {
     public var photoSlotFrames: [NormRect]     // count == photo group count
     public var textSlotFrames: [NormRect]      // empty if no text zones
     public var family: LayoutFamily
+    /// One per text frame in a text layout; empty for caption bands.
+    public var textRoles: [TextRole]
 
     public init(origin: LayoutOrigin, photoSlotFrames: [NormRect], textSlotFrames: [NormRect],
-                family: LayoutFamily = .justified) {
+                family: LayoutFamily = .justified, textRoles: [TextRole] = []) {
         self.origin = origin
         self.photoSlotFrames = photoSlotFrames
         self.textSlotFrames = textSlotFrames
         self.family = family
+        self.textRoles = textRoles
     }
 }
 

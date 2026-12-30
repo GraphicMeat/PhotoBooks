@@ -20,7 +20,11 @@ public struct Book: Codable, Equatable, Sendable {
     /// v5→v6: the spine text style (`spineStyle`) — optional and additive, so a
     /// v5 document decodes with `spineStyle == nil` (the legacy spine look);
     /// the migration only re-stamps the version.
-    public static let currentSchemaVersion = 6
+    ///
+    /// v6→v7: top-aligned body text (`TextSlot.isTopAligned`) — optional and
+    /// additive, so a v6 document's text stays centered; the migration only
+    /// re-stamps the version.
+    public static let currentSchemaVersion = 7
 
     public var schemaVersion: Int
     public var title: String
@@ -182,6 +186,14 @@ public enum BookSerializer {
                 throw BookSerializerError.corruptData("v5 payload is not a JSON object")
             }
             object["schemaVersion"] = 6
+            return try JSONSerialization.data(withJSONObject: object)
+        case 6:
+            // 6 → 7: top-aligned text. `TextSlot.isTopAligned` is optional and
+            // absent in v6 JSON; it decodes to nil. This step only re-stamps.
+            guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw BookSerializerError.corruptData("v6 payload is not a JSON object")
+            }
+            object["schemaVersion"] = 7
             return try JSONSerialization.data(withJSONObject: object)
         default:
             throw BookSerializerError.unsupportedSchemaVersion(version)

@@ -280,8 +280,8 @@ public enum EditMutations {
         }
 
         let oldTexts = page.textSlots
-        var newTextSlots: [TextSlot] = []
-        for (index, frame) in candidate.textSlotFrames.enumerated() {
+        var newTextSlots = textLayoutSlots(candidate, texts: oldTexts, pageHeight: pageSize.height)
+        for (index, frame) in candidate.textSlotFrames.enumerated() where candidate.textRoles.isEmpty {
             if index < oldTexts.count {
                 newTextSlots.append(TextSlot(frame: frame, text: oldTexts[index].text,
                                              isLocked: oldTexts[index].isLocked))
@@ -299,6 +299,49 @@ public enum EditMutations {
         page.textSlots = newTextSlots
         page.origin = candidate.origin
         book.pages[pageIndex] = page
+    }
+
+    /// The text boxes of a text layout, one per role; empty for a caption
+    /// layout. Written text goes to a box of its own role first, then to
+    /// whatever box is left, where it takes that box's style. Boxes are locked:
+    /// the engine must never re-lay or drop what the user writes there.
+    private static func textLayoutSlots(_ candidate: LayoutCandidate, texts: [TextSlot],
+                                        pageHeight: Double) -> [TextSlot] {
+        var written = texts.filter { !$0.text.string.isEmpty }
+        var slots = zip(candidate.textRoles, candidate.textSlotFrames).map { role, frame in
+            let isBody = role == .body
+            let old = written.firstIndex { ($0.isTopAligned == true) == isBody }
+                .map { written.remove(at: $0) }
+            return TextSlot(frame: frame,
+                            text: old?.text ?? StyledText(string: "", style: role.style(pageHeight: pageHeight)),
+                            isLocked: true, isTopAligned: isBody ? true : nil)
+        }
+        for index in slots.indices where slots[index].text.string.isEmpty && !written.isEmpty {
+            slots[index].text.string = written.removeFirst().text.string
+        }
+        return slots
+    }
+
+    // MARK: Text pages
+
+    /// Inserts a page of text after `pageID` (after the whole spread when that
+    /// page is half of one).
+    public static func addTextPage(in book: inout Book, after pageID: UUID, id: UUID,
+                                   engine: BookEngine, preset: PrintPreset) {
+        guard var index = book.pages.firstIndex(where: { $0.id == pageID }) else { return }
+        if let spreadID = book.pages[index].spreadID {
+            index = book.pages.lastIndex { $0.spreadID == spreadID } ?? index
+        }
+        book.pages.insert(Page(id: id, origin: .template(id: "blank")), at: index + 1)
+        if let layout = engine.textLayouts(for: id, in: book, preset: preset).first {
+            applyAlternative(in: &book, candidate: layout, pageID: id, pageSize: preset.trimSize)
+        }
+    }
+
+    /// Deletes an interior page; its photos return to the tray. Covers and
+    /// spread halves stay.
+    public static func deletePage(in book: inout Book, pageID: UUID) {
+        book.pages.removeAll { $0.id == pageID && $0.role == .standard && $0.spreadID == nil }
     }
 
     // MARK: Page reorder (cover pinned)

@@ -69,6 +69,10 @@ public struct Page: Codable, Equatable, Sendable, Identifiable {
         self.backgroundColorHex = backgroundColorHex
     }
 
+    /// True when the page is laid out around body text. The engine never
+    /// re-lays such a page on its own: it knows captions, not body text.
+    public var hasTextLayout: Bool { textSlots.contains { $0.isTopAligned == true } }
+
     /// The background hex actually painted for this page: the per-page
     /// override, or the supplied book default when no override is set.
     public func effectiveBackgroundHex(bookDefault: String) -> String {

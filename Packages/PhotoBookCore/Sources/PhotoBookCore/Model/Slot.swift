@@ -101,23 +101,27 @@ extension StyledText {
     }
 }
 
-/// A text zone on a page. The zone (frame) is fixed by the template;
-/// freeform placement is v2.
+/// A text zone on a page.
 public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
     public var id: UUID
     public var frame: NormRect
     public var text: StyledText
     public var isLocked: Bool
+    /// True for body text, which starts at the top of its box. `nil` = centered
+    /// top to bottom, the caption look. Absent in JSON → nil (back-compat).
+    public var isTopAligned: Bool?
 
     public init(
         id: UUID = UUID(),
         frame: NormRect,
         text: StyledText,
-        isLocked: Bool = false
+        isLocked: Bool = false,
+        isTopAligned: Bool? = nil
     ) {
         self.id = id
         self.frame = frame
         self.text = text
         self.isLocked = isLocked
+        self.isTopAligned = isTopAligned
     }
 }

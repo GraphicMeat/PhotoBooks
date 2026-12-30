@@ -177,8 +177,8 @@ import PhotoBookCore
 
     @Test func newBooksUseCurrentSchemaVersion() {
         let book = Book(title: "T", presetID: "p", style: .standard)
-        #expect(book.schemaVersion == 6)
-        #expect(Book.currentSchemaVersion == 6)
+        #expect(book.schemaVersion == 7)
+        #expect(Book.currentSchemaVersion == 7)
     }
 
     @Test func v2DocumentMigratesToV3WithNilImportance() throws {
@@ -199,7 +199,7 @@ import PhotoBookCore
         let v2 = try JSONSerialization.data(withJSONObject: object)
 
         let migrated = try BookSerializer.decode(v2)
-        #expect(migrated.schemaVersion == 6)
+        #expect(migrated.schemaVersion == 7)
         #expect(migrated.photoLibrary.first?.importance == nil)
     }
 
@@ -232,7 +232,7 @@ import PhotoBookCore
         let v4 = try JSONSerialization.data(withJSONObject: object)
 
         let migrated = try BookSerializer.decode(v4)
-        #expect(migrated.schemaVersion == 6)
+        #expect(migrated.schemaVersion == 7)
         #expect(migrated.photoLibrary.first?.salientCenter == nil)
     }
 
@@ -268,7 +268,26 @@ import PhotoBookCore
         let v5 = try JSONSerialization.data(withJSONObject: object)
 
         let migrated = try BookSerializer.decode(v5)
-        #expect(migrated.schemaVersion == 6)
+        #expect(migrated.schemaVersion == 7)
         #expect(migrated.spineStyle == nil)
+    }
+
+    // MARK: - Top-aligned text + schema v7
+
+    @Test func topAlignedTextRoundTripsAndOlderTextStaysCentered() throws {
+        let text = StyledText(string: "Hi", pointSizeFactor: 0.03)
+        let body = TextSlot(frame: .full, text: text, isTopAligned: true)
+        let caption = TextSlot(frame: .full, text: text)
+        var book = Book(title: "T", presetID: "p", style: .standard)
+        book.pages = [Page(origin: .template(id: "x"), textSlots: [body, caption])]
+        let data = try BookSerializer.encode(book)
+        #expect(try BookSerializer.decode(data) == book)
+
+        // A v6 caption has no such key: it keeps its centered look.
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let pages = try #require(object["pages"] as? [[String: Any]])
+        let slots = try #require(pages[0]["textSlots"] as? [[String: Any]])
+        #expect(slots[0]["isTopAligned"] as? Bool == true)
+        #expect(slots[1]["isTopAligned"] == nil)
     }
 }
