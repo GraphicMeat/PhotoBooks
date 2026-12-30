@@ -13,7 +13,8 @@ let package = Package(
         .package(path: "../AppSupport"),
         .package(path: "../Credits"),
         .package(path: "../PhotoBookCore"),
-        .package(path: "../PhotoBookImport")
+        .package(path: "../PhotoBookImport"),
+        .package(path: "../PhotoBookRender")
     ],
     targets: [
         .target(
@@ -23,9 +24,10 @@ let package = Package(
                 "AppSupport",
                 "Credits",
                 .product(name: "PhotoBookCore", package: "PhotoBookCore"),
-                .product(name: "PhotoBookImport", package: "PhotoBookImport")
+                .product(name: "PhotoBookImport", package: "PhotoBookImport"),
+                .product(name: "PhotoBookRender", package: "PhotoBookRender")
             ],
-            resources: [.process("Localizable.xcstrings")]
+            resources: [.process("Localizable.xcstrings"), .copy("Designs")]
         ),
         .testTarget(
             name: "SetupFeatureTests",

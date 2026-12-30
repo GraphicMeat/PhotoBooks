@@ -9,6 +9,7 @@ public struct PreflightIssue: Equatable, Sendable {
         case lowResolution(PhotoID, effectiveDPI: Int)   // warn < 200
         case pageCountOutOfRange(actual: Int, min: Int, max: Int)
         case textOverflow(pageID: UUID)
+        case sampleText(pages: Int)
     }
     public var kind: Kind
     public var pageIndex: Int?
@@ -44,6 +45,13 @@ public enum Preflight {
                                            min: preset.minPages, max: preset.maxPages),
                 pageIndex: nil,
                 isBlocking: false))
+        }
+
+        // One for the whole book: a fresh template has sample text on most pages.
+        let sampled = book.pages.filter { $0.textSlots.contains(where: \.isPlaceholder) }
+        if let first = sampled.first {
+            issues.append(PreflightIssue(kind: .sampleText(pages: sampled.count), pageIndex: nil, pageID: first.id,
+                                         slotID: first.textSlots.first(where: \.isPlaceholder)?.id, isBlocking: false))
         }
 
         let refsByID = Dictionary(uniqueKeysWithValues: book.photoLibrary.map { ($0.id, $0) })
@@ -114,7 +122,7 @@ public enum Preflight {
     /// width, and the suggested height is compared against the frame
     /// height. Half a point of tolerance absorbs Core Text's
     /// ceil-to-pixel rounding so a perfectly fitting line is not flagged.
-    static func textOverflows(_ slot: TextSlot, trimSize: SizeInches, style: BookStyle) -> Bool {
+    public static func textOverflows(_ slot: TextSlot, trimSize: SizeInches, style: BookStyle) -> Bool {
         guard !slot.text.string.isEmpty else { return false }
         let trimPoints = CGSize(width: trimSize.width * PDFExporter.pointsPerInch, height: trimSize.height * PDFExporter.pointsPerInch)
         let frame = PDFText.textRect(of: slot, in: SlotGeometry.rect(for: slot.frame, in: trimPoints),

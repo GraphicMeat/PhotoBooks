@@ -267,6 +267,15 @@ import Testing
         #expect(!Preflight.textOverflows(slot, trimSize: trim, style: .standard))
     }
 
+    @Test func footerReadsOnAPageInItsOwnColor() {
+        var book = ExportFixtures.book(standardCount: 2)
+        book.style.footer = FooterStyle()
+        book.style.textStyles = ["footer": TextStyle(pointSizeFactor: 0.02, colorHex: "#CC0000")]
+        #expect(book.printedPageNumber(on: book.pages[1])?.text.colorHex == "#CC0000")
+        book.pages[1].backgroundColorHex = "#CC0000"
+        #expect(book.printedPageNumber(on: book.pages[1])?.text.colorHex != "#CC0000")
+    }
+
     @Test func leadInIsTheCapitalsAtTheStart() {
         #expect(PDFText.leadIn(of: "OPPOSITE Gende et") == 8)
         #expect(PDFText.leadIn(of: "RIGHT FROM TOP Gende") == 14)

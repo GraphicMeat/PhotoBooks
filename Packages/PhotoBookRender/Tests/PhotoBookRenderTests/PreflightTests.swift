@@ -191,6 +191,38 @@ import Testing
         #expect(issues.first?.isBlocking == false)
     }
 
+    @Test func sampleTextWarnsOnceForTheBook() {
+        var book = ExportFixtures.book(standardCount: 20)
+        let sample = StyledText(string: "Lorem", pointSizeFactor: 0.02)
+        for i in 1...3 {
+            book.pages[i].textSlots = [TextSlot(id: ExportFixtures.uuid(3000 + i), frame: NormRect(x: 0.1, y: 0.1, width: 0.8, height: 0.2),
+                                                text: sample, placeholder: "Lorem")]
+        }
+        book.pages[1].textSlots[0].text.string = "Mine"
+        let issues = Preflight.check(book, preset: ExportFixtures.preset)
+        #expect(issues.map(\.kind) == [.sampleText(pages: 2)])
+        #expect(issues[0].pageID == book.pages[2].id && !issues[0].isBlocking)
+    }
+
+    /// With the real fonts, nothing in a fresh template is cut off. Designs whose
+    /// Google fonts this Mac lacks are left out; TemplatePicturesTests downloads them.
+    @Test(arguments: PresetLibrary.all().map(\.id)) @MainActor
+    func templatesFitTheirText(presetID: String) {
+        let preset = PresetLibrary.preset(id: presetID)!
+        _ = DownloadedFonts.shared      // registers the ones downloaded earlier
+        let templates = StarterTemplate.all.filter { $0.fonts.allSatisfy(DownloadedFonts.isAvailable) }
+        let titles = ["Our Long Summer in Lithuania", "Slow Roads", "Mamma Mia"]
+        for (template, title) in templates.flatMap({ template in titles.map { (template, $0) } }) {
+            let book = BookEngine().makeBook(title: title, photos: [], preset: preset,
+                                             template: template, seed: 7, contentsTitle: "Contents")
+            for (i, page) in book.pages.enumerated() {
+                for slot in page.textSlots where Preflight.textOverflows(slot, trimSize: preset.trimSize, style: book.style) {
+                    Issue.record("\(template.id) page \(i) \(slot.text.fontName): \(slot.text.string.prefix(30))")
+                }
+            }
+        }
+    }
+
     @Test func fittingTextDoesNotOverflow() {
         var book = ExportFixtures.book(standardCount: 20)
         let slot = TextSlot(

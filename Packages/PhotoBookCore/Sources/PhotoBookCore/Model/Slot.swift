@@ -153,6 +153,11 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
     /// Which of the book's text styles this is, where the flags above don't
     /// say. Absent in JSON → nil (back-compat): a box styled by hand.
     public var role: TextRole?
+    /// The sample text a starter template put here. Absent in JSON → nil.
+    public var placeholder: String?
+
+    /// True until the user changes a template's sample text.
+    public var isPlaceholder: Bool { placeholder != nil && placeholder == text.string }
 
     public init(
         id: UUID = UUID(),
@@ -163,7 +168,8 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
         isContents: Bool? = nil,
         isTitle: Bool? = nil,
         isBoxed: Bool? = nil,
-        role: TextRole? = nil
+        role: TextRole? = nil,
+        placeholder: String? = nil
     ) {
         self.id = id
         self.frame = frame
@@ -174,13 +180,14 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
         self.isTitle = isTitle
         self.isBoxed = isBoxed
         self.role = role
+        self.placeholder = placeholder
     }
 
     /// Line height in ems. nil = the font's own, as captions have; the text
     /// of a text layout is set wider, the way books are.
     public var lineHeight: Double? {
         guard isTopAligned == true else { return nil }
-        return isTitle == true ? 1.15 : isContents == true ? 1.5 : role == .caption ? 1.3 : 1.4
+        return styleRole == .title ? 1.15 : isContents == true ? 1.5 : role == .caption ? 1.3 : 1.4
     }
 
     /// The book text style this slot follows; nil for a box styled by hand.

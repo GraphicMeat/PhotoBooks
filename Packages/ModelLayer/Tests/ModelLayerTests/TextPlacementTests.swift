@@ -2,6 +2,7 @@ import EditCore
 import Foundation
 import PhotoBookCore
 import PhotoBookImport
+import PhotoBookRender
 import Testing
 @testable import ModelLayer
 
@@ -25,6 +26,25 @@ import Testing
         #expect(model.selectedTextSlotID == newID)
         #expect(model.selectedSlotID == nil)
         #expect(model.textEditingContext?.target == .slot(newID))   // editor opened
+    }
+
+    /// Sample text of a template: the editor opens empty, and closing it empty keeps the sample.
+    @Test func sampleTextGivesWayToTheUsersOwn() throws {
+        let document = BookDocument(book: BookEngine().makeBook(
+            title: "", photos: [], preset: PresetLibrary.all()[0], template: StarterTemplate.all[0], seed: 1, contentsTitle: "Contents"))
+        let model = BookEditorModel(document: document, photoKitProvider: PhotoKitProvider())
+        let title = document.book.pages[0].textSlots[0], context = try #require(model.textEditorContext(forSlot: title.id))
+        #expect(title.isPlaceholder && context.text.string.isEmpty)
+
+        model.commitText(context, text: context.text)
+        #expect(document.book.pages[0].textSlots[0] == title)
+
+        var text = context.text
+        text.string = "Everything We Saw on Our Very Long Way Around the Whole of the Baltic Sea"
+        model.commitText(context, text: text)
+        let slot = document.book.pages[0].textSlots[0]
+        #expect(slot.text.string == text.string && !slot.isPlaceholder)
+        #expect(!Preflight.textOverflows(slot, trimSize: model.preset.trimSize, style: document.book.style))
     }
 
     @Test func addTextIsUndoable() {
