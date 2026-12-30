@@ -26,8 +26,9 @@ public enum FontCatalog {
         #if os(macOS)
         return NSFontManager.shared.availableFontFamilies.sorted().compactMap { family in
             guard let members = NSFontManager.shared.availableMembers(ofFontFamily: family),
-                  let first = members.first,
-                  let postScriptName = first.first as? String,
+                  // A member is [PostScript name, style, weight (5 = regular), traits].
+                  let regular = members.min(by: { distance(ofMember: $0) < distance(ofMember: $1) }),
+                  let postScriptName = regular.first as? String,
                   !postScriptName.isEmpty
             else { return nil }
             return Family(displayName: family, postScriptName: postScriptName)
@@ -43,6 +44,16 @@ public enum FontCatalog {
         }
         #endif
     }
+
+    // How far a face is from the family's regular, upright one. In the order
+    // of their names, many families start with a bold or slanted face.
+    #if os(macOS)
+    private static func distance(ofMember member: [Any]) -> Int {
+        let weight = member.count > 2 ? (member[2] as? Int ?? 5) : 5
+        let traits = NSFontTraitMask(rawValue: member.count > 3 ? (member[3] as? UInt ?? 0) : 0)
+        return abs(weight - 5) + (traits.isDisjoint(with: [.italicFontMask, .condensedFontMask, .expandedFontMask]) ? 0 : 100)
+    }
+    #endif
 
     /// The families for a font menu. A chosen font that is not its family's
     /// entry gets its own, so the menu is never blank.

@@ -6,6 +6,8 @@ import SwiftUI
 /// "Text Styles…" sheet: how each kind of text looks in the whole book, and
 /// what stands at the foot of its pages. Every change applies at once.
 struct TextStylesView: View {
+    /// Observed here: the editor model doesn't publish changes to the book.
+    @ObservedObject var document: BookDocument
     @Environment(BookEditorModel.self) private var editor
     @Environment(\.dismiss) private var dismiss
 

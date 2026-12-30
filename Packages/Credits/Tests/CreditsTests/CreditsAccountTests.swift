@@ -1035,6 +1035,35 @@ private func photos(_ count: Int, _ prefix: String = "p", from start: Int = 0) -
         #expect(try await h.booksLeft() == 0)
     }
 
+    @Test(arguments: [(1, BookPrice.textBook, 2), (1, .customSize, 4), (2, .photoBook, 1)])
+    func aLostReplyBeforeThePriceChangesIsPartOfTheNewPrice(_ credit: Int, _ price: BookPrice, _ total: Int) async throws {
+        let h = Harness()
+        let account = try await h.account(books: 6)
+        await h.server.fail(.unlock, .after(.unreachable))
+        await #expect(throws: CreditsError.unreachable) { try await account.unlock(placed: photos(5), credit: credit) }
+        try await pay(account, photos(5), price)
+        #expect(try await h.booksLeft() == 6 - total)
+        #expect(account.entitlement(placed: photos(5), records: [], price: price) == .unlocked(newPhotos: 0))
+        #expect(!account.hasPendingUnlock(for: photos(5)))
+    }
+
+    /// A changed app could ask for credit 2 as if Lifetime covered it.
+    @Test func aFreeReceiptNeverPaysForADearerBook() async throws {
+        let h = Harness()
+        let account = try await h.account(books: 0)
+        await h.server.setUnlimited(.lifetime, walletID: try h.walletID())
+        await account.refresh()
+        let secret = try #require(try h.wallets.wallet(in: .production)).secret
+        var records: [UnlockRecord] = []
+        for credit in [2, 3] {
+            let digest = BookUnlockRule.digest(of: photos(5), credit: credit)
+            let reply = try await h.server.unlock(requestID: UUID().uuidString, digest: digest, secret: secret)
+            records.append(UnlockRecord(receipt: reply.receipt, baseline: photos(5)))
+        }
+        #expect(account.entitlement(placed: photos(5), records: records, price: .textBook)
+                == .locked(newPhotos: 0, placed: 5, wasPaid: false, creditsPaid: 0, creditsNeeded: 2))
+    }
+
     @Test func aPackBoughtWithLifetimeIsAwaited() async throws {
         let h = Harness()
         _ = try await h.account(books: 0, .direct)

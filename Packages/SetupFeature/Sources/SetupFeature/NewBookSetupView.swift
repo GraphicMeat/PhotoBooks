@@ -475,6 +475,13 @@ public struct NewBookSetupView: View {
                 step = .bookShape
             }
             ScrollView {
+                // On top: below the cards nothing showed that it is there.
+                CustomSizeView {
+                    selectedPreset = $0
+                    selectedAspectClass = $0.aspectClass
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 14)
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 190), spacing: 14)],
                     alignment: .leading,
@@ -494,12 +501,6 @@ public struct NewBookSetupView: View {
                         .accessibilityIdentifier("preset-\(preset.id)")
                     }
                 }
-                .padding(.bottom, 12)
-                CustomSizeView {
-                    selectedPreset = $0
-                    selectedAspectClass = $0.aspectClass
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 12)
             }
             HStack {

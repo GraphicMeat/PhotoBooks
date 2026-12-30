@@ -279,7 +279,7 @@ public final class CreditsAccount {
         }
 
         let covering = Self.covering(placed, own + archivedRecords)
-        let needed = missing(covering, price: price).count
+        let needed = missing(covering, placed, price: price).count
         if let lowest = covering.map({ Self.newPhotos(placed, $0) }).min() {
             if needed == 0 { return .unlocked(newPhotos: lowest) }
             return .locked(newPhotos: lowest, placed: placedCount, wasPaid: false,
@@ -297,17 +297,23 @@ public final class CreditsAccount {
     /// The numbers of the credits still to spend on this book, in order;
     /// empty once it is paid. Lifetime is not looked at here.
     public func missingCredits(placed: [PhotoFingerprint], records: [UnlockRecord], price: BookPrice) -> [Int] {
-        missing(Self.covering(placed, verifiedOwn(records) + archivedRecords), price: price)
+        missing(Self.covering(placed, verifiedOwn(records) + archivedRecords), placed, price: price)
     }
 
-    private func missing(_ covering: [VerifiedRecord], price: BookPrice) -> [Int] {
-        if price == .photoBook { return covering.isEmpty ? [1] : [] }
-        // Credit 1 pays for a photo book. It counts here when it was really
-        // spent; one that Lifetime gave for free does not.
-        let paid = Set(covering.filter { $0.receipt.credit > 1 || $0.receipt.wasPaid ?? (account?.unlimited == nil) }
+    private func missing(_ covering: [VerifiedRecord], _ placed: [PhotoFingerprint], price: BookPrice) -> [Int] {
+        // A request without an answer may be paid already: it comes first,
+        // whatever the book cost when it was sent.
+        let received = Set(covering.map(\.receipt.credit))
+        let unanswered = ownPendingRequests
+            .filter { BookUnlockRule.isSameBook(placed: placed, baseline: $0.baseline) && !received.contains($0.number) }
+            .map(\.number).sorted()
+        if price == .photoBook { return covering.isEmpty ? [unanswered.first ?? 1] : [] }
+        // Only credits really spent count here, never one Lifetime gave for
+        // free. An older receipt does not say: credit 1 may have been free.
+        let paid = Set(covering.filter { $0.receipt.wasPaid ?? ($0.receipt.credit > 1 || account?.unlimited == nil) }
             .map(\.receipt.credit))
-        return Array((2...BookPrice.lastCreditNumber).filter { !paid.contains($0) }
-            .prefix(max(0, price.credits - paid.count)))
+        let unpaid = (2...BookPrice.lastCreditNumber).filter { !paid.contains($0) && !unanswered.contains($0) }
+        return Array((unanswered + unpaid).prefix(max(0, price.credits - paid.count)))
     }
 
     private static func covering(_ placed: [PhotoFingerprint], _ records: [VerifiedRecord]) -> [VerifiedRecord] {
@@ -383,7 +389,7 @@ public final class CreditsAccount {
     /// photos. Uses the same cached check as `entitlement`.
     public func ownRecordsCover(_ placed: [PhotoFingerprint], records: [UnlockRecord],
                                 price: BookPrice = .photoBook) -> Bool {
-        missing(Self.covering(placed, verifiedOwn(records)), price: price).isEmpty
+        missing(Self.covering(placed, verifiedOwn(records)), placed, price: price).isEmpty
     }
 
     /// Spends a credit (or none, for an unlimited wallet) on these photos and
