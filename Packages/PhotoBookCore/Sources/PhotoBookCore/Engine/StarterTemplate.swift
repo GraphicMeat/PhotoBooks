@@ -336,8 +336,12 @@ private struct StarterBuilder {
                         width: width, height: height)
     }
 
+    /// Faces are mostly above the middle, so more goes at the bottom than at the top.
     private func crop(_ photo: PhotoRef?, _ frame: NormRect, pageAspect: Double) -> NormRect {
-        photo.map { GutterSafeCrop.centered(photoAspect: $0.aspectRatio, slotAspect: frame.aspectRatio * pageAspect) } ?? .full
+        guard let photo else { return .full }
+        var crop = GutterSafeCrop.centered(photoAspect: photo.aspectRatio, slotAspect: frame.aspectRatio * pageAspect)
+        crop.y *= 0.7
+        return crop
     }
 
     // MARK: Text

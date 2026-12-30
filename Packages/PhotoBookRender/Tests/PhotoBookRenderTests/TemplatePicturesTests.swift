@@ -49,7 +49,7 @@ import PhotoBookCore
         for (index, template) in StarterTemplate.all.enumerated() {
             let start = index == 0 ? 3 : index      // the first design's title box would cover a face
             let refs = files.indices.map { n in
-                let k = (n + start * 5) % files.count
+                let k = (n + start * 7) % files.count
                 return PhotoRef(id: PhotoID(rawValue: files[k].lastPathComponent), source: .file(bookmark: Data()),
                                 pixelWidth: sizes[k].0, pixelHeight: sizes[k].1,
                                 captureDate: Date(timeIntervalSince1970: Double(n) * 3600))

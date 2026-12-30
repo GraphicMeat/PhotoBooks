@@ -98,6 +98,12 @@ import Testing
         }
     }
 
+    @Test func wideCropsKeepMoreOfTheTop() {
+        let crops = templates.map { book($0, photos(20)) }.flatMap { $0.spreads.flatMap(\.photoSlots).map(\.crop) + $0.pages.flatMap(\.photoSlots).map(\.crop) }
+        #expect(crops.contains { $0.height < 0.9 })
+        #expect(crops.allSatisfy { $0.height > 0.999 || $0.y < 1 - $0.maxY })
+    }
+
     @Test func placeholderSurvivesSaving() throws {
         let book = book(templates[0], photos(20))
         #expect(try BookSerializer.decode(BookSerializer.encode(book)) == book)
