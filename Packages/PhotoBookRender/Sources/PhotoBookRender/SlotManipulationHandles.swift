@@ -37,10 +37,10 @@ struct SlotManipulationHandles: View {
                 .frame(width: rect.width, height: rect.height)
                 .contentShape(Rectangle())
                 .position(x: rect.midX, y: rect.midY)
-                .gesture(moveGesture())
-                .simultaneousGesture(ExclusiveGesture(
+                // The drag goes first: on iPhone a short one also counts as a tap.
+                .gesture(moveGesture().exclusively(before: ExclusiveGesture(
                     TapGesture(count: 2).onEnded { onDoubleTap() },
-                    TapGesture().onEnded { onTap() }))
+                    TapGesture().onEnded { onTap() })))
 
             ForEach(SlotCorner.allCases, id: \.self) { corner in
                 handle(at: corner, slotRect: rect)
