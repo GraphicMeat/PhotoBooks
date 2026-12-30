@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
@@ -18,16 +19,32 @@ import XCTest
 /// because none of these photos is missing.
 final class OpenBookPhotosVisibleTests: XCTestCase {
 
-    /// The placeholder's accessibility LABEL, not its identifier: an
-    /// ancestor's identifier (`cover-sheet`, `page-thumbnail-N`) propagates
-    /// down onto every leaf and overwrites inner ones, so an identifier set
-    /// on the placeholder can never be matched.
-    ///
-    /// Label only — a `value CONTAINS` clause crashes the app under test,
-    /// because some elements (scroll bars) expose a numeric `value` and
-    /// XCTest's query processor throws while evaluating the comparison.
-    private static func missingPhotoPredicate() -> NSPredicate {
-        NSPredicate(format: "label == 'Missing photo'")
+    /// Whether the back cover shows its photo. Every photo slot has editing
+    /// controls that hide the placeholder from accessibility, so this looks at
+    /// the picture: fixture photos are strongly colored, the placeholder gray.
+    /// nil = the slot is not there to look at.
+    @MainActor
+    private func backCoverShowsPhoto(in app: XCUIApplication) -> Bool? {
+        let slot = app.descendants(matching: .any).matching(identifier: "backcover-slot-photo-0").firstMatch
+        let window = app.windows.firstMatch
+        guard slot.exists, let image = NSBitmapImageRep(data: window.screenshot().pngRepresentation) else { return nil }
+        // Near the slot's top left corner: on screen at every zoom level, and
+        // clear of the placeholder's symbol in the middle.
+        let scale = CGFloat(image.pixelsWide) / window.frame.width
+        let x = (slot.frame.minX - window.frame.minX + slot.frame.width * 0.12) * scale
+        let y = (slot.frame.minY - window.frame.minY + slot.frame.height * 0.12) * scale
+        guard let color = image.colorAt(x: Int(x), y: Int(y))?.usingColorSpace(.sRGB) else { return nil }
+        return color.saturationComponent > 0.4
+    }
+
+    @MainActor
+    private func waitForBackCover(toShowPhoto expected: Bool, in app: XCUIApplication, timeout: TimeInterval = 30) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while backCoverShowsPhoto(in: app) != expected {
+            if Date() > deadline { return false }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        return true
     }
 
     private var folders: [URL] = []
@@ -106,9 +123,7 @@ final class OpenBookPhotosVisibleTests: XCTestCase {
         waitForExpectations(timeout: 60)
         thumbnails.element(boundBy: 0).click()
 
-        // The cover spread opens first, and its back-cover panel carries no
-        // editing chrome — so its slots stay in the accessibility tree where
-        // this test can read them.
+        // The cover spread opens first; its back cover has one large photo.
         let sheet = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'cover-sheet'")).firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 30),
@@ -116,26 +131,15 @@ final class OpenBookPhotosVisibleTests: XCTestCase {
 
         // Churn the canvas size while those slow loads are in flight: every
         // change re-keys every visible slot and cancels the old load.
-        let zoomOut = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == 'canvas-zoom-out'")).firstMatch
-        let zoomIn = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == 'canvas-zoom-in'")).firstMatch
-        XCTAssertTrue(zoomOut.waitForExistence(timeout: 10), "no zoom-out control")
-        XCTAssertTrue(zoomIn.exists, "no zoom-in control")
         for _ in 0..<4 {
-            zoomOut.click()
-            zoomIn.click()
+            zoom("canvas-zoom-out", in: app)
+            zoom("canvas-zoom-in", in: app)
         }
 
         // Settle, then assert. Cancellation is not failure: once the canvas
         // stops moving, every slot must resolve to its photo.
-        let placeholders = app.descendants(matching: .any)
-            .matching(Self.missingPhotoPredicate())
-        let settled = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "count == 0"), object: placeholders)
-        XCTAssertEqual(XCTWaiter().wait(for: [settled], timeout: 30), .completed,
-                       "\(placeholders.count) slot(s) still show the missing-photo placeholder "
-                       + "after the canvas settled, though every fixture photo is on disk")
+        XCTAssertTrue(waitForBackCover(toShowPhoto: true, in: app),
+                      "the back cover still shows no photo after the canvas settled, though every fixture photo is on disk")
     }
 
     /// Positive control for the assertion above: when the photos really ARE
@@ -182,24 +186,23 @@ final class OpenBookPhotosVisibleTests: XCTestCase {
         // Pull the files out from under the book, then zoom until the cover
         // sheet asks for a thumbnail bucket it has never decoded — a
         // guaranteed cache miss whose load must hit the (now deleted) files.
-        // Stay on the cover: its BACK panel is the only photo surface with no
-        // editing chrome, and `SlotEditingModifier`'s `.accessibilityElement()`
-        // hides the placeholder inside every slot that has chrome.
+        XCTAssertTrue(waitForBackCover(toShowPhoto: true, in: app), "the back cover never showed its photo")
         for folder in folders { try? FileManager.default.removeItem(at: folder) }
         folders = []
-        let zoomIn = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == 'canvas-zoom-in'")).firstMatch
-        XCTAssertTrue(zoomIn.waitForExistence(timeout: 10), "no zoom-in control")
-        for _ in 0..<4 { zoomIn.click() }
+        for _ in 0..<4 { zoom("canvas-zoom-in", in: app) }
 
-        let placeholders = app.descendants(matching: .any)
-            .matching(Self.missingPhotoPredicate())
-        let appeared = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "count > 0"), object: placeholders)
-        if XCTWaiter().wait(for: [appeared], timeout: 30) != .completed {
-            print("A11Y-TREE-BEGIN\n\(app.debugDescription)\nA11Y-TREE-END")
-            XCTFail("deleted photos showed no missing-photo placeholder — the query is blind, "
-                    + "so the no-placeholder assertion in the other test proves nothing")
-        }
+        XCTAssertTrue(waitForBackCover(toShowPhoto: false, in: app),
+                      "the back cover still shows its deleted photo, so the check in the other test proves nothing")
+    }
+
+    /// Picks an item of the toolbar's Zoom menu, which closes after each pick.
+    @MainActor
+    private func zoom(_ item: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let menu = app.descendants(matching: .any).matching(identifier: "canvas-zoom-menu").firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "no zoom menu", file: file, line: line)
+        menu.click()
+        let choice = app.menuItems.matching(identifier: item).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 5), "no \(item) in the zoom menu", file: file, line: line)
+        choice.click()
     }
 }
