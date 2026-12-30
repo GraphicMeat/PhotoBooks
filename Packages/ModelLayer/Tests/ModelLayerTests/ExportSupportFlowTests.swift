@@ -517,7 +517,7 @@ private final class CreditsHarness {
         }
         #expect(closedDocument == nil, "the background unlock does not keep the window's document")
         await h.server.resume(.unlock)
-        try await waitUntil { credits.archivedRecord(covering: placed) != nil }
+        try await waitUntil { !credits.archivedRecords(covering: placed).isEmpty }
     }
 
     // MARK: - Repair
