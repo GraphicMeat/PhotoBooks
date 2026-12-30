@@ -4,7 +4,8 @@ import SwiftUI
 /// Preset card shared by setup and the format switcher. Hovering plays a
 /// physical-book gesture: front cover → open spread → closed back cover.
 struct PresetCard: View {
-    let preset: PrintPreset
+    /// nil = a size the user has yet to type.
+    let preset: PrintPreset?
     var isCurrent: Bool = false
 
     @State private var turnProgress = 0.0
@@ -13,16 +14,20 @@ struct PresetCard: View {
 
     var body: some View {
         VStack(spacing: 9) {
-            AnimatedBookPreview(aspectRatio: preset.trimSize.aspectRatio,
+            AnimatedBookPreview(aspectRatio: preset?.trimSize.aspectRatio ?? 0.8,
                                 turnProgress: turnProgress)
                 .frame(height: 88)
-            Text(preset.displayName)
+            Text(preset.flatMap { $0.isCustom ? nil : $0.displayName } ?? String(localized: "Custom Size", bundle: .module))
                 .font(.subheadline.weight(.semibold))
                 .multilineTextAlignment(.center)
             HStack(spacing: 5) {
-                Text(preset.trimSize.inchLabel)
-                Text(verbatim: "·")
-                Text(preset.trimSize.centimeterLabel)
+                if let preset {
+                    Text(preset.trimSize.inchLabel)
+                    Text(verbatim: "·")
+                    Text(preset.trimSize.centimeterLabel)
+                } else {
+                    Text("Specify Your Own Size", bundle: .module)
+                }
             }
             .font(.caption2)
             .foregroundStyle(.secondary)

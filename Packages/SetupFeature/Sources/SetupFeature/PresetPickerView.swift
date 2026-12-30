@@ -27,9 +27,11 @@ public struct PresetPickerView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
             ScrollView {
-                CustomSizeView(current: editor.preset.isCustom ? editor.preset : nil) {
-                    if $0.id != editor.preset.id { editor.changePreset(to: $0) }
-                    dismiss()
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], alignment: .leading) {
+                    CustomSizeCard(current: editor.preset.isCustom ? editor.preset : nil) {
+                        if $0.id != editor.preset.id { editor.changePreset(to: $0) }
+                        dismiss()
+                    }
                 }
                 .padding(.bottom, 12)
                 ForEach([AspectClass.square, .landscape, .portrait], id: \.rawValue) { aspectClass in

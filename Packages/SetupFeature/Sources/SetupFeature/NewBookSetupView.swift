@@ -476,17 +476,16 @@ public struct NewBookSetupView: View {
                 step = .bookShape
             }
             ScrollView {
-                // On top: below the cards nothing showed that it is there.
-                CustomSizeView(current: selectedPreset?.isCustom == true ? selectedPreset : nil) {
-                    selectedPreset = $0
-                    selectedAspectClass = $0.aspectClass
-                }
-                .padding(.bottom, 14)
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 190), spacing: 14)],
                     alignment: .leading,
                     spacing: 14
                 ) {
+                    // First, as cards further down may be out of sight.
+                    CustomSizeCard(current: selectedPreset?.isCustom == true ? selectedPreset : nil) {
+                        selectedPreset = $0
+                        selectedAspectClass = $0.aspectClass
+                    }
                     ForEach(PresetLibrary.all().filter { $0.aspectClass == selectedAspectClass }) { preset in
                         Button {
                             selectedPreset = preset
