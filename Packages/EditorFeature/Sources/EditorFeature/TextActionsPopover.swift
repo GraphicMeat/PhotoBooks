@@ -5,6 +5,9 @@ import ModelLayer
 
 /// Action row over the selected text box: Edit, Lock/Unlock, Delete.
 struct TextActionsPopover: View {
+    /// Observed here: the editor model doesn't publish changes to the book,
+    /// so the lock, frame and style would show their old state.
+    @ObservedObject var document: BookDocument
     @Bindable var editor: BookEditorModel
 
     var body: some View {
@@ -77,6 +80,7 @@ struct TextActionsPopover: View {
 /// underneath stay draggable). Reuses `SelectedSlotBoundsKey`; only ever
 /// active when a text slot is selected (photo selection is mutually exclusive).
 struct TextActionsInlineOverlay: ViewModifier {
+    let document: BookDocument
     let editor: BookEditorModel
 
     func body(content: Content) -> some View {
@@ -84,7 +88,7 @@ struct TextActionsInlineOverlay: ViewModifier {
             GeometryReader { proxy in
                 if let anchor, editor.selectedTextSlotID != nil, !editor.isReplacing {
                     ActionsCardLayout(slot: proxy[anchor]) {
-                        TextActionsPopover(editor: editor)
+                        TextActionsPopover(document: document, editor: editor)
                             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
                             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
                             .shadow(radius: 8, y: 2)

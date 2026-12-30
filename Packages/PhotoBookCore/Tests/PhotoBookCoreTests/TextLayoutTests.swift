@@ -68,10 +68,10 @@ import Testing
 
     @Test func neverOffersALayoutThatWouldDropWrittenText() {
         let options = layouts(book(photos: 1, texts: [body("a"), body("b")]))
-        #expect(!options.isEmpty && options.allSatisfy { $0.textRoles == [.title, .body] })
+        #expect(!options.isEmpty && options.allSatisfy { $0.textRoles == [.title, .body] || $0.textRoles == [.body, .body] })
         // Empty boxes hold nothing worth keeping.
         #expect(layouts(book(photos: 1, texts: [body("a"), body("")])).contains { $0.textRoles == [.body] })
-        #expect(layouts(book(photos: 0, texts: [body("a"), body("b"), body("c")])).isEmpty)
+        #expect(layouts(book(photos: 0, texts: [body("a"), body("b"), body("c")])).allSatisfy { $0.textRoles.count == 3 })
     }
 
     @Test func coversSpreadsAndLockedPagesGetNone() {
@@ -244,5 +244,25 @@ import Testing
         }
         let (large, small) = (quiet[0].photoSlotFrames[0], quiet[1].photoSlotFrames[0])
         #expect(large.height > small.height && small.y > 0.1)
+    }
+
+    /// Every written text gets a box, however many there are.
+    @Test(arguments: [2, 3, 4, 6], [0, 1, 3]) func severalTextsHaveLayouts(texts: Int, photos: Int) {
+        let written = (0..<texts).map { i in
+            TextSlot(frame: .full, text: StyledText(string: String(repeating: "word ", count: 5 + 40 * (i % 2)), pointSizeFactor: 0.02), isLocked: true)
+        }
+        let options = layouts(book(photos: photos, texts: written))
+        #expect(options.count >= (photos == 0 ? 4 : 3), "\(options.count)")
+        for option in options {
+            #expect(option.textRoles.count >= texts)
+            #expect(option.textSlotFrames.allSatisfy { $0.width * preset.trimSize.width > 1 && $0.height * preset.trimSize.height > 0.3 })
+            let frames = option.photoSlotFrames + option.textSlotFrames
+            for (i, a) in frames.enumerated() {
+                #expect(a.x >= 0.05 && a.y >= 0.05 && a.maxX <= 0.95 + 1e-9 && a.maxY <= 0.95 + 1e-9)
+                for b in frames[(i + 1)...] {
+                    #expect(a.maxX <= b.x + 1e-9 || b.maxX <= a.x + 1e-9 || a.maxY <= b.y + 1e-9 || b.maxY <= a.y + 1e-9, "\(option.textRoles) \(option.photoSlotFrames) \(option.textSlotFrames)")
+                }
+            }
+        }
     }
 }

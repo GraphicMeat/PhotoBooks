@@ -53,7 +53,8 @@ final class TextRoom {
 extension Page {
     /// The text that photos and text size follow, if they do.
     private var fittedText: Int? {
-        guard fitsText != false, !isLocked else { return nil }
+        // Several texts keep one size, so they look alike.
+        guard fitsText != false, !isLocked, textSlots.count(where: \.isBody) == 1 else { return nil }
         return textSlots.firstIndex { $0.isBody && !$0.text.string.isEmpty }
     }
 
@@ -122,7 +123,7 @@ extension BookEngine {
                   zip(notes, layout.textSlotFrames.dropFirst()).allSatisfy({ abs($0.x - $1.x) + abs($0.y - $1.y) < 1e-6 }) else { return nil }
             return layout
         }
-        guard page.textSlots.count <= 2, page.textSlots.allSatisfy({ $0.isBody || $0.isTitle == true }) else { return nil }
+        guard page.textSlots.count <= 2, page.textSlots.count(where: \.isBody) == 1, page.textSlots.allSatisfy({ $0.isBody || $0.isTitle == true }) else { return nil }
         let title = page.textSlots.first { $0.isTitle == true }?.frame
         let top = title?.y ?? body.y
         let refs = Dictionary(book.photoLibrary.map { ($0.id, $0.aspectRatio) }, uniquingKeysWith: { a, _ in a })
