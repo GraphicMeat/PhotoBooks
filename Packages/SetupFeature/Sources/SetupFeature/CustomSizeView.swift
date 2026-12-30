@@ -43,13 +43,14 @@ struct CustomSizeView: View {
             Text("Removing the sponsor pages from a custom size uses \(BookPrice.customSize.credits) credits, also with Lifetime.", bundle: .module)
                 .font(.callout)
         }
-        // A card like the sizes below it, in the accent color to stand out.
+        // A card like the sizes below it. The padding also keeps the scroll
+        // view's edge from cutting the fields' focus ring.
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+        .background(.background, in: RoundedRectangle(cornerRadius: 14))
         .overlay {
             RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(Color.accentColor.opacity(isSelected ? 1 : 0.5), lineWidth: isSelected ? 2 : 1)
+                .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(0.18), lineWidth: isSelected ? 2 : 1)
         }
     }
 

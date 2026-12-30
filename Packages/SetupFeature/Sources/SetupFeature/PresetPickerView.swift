@@ -64,6 +64,7 @@ public struct PresetPickerView: View {
                     }
                 }
             }
+            .roomForFocusRing()
             HStack {
                 Spacer()
                 Button(String(localized: "Cancel", bundle: .module)) { dismiss() }

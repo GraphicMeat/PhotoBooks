@@ -175,7 +175,7 @@ public struct NewBookSetupView: View {
                     sourcePicker
                     Spacer()
                 }
-                ScrollView { sourcePicker }
+                ScrollView { sourcePicker }.roomForFocusRing()
             }
         }
         .padding(28)
@@ -453,6 +453,7 @@ public struct NewBookSetupView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
             }
+            .roomForFocusRing()
             HStack {
                 Text(selectedAspectClass?.displayTitle ?? String(localized: "Select a shape to continue", bundle: .module))
                     .font(.callout)
@@ -502,6 +503,7 @@ public struct NewBookSetupView: View {
                 }
                 .padding(.bottom, 12)
             }
+            .roomForFocusRing()
             HStack {
                 if let selectedPreset {
                     Text("\(selectedPreset.displayName) selected", bundle: .module)
@@ -552,6 +554,7 @@ public struct NewBookSetupView: View {
                     }
                     .padding(.bottom, 8)
                 }
+                .roomForFocusRing()
                 // On a phone the pages are below the cards: bring them into view.
                 .onChange(of: template?.id) { withAnimation { scroll.scrollTo("design-pages") } }
             }
