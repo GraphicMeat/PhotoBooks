@@ -112,7 +112,8 @@ public final class ExportModel {
     /// placed now and the receipts in memory. No disk, no network.
     public var entitlement: BookEntitlement {
         _ = documentRevision
-        return credits.entitlement(placed: document.book.placedFingerprints, records: document.unlocks.records)
+        return credits.entitlement(placed: document.book.placedFingerprints, records: document.unlocks.records,
+                                   price: document.book.price)
     }
 
     /// An unlock for this book was sent but its answer never arrived. Using
@@ -216,8 +217,9 @@ public final class ExportModel {
         }
     }
 
-    /// Spends a credit on the photos placed now and adds the receipt to the
-    /// book. The phase stays: the step shows the result. A second press
+    /// Spends the credits the book still needs on the photos placed now and
+    /// adds each receipt to the book. If it stops halfway, the credits spent
+    /// so far stay with the book and only the rest is asked for next time. The phase stays: the step shows the result. A second press
     /// while the first runs waits for it. Does nothing once the book is
     /// unlocked. Works at balance 0 too: an unfinished unlock may already
     /// be paid for.
@@ -234,12 +236,22 @@ public final class ExportModel {
     private func spendCredit(undoManager: UndoManager?) async {
         bookStepError = nil
         let placed = document.book.placedFingerprints
-        guard case .locked = credits.entitlement(placed: placed, records: document.unlocks.records) else { return }
+        guard case .locked = entitlement else { return }
+        let missing = credits.missingCredits(placed: placed, records: document.unlocks.records, price: document.book.price)
         do {
-            // The record keeps the baseline it was paid for, even if the
-            // book changed during the call.
-            let record = try await credits.unlock(placed: placed)
-            document.addUnlock(record, undoManager: undoManager)
+            for (done, credit) in missing.enumerated() {
+                // Never starts on a book the balance cannot finish. The last
+                // credit is the server's to refuse.
+                let left = missing.count - done
+                if left > 1, !credits.hasPendingUnlock(for: placed), let account = credits.account,
+                   account.booksLeft < left {
+                    throw CreditsError.server("no_credits")
+                }
+                // The record keeps the baseline it was paid for, even if the
+                // book changed during the call.
+                let record = try await credits.unlock(placed: placed, credit: credit)
+                document.addUnlock(record, undoManager: undoManager)
+            }
         } catch is CreditsBusy {
             // A wallet call from "Books and purchases" runs: nothing was
             // sent, and there is nothing to show.
@@ -380,13 +392,13 @@ public final class ExportModel {
     /// an unlimited wallet one unlocked in the background.
     private func sponsorshipForThisExport() -> Sponsorship? {
         let placed = document.book.placedFingerprints
-        let entitlement = credits.entitlement(placed: placed, records: document.unlocks.records)
+        let entitlement = entitlement
         // Only a receipt that still verifies counts. One that does not stays
         // in the file, and the book gets a good one next to it.
-        if !credits.ownRecordsCover(placed, records: document.unlocks.records) {
-            if let archived = credits.archivedRecord(covering: placed) {
-                document.addUnlock(archived, undoManager: undoManager())
-            } else if entitlement == .unlimited {
+        if !credits.ownRecordsCover(placed, records: document.unlocks.records, price: document.book.price) {
+            let archived = credits.archivedRecords(covering: placed)
+            archived.forEach { document.addUnlock($0, undoManager: undoManager()) }
+            if archived.isEmpty, entitlement == .unlimited {
                 unlockInBackground(placed)
             }
         }

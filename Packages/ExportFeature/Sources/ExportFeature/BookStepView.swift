@@ -57,6 +57,7 @@ final class BookStepController {
 
     struct PageBaseline: Equatable {
         var booksLeft: Int
+        var hadLifetime = false
     }
 
     init(services: Services) {
@@ -87,7 +88,7 @@ final class BookStepController {
     func showsOpenedPage(account: Account?) -> Bool {
         guard let openedPage else { return false }
         guard let account else { return true }
-        return account.unlimited == nil && account.booksLeft <= openedPage.booksLeft
+        return (account.unlimited == nil || openedPage.hadLifetime) && account.booksLeft <= openedPage.booksLeft
     }
 
     private func fail(_ failure: BookStepFailure) {
@@ -144,7 +145,8 @@ final class BookStepController {
         openedPage = nil
         do {
             if try await services.buy(pack) {
-                openedPage = PageBaseline(booksLeft: services.account()?.booksLeft ?? 0)
+                openedPage = PageBaseline(booksLeft: services.account()?.booksLeft ?? 0,
+                                          hadLifetime: services.account()?.unlimited != nil)
             }
         } catch CreditsError.unreachable {
             fail(.unreachable)
@@ -284,7 +286,7 @@ struct BookStepScreen: View {
     private var title: String {
         switch state.kind {
         case .justUnlocked: String(localized: "This book is paid", bundle: .module)
-        case .lifetime: String(localized: "Every book is yours", bundle: .module)
+        case .lifetime: String(localized: "Lifetime covers this book", bundle: .module)
         case .noPhotos, .hasCredits, .needsCredits(newBook: nil):
             String(localized: "Remove the sponsor pages", bundle: .module)
         case .newBook, .needsCredits(newBook: .some):
@@ -307,6 +309,21 @@ struct BookStepScreen: View {
 
     private func booksLeft(_ count: Int) -> String {
         String(localized: "You have \(count) books left.", bundle: .module)
+    }
+
+    /// Why this book costs more than one credit, before anything is paid.
+    @ViewBuilder
+    private var priceNotes: some View {
+        let cost = state.cost
+        if cost.price != .photoBook {
+            BookStepNote(tone: .info, systemImage: "tag", text: cost.price == .customSize
+                ? String(localized: "Custom size: this book uses \(cost.price.credits) credits instead of 1.", bundle: .module)
+                : String(localized: "More than \(BookPrice.wordLimit) words: this book uses \(cost.price.credits) credits instead of 1.", bundle: .module))
+            if cost.paid > 0 {
+                paragraph(String(localized: "Already paid: \(cost.paid). Still needed: \(cost.needed).", bundle: .module))
+            }
+            if cost.hasLifetime { paragraph(PackList.lifetimeLimits) }
+        }
     }
 
     private func newPhotos(_ photos: BookStepState.NewPhotos) -> BookStepNote {
@@ -348,7 +365,7 @@ struct BookStepScreen: View {
             if let left { paragraph(booksLeft(left)) }
         case .lifetime:
             BookStepNote(tone: .success, systemImage: "infinity",
-                         text: String(localized: "Lifetime is active. No sponsor pages in any book.", bundle: .module))
+                         text: String(localized: "Lifetime is active. No sponsor pages in this book.", bundle: .module))
             paragraph(String(localized: "You’ll see this once, after buying. Later exports skip this step.", bundle: .module))
         case .noPhotos:
             why
@@ -356,6 +373,11 @@ struct BookStepScreen: View {
         case .hasCredits(let left):
             why
             again
+            priceNotes
+            BookStepNote(tone: .info, systemImage: "book.closed", text: booksLeft(left))
+        case .newBook(let photos, let left) where state.cost.price != .photoBook:
+            newPhotos(photos)
+            priceNotes
             BookStepNote(tone: .info, systemImage: "book.closed", text: booksLeft(left))
         case .newBook(let photos, let left):
             newPhotos(photos)
@@ -365,7 +387,14 @@ struct BookStepScreen: View {
                 newPhotos(photos)
             } else {
                 why
-                again
+                // Said on the next screen, before a credit is used: with the
+                // price notes the packs would start below the window.
+                if state.cost.price == .photoBook { again }
+            }
+            priceNotes
+            if state.cost.price != .photoBook {
+                if state.cost.booksLeft > 0 { paragraph(booksLeft(state.cost.booksLeft)) }
+                paragraph(String(localized: "1 book in a pack is 1 credit.", bundle: .module))
             }
         case .unreachable:
             BookStepNote(tone: .warning, systemImage: "wifi.slash",
@@ -379,7 +408,10 @@ struct BookStepScreen: View {
                 BookStepNote(tone: .warning, systemImage: "arrow.clockwise",
                              text: String(localized: "The last try was interrupted.", bundle: .module))
             }
-            paragraph(String(localized: "Try again to finish it. This never uses a second credit.", bundle: .module))
+            priceNotes
+            paragraph(state.cost.price == .photoBook
+                ? String(localized: "Try again to finish it. This never uses a second credit.", bundle: .module)
+                : String(localized: "Try again to finish it. No credit is used twice.", bundle: .module))
         case .paymentOnItsWay:
             BookStepNote(tone: .info, systemImage: "clock",
                          text: String(localized: "Your payment went through. Your books will appear here in a moment.", bundle: .module))
@@ -398,8 +430,14 @@ struct BookStepScreen: View {
     // MARK: Packs
 
     private var packList: some View {
-        PackList(offers: offers, storeKind: storeKind, buying: buyingPack, buyEnabled: footer.buyEnabled,
+        PackList(offers: packs, storeKind: storeKind, buying: buyingPack, buyEnabled: footer.buyEnabled,
                  identifierPrefix: "export-buy-", buy: actions.buy)
+    }
+
+    /// Lifetime does not pay for a custom size or a text book.
+    private var packs: BookStepController.Offers {
+        guard state.cost.price != .photoBook, case .loaded(let all) = offers else { return offers }
+        return .loaded(all.filter { $0.pack != .lifetime })
     }
 
     private var buyingPack: BookPack? {
@@ -458,7 +496,9 @@ struct BookStepScreen: View {
              String(localized: "Export with sponsor pages", bundle: .module),
              "export-book-continue", actions.continueExport)
         case .useCredit:
-            (String(localized: "Use 1 credit for this book", bundle: .module),
+            (state.cost.needed == 1
+                ? String(localized: "Use 1 credit for this book", bundle: .module)
+                : String(localized: "Use \(state.cost.needed) credits for this book", bundle: .module),
              String(localized: "Remove the sponsor pages from this book", bundle: .module),
              "export-use-credit", actions.useCredit)
         case .tryAgain:

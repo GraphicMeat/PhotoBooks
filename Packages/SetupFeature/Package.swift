@@ -11,6 +11,7 @@ let package = Package(
     dependencies: [
         .package(path: "../ModelLayer"),
         .package(path: "../AppSupport"),
+        .package(path: "../Credits"),
         .package(path: "../PhotoBookCore"),
         .package(path: "../PhotoBookImport"),
         .package(path: "../PhotoBookRender")
@@ -21,6 +22,7 @@ let package = Package(
             dependencies: [
                 "ModelLayer",
                 "AppSupport",
+                "Credits",
                 .product(name: "PhotoBookCore", package: "PhotoBookCore"),
                 .product(name: "PhotoBookImport", package: "PhotoBookImport"),
                 .product(name: "PhotoBookRender", package: "PhotoBookRender")

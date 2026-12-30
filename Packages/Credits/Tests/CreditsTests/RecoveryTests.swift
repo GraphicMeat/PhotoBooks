@@ -614,8 +614,8 @@ private struct SandboxRecovery: CreditsAPI {
     func checkout(pack: BookPack, currency: String, secret: String) async throws -> URL {
         try await server.checkout(pack: pack, currency: currency, secret: secret)
     }
-    func unlock(requestID: String, digest: String, secret: String) async throws -> UnlockReply {
-        try await server.unlock(requestID: requestID, digest: digest, secret: secret)
+    func unlock(requestID: String, digest: String, beyondLifetime: Bool, secret: String) async throws -> UnlockReply {
+        try await server.unlock(requestID: requestID, digest: digest, beyondLifetime: beyondLifetime, secret: secret)
     }
 }
 

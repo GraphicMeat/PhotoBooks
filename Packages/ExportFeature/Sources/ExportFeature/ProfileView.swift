@@ -197,7 +197,7 @@ struct ProfileScreen: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Unlimited", bundle: .module)
                     .font(.system(size: figureSize * 0.7, weight: .bold, design: .rounded))
-                Text("Lifetime covers every book", bundle: .module)
+                Text("For photo books in standard sizes", bundle: .module)
                     .font(.title3)
                     .foregroundStyle(.secondary)
             }

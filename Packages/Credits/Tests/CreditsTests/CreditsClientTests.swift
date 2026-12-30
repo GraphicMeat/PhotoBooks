@@ -199,4 +199,12 @@ private let cases: [Case] = [
         }
         #expect(!text.contains("4032"))
     }
+
+    @Test func aCreditBeyondLifetimeSaysSo() async throws {
+        let transport = Transport(body: #"{"ok":true,"receipt":"v1.a.b","account":\#(accountJSON)}"#)
+        _ = try await transport.api().unlock(requestID: "r1", digest: "d", beyondLifetime: true, secret: "s")
+        let body = try #require(transport.requests.first?.httpBody)
+        let object = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(object["beyondLifetime"] as? Bool == true)
+    }
 }

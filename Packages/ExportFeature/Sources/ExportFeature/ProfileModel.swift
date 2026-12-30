@@ -185,7 +185,9 @@ struct ProfilePage: Equatable {
         case .unlocked(let new):
             String(localized: "Paid. \(new) of \(book.placed) photos are new. Free to export until more than half are new.",
                    bundle: .module)
-        case .locked(let new, let placed, wasPaid: true):
+        case .locked(_, _, _, let paid, let needed) where paid > 0:
+            String(localized: "Already paid: \(paid). Still needed: \(needed).", bundle: .module)
+        case .locked(let new, let placed, wasPaid: true, _, _):
             String(localized: "\(new) of \(placed) photos are new since you paid for this book.", bundle: .module)
         case .locked:
             String(localized: "Not paid yet.", bundle: .module)
@@ -201,8 +203,18 @@ struct ProfilePage: Equatable {
         let thisYear = calendar.component(.year, from: now)
         let short = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone).day().month(.abbreviated)
         let long = short.year()
-        return entries
-            .sorted { $0.at > $1.at }
+        // A book that costs several credits is one entry per credit, sent
+        // right after each other: shown as one line.
+        let merged = entries.sorted { $0.at > $1.at }.reduce(into: [Account.HistoryEntry]()) { rows, entry in
+            if entry.type == .used, entry.credits > 0, let last = rows.last, last.type == .used, last.credits > 0,
+               last.at.timeIntervalSince(entry.at) <= 10 {
+                rows[rows.count - 1].credits += entry.credits
+                rows[rows.count - 1].at = entry.at
+            } else {
+                rows.append(entry)
+            }
+        }
+        return merged
             .map { entry in
                 let style = calendar.component(.year, from: entry.at) == thisYear ? short : long
                 return HistoryRow(date: style.format(entry.at), text: historyText(entry))
