@@ -1,3 +1,5 @@
+import Foundation
+
 /// One style consumed by both layout providers and both renderers.
 /// Future themes = swap the style, zero relayout.
 public struct BookStyle: Equatable, Sendable {
@@ -37,7 +39,25 @@ public struct BookStyle: Equatable, Sendable {
 
     /// The book's style for a kind of text.
     public func text(_ role: TextRole, pageHeight: Double) -> TextStyle {
-        textStyles?[role.rawValue] ?? role.style(pageHeight: pageHeight)
+        if let changed = textStyles?[role.rawValue] { return changed }
+        var style = role.style(pageHeight: pageHeight)
+        style.colorHex = inkColorHex
+        return style
+    }
+
+    /// The color of text nobody gave one: it reads on the book's background.
+    public var inkColorHex: String { Self.contrastingColorHex(on: backgroundColorHex) }
+
+    /// Black or white, whichever contrasts with `hex` (WCAG relative
+    /// luminance with sRGB linearization; threshold 0.179 — the luminance at
+    /// which black and white text have equal contrast ratio).
+    public static func contrastingColorHex(on hex: String) -> String {
+        let value = UInt32(hex.trimmingPrefix("#"), radix: 16) ?? 0
+        func linearized(_ shift: UInt32) -> Double {
+            let v = Double((value >> shift) & 0xFF) / 255
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linearized(16) + 0.7152 * linearized(8) + 0.0722 * linearized(0) > 0.179 ? "#000000" : "#FFFFFF"
     }
 
     func bodyPoints(pageHeight: Double) -> Double {
