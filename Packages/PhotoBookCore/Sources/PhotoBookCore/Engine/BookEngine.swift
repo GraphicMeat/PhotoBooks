@@ -759,18 +759,25 @@ public struct BookEngine: Sendable {
         let texts = page.textSlots.filter { !$0.text.string.isEmpty }, written = texts.count
         // A title or a long text never ends up in a box for a small note.
         let needed = texts.compactMap(\.styleRole).filter { $0 == .title || $0 == .body }
+        var titleFirst = texts
+        if let title = texts.titleIndex { titleFirst.insert(titleFirst.remove(at: title), at: 0) }
         func layouts(_ room: TextRoom?) -> [LayoutCandidate] {
-            TextLayouts.candidates(
+            let base = TextLayouts.candidates(
                 aspects: page.photoSlots.compactMap { slot in
                     slot.photoID.map { library[$0]?.ref.aspectRatio ?? 1 }
                 },
                 pageSize: preset.trimSize, style: book.style, seed: Self.stableSeed(for: pageID),
                 texts: written, room: room)
-                .filter { layout in
-                    layout.textSlotFrames.count >= written
-                        && (!layout.textRoles.contains(.caption) || needed.allSatisfy(layout.textRoles.contains)
-                            && needed.count <= layout.textRoles.count { $0 != .caption })
-                }
+            let several = written < 2 ? [] : base.flatMap { layout in
+                TextLayouts.several(layout, letters: (layout.textRoles.contains(.title) ? titleFirst : texts).map(\.text.string.count),
+                                    pageSize: preset.trimSize, style: book.style, seed: Self.stableSeed(for: pageID))
+            }
+            return (base + several).filter { layout in
+                layout.textSlotFrames.count >= written
+                    && (!needed.contains(.title) || layout.textRoles.contains(.title))
+                    && (!layout.textRoles.contains(.caption) || needed.allSatisfy(layout.textRoles.contains)
+                        && needed.count <= layout.textRoles.count { $0 != .caption })
+            }
         }
         let room = height.flatMap { page.textRoom(pageSize: preset.trimSize, style: book.style, keepsBoxes: false, height: $0) }
         let fitting = layouts(room)

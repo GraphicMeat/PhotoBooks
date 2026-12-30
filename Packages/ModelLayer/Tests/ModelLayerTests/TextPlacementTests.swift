@@ -16,7 +16,7 @@ import Testing
         return (model, undo)
     }
 
-    @Test func addTextSlotSelectsAndOpensEditor() {
+    @Test func addTextSlotSelectsTheBoxAndOpensNothing() {
         let (model, _) = makeModel()
         let before = model.book.pages[1].textSlots.count
         model.addTextSlot(toPageID: EditMutationsTests.page1ID)
@@ -25,7 +25,10 @@ import Testing
         let newID = model.book.pages[1].textSlots.last!.id
         #expect(model.selectedTextSlotID == newID)
         #expect(model.selectedSlotID == nil)
-        #expect(model.textEditingContext?.target == .slot(newID))   // editor opened
+        #expect(model.textEditingContext == nil)
+        #expect(model.selectedTextSlotIsLocked)
+        model.toggleSelectedTextSlotLock()
+        #expect(!model.selectedTextSlotIsLocked)
     }
 
     /// Sample text of a template: the editor opens empty, and closing it empty keeps the sample.
@@ -102,7 +105,7 @@ import Testing
 
     // MARK: Text pages and text layouts
 
-    @Test func addTextPageSelectsItAndOpensTheLongTextEditor() throws {
+    @Test func addTextPageSelectsItAndItsBox() throws {
         let (model, undo) = makeModel()
         model.selectPage(EditMutationsTests.page1ID)
         let before = model.book
@@ -112,8 +115,9 @@ import Testing
         let page = model.book.pages[2]
         #expect(model.selectedPageID == page.id)
         #expect(model.selectedTextSlotID == page.textSlots.first?.id)
-        let context = try #require(model.textEditingContext)
-        #expect(context.isLongText)
+        #expect(model.textEditingContext == nil)
+        model.beginTextEditing(try #require(model.selectedTextSlotID))
+        #expect(model.textEditingContext?.isLongText == true)
         undo.undo()
         #expect(model.book == before)
     }
@@ -121,6 +125,7 @@ import Testing
     @Test func captionsKeepTheShortEditor() {
         let (model, _) = makeModel()
         model.addTextSlot(toPageID: EditMutationsTests.page1ID)
+        model.beginTextEditing(model.selectedTextSlotID!)
         #expect(model.textEditingContext?.isLongText == false)
     }
 

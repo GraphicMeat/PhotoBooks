@@ -195,3 +195,12 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
         isContents == true ? nil : isTitle == true ? .title : role ?? (isTopAligned == true ? .body : nil)
     }
 }
+
+extension [TextSlot] {
+    /// The text to use as the title: the one that is a title, else the largest.
+    public var titleIndex: Int? {
+        firstIndex { $0.isTitle == true } ?? map(\.text.pointSizeFactor).max().flatMap { size in
+            firstIndex { $0.text.pointSizeFactor == size }
+        }
+    }
+}
