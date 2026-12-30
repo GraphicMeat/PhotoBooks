@@ -31,11 +31,12 @@ extension Book {
         return wordCount > BookPrice.wordLimit ? .textBook : .photoBook
     }
 
-    /// Words on all pages, without the contents page the app writes itself.
+    /// Words on all pages, without the contents page the app writes itself
+    /// and a template's sample text.
     /// Counted by the language's own rules: Japanese and Chinese have no spaces.
     /// Text on a two-page spread is on its pages too, so spreads are not read.
     var wordCount: Int {
-        (pages + [backCover].compactMap { $0 }).flatMap(\.textSlots).filter { $0.isContents != true }
+        (pages + [backCover].compactMap { $0 }).flatMap(\.textSlots).filter { $0.isContents != true && !$0.isPlaceholder }
             .reduce(0) { sum, slot in
                 let text = slot.text.string
                 var words = 0

@@ -41,6 +41,16 @@ import Testing
         #expect(book.price == .photoBook)
     }
 
+    @Test func aTemplatesSampleTextCountsOnceItIsChanged() {
+        var book = book(words: 2000)
+        var sample = slot("Lorem ipsum dolor")
+        sample.placeholder = sample.text.string
+        book.pages[0].textSlots.append(sample)
+        #expect(book.price == .photoBook)
+        book.pages[0].textSlots[1].text.string = "Our summer"
+        #expect(book.price == .textBook)
+    }
+
     @Test func wordsAreCountedWithoutSpacesInJapanese() {
         var book = book(words: 0)
         book.pages[0].textSlots = [slot(String(repeating: "私は写真が好きです。", count: 1000))]
