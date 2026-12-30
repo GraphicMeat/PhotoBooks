@@ -161,9 +161,10 @@ public struct FontNotice: View {
         guard !families.isEmpty else { return nil }
         let names = families.map { "[\($0.name)](\($0.page))" }.formatted(.list(type: .and, width: .narrow))
         let license = "[SIL Open Font License](https://openfontlicense.org/open-font-license-official-text/)"
-        var note = try? AttributedString(markdown: String(localized: "Free for commercial use, also in books you print or sell. Fonts: \(names). License: \(license).", bundle: .module))
+        guard var note = try? AttributedString(markdown: String(localized: "Free for commercial use, also in books you print or sell. Fonts: \(names). License: \(license).", bundle: .module))
+        else { return nil }
         // Links in the text's color, to read well on the notice; the line marks them.
-        for run in note?.runs ?? .init() where run.link != nil { note?[run.range].underlineStyle = .single }
+        for run in note.runs where run.link != nil { note[run.range].underlineStyle = .single }
         return note
     }
 }
