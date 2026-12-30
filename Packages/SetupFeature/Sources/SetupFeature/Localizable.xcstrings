@@ -6023,6 +6023,64 @@
         }
       }
     },
+    "Removing the sponsor pages from a custom size uses %lld credits, also with Lifetime." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Entfernen der Sponsorenseiten bei einer eigenen Größe braucht %lld Credits, auch mit lebenslangem Zugang."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removing the sponsor pages from a custom size uses %lld credits, also with Lifetime."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar las páginas de patrocinio en un tamaño personalizado usa %lld créditos, también con acceso de por vida."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer les pages de sponsor d’un format personnalisé utilise %lld crédits, même avec l’accès à vie."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovere le pagine sponsor da un formato personalizzato usa %lld crediti, anche con l’accesso a vita."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタムサイズでスポンサーページを削除するには、買い切りでも%lldクレジットが必要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용자 지정 크기에서 후원 페이지를 제거하려면 평생 이용권이 있어도 크레딧 %lld개가 사용됩니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover as páginas de patrocínio de um tamanho personalizado usa %lld créditos, mesmo com acesso vitalício."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除自定义尺寸的赞助页需要 %lld 个额度，终身版也不例外。"
+          }
+        }
+      }
+    },
     "Review the selection below. Tap any photo to include or remove it.": {
       "localizations": {
         "de": {
