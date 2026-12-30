@@ -284,7 +284,7 @@ public struct ExportFlowView: View {
         stepLayout(title: targetTitle) {
             VStack(alignment: .leading, spacing: 16) {
                 if model.renderedDocument != nil {
-                    Label(String(localized: "PDF ready. Choose where to save it.", bundle: .module), systemImage: "doc.badge.checkmark")
+                    Label(String(localized: "PDF ready. Choose where to save it.", bundle: .module), systemImage: "checkmark.circle")
                 } else {
                     ProgressView(value: value) {
                         Text(value < 0.5 ? String(localized: "Fetching photos…", bundle: .module) : String(localized: "Rendering pages…", bundle: .module))

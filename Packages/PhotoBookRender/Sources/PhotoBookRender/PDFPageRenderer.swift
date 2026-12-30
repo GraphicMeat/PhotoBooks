@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import PhotoBookCore
 
 /// Print-resolution downsampling (D3): the exporter never embeds more pixels
@@ -39,6 +40,71 @@ enum PDFDownsampler {
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage() ?? image
     }
+
+    /// The image as a JPEG, which a PDF stores as is; any other image goes in
+    /// lossless and takes many times the space. Falls back to the original,
+    /// also where it is see-through, which a JPEG can't be.
+    static func compressed(_ image: CGImage, quality: Double) -> CGImage {
+        guard isOpaque(image) else { return image }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return image }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(destination),
+              let provider = CGDataProvider(data: data),
+              let jpeg = CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true,
+                                 intent: .defaultIntent) else { return image }
+        return jpeg
+    }
+
+    private static func isOpaque(_ image: CGImage) -> Bool {
+        if [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo) { return true }
+        let (width, height) = (image.width, image.height)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                      space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return false }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let data = context.data else { return false }
+        // 250: resampling leaves some rounding.
+        return UnsafeRawBufferPointer(start: data, count: width * height).allSatisfy { $0 > 250 }
+    }
+}
+
+/// The strip around a printed page that gets cut off, in points. A photo that
+/// touches such an edge runs on through it, so no paper shows after the cut.
+struct PageBleed {
+    var left = 0.0, right = 0.0, top = 0.0, bottom = 0.0
+    /// The same at the fold of a two-page photo. There the photo shows more of
+    /// its other half and isn't enlarged, so the halves still meet.
+    var foldLeft = 0.0, foldRight = 0.0
+
+    init(_ points: Double = 0, page: Page? = nil) {
+        (left, right, top, bottom) = (points, points, points, points)
+        if page?.half == .left { (right, foldRight) = (0, points) }
+        if page?.half == .right { (left, foldLeft) = (0, points) }
+    }
+
+    /// `slot` grown over the edges it touches; `image` is enlarged to match,
+    /// from the edges that stay put.
+    func extend(_ slot: CGRect, frame: NormRect, image: inout CGRect) -> CGRect {
+        let edge = 1e-6
+        let left = frame.x < edge ? left : 0, right = frame.maxX > 1 - edge ? right : 0
+        let top = frame.y < edge ? top : 0, bottom = frame.maxY > 1 - edge ? bottom : 0
+        let foldLeft = frame.x < edge ? foldLeft : 0, foldRight = frame.maxX > 1 - edge ? foldRight : 0
+        func folded(_ rect: CGRect) -> CGRect {
+            CGRect(x: rect.minX - foldLeft, y: rect.minY, width: rect.width + foldLeft + foldRight, height: rect.height)
+        }
+        guard left + right + top + bottom > 0, slot.width > 0, slot.height > 0 else { return folded(slot) }
+        let grown = CGRect(x: slot.minX - left, y: slot.minY - top,
+                           width: slot.width + left + right, height: slot.height + top + bottom)
+        let scale = max(grown.width / slot.width, grown.height / slot.height)
+        func anchor(_ low: Double, _ high: Double, _ min: Double, _ max: Double) -> Double {
+            low > 0 && high > 0 || low + high == 0 ? (min + max) / 2 : low > 0 ? max : min
+        }
+        let x = anchor(left, right, slot.minX, slot.maxX), y = anchor(top, bottom, slot.minY, slot.maxY)
+        image = CGRect(x: x + (image.minX - x) * scale, y: y + (image.minY - y) * scale,
+                       width: image.width * scale, height: image.height * scale)
+        return folded(grown)
+    }
 }
 
 /// Draws one `Page` into any `CGContext` using the SAME `SlotGeometry`
@@ -52,8 +118,10 @@ struct PDFPageRenderer {
     let refsByID: [PhotoID: PhotoRef]
     let maxDPI: Double
     let pageNumbers: [UUID: TextSlot]
+    let book: Book
 
     init(book: Book, maxDPI: Double) {
+        self.book = book
         self.style = book.style
         self.refsByID = Dictionary(book.photoLibrary.map { ($0.id, $0) },
                                    uniquingKeysWith: { first, _ in first })
@@ -72,10 +140,11 @@ struct PDFPageRenderer {
     /// the whole media box — the original behavior, so every existing caller is
     /// byte-identical. The cover sheet passes the back panel here so drawing the
     /// back cover does not repaint (and erase) the already-drawn front panel.
+    /// `bleed` = the edges photos run past, to be cut off, and how far.
     func draw(page: Page, in context: CGContext, mediaSize: CGSize,
               contentRect: CGRect, imageStore: any ImageStore,
-              backgroundFillRect: CGRect? = nil) async throws {
-        let bg = ColorHex.components(page.effectiveBackgroundHex(bookDefault: style.backgroundColorHex))
+              backgroundFillRect: CGRect? = nil, bleed: PageBleed = PageBleed()) async throws {
+        let bg = ColorHex.components(book.backgroundHex(of: page))
         context.setFillColor(CGColor(srgbRed: bg.red, green: bg.green, blue: bg.blue, alpha: 1))
         context.fill(backgroundFillRect ?? CGRect(origin: .zero, size: mediaSize))
 
@@ -92,6 +161,7 @@ struct PDFPageRenderer {
 
         for slot in page.photoSlots {
             let slotRect = SlotGeometry.rect(for: slot.frame, in: renderSize)
+            if slot.photoID == nil, book.hidesEmptySlots(of: page) { continue }
             guard let photoID = slot.photoID else {
                 // Empty slot: the screen shows a light gray well; WYSIWYG.
                 fill(slotRect, white: 0.85, radius: radius, in: context)
@@ -105,15 +175,17 @@ struct PDFPageRenderer {
                 continue
             }
             let full = try await imageStore.fullImage(for: photoID)
-            let drawRect = SlotGeometry.imageDrawRect(
+            var drawRect = SlotGeometry.imageDrawRect(
                 slotRect: slotRect, crop: slot.crop,
                 pixelWidth: full.width, pixelHeight: full.height)
+            let clip = radius > 0 ? slotRect : bleed.extend(slotRect, frame: slot.frame, image: &drawRect)
             let budget = PDFDownsampler.maxPixelSize(drawnPointSize: drawRect.size,
                                                      maxDPI: maxDPI)
-            let image = PDFDownsampler.downsample(full, maxPixelSize: budget)
+            let image = PDFDownsampler.compressed(PDFDownsampler.downsample(full, maxPixelSize: budget),
+                                                  quality: maxDPI > PDFExporter.digitalDPI ? 0.92 : 0.8)
 
             context.saveGState()
-            context.addPath(CGPath(roundedRect: slotRect, cornerWidth: radius,
+            context.addPath(CGPath(roundedRect: clip, cornerWidth: radius,
                                    cornerHeight: radius, transform: nil))
             context.clip()
             // Local counter-flip around drawRect (D4): CGContext.draw renders
@@ -128,9 +200,7 @@ struct PDFPageRenderer {
 
         for slot in page.textSlots + [pageNumbers[page.id]].compactMap({ $0 }) {
             let slotRect = SlotGeometry.rect(for: slot.frame, in: renderSize)
-            PDFText.draw(slot.text, style: style, slotRect: slotRect,
-                         renderHeight: renderSize.height,
-                         topAligned: slot.isTopAligned == true, lineHeight: slot.lineHeight, in: context)
+            PDFText.draw(slot, style: style, slotRect: slotRect, renderHeight: renderSize.height, in: context)
         }
     }
 

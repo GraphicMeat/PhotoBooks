@@ -145,4 +145,58 @@ import Testing
         #expect(top(6) > 0.25)
         #expect(abs(top(20) - 0.1) < 1e-9)
     }
+
+    /// "2" on the page that opens the chapter, then "3 Rides".
+    @Test func theChapterStandsNextToThePageNumber() throws {
+        var book = book(photos("Rides", 30))
+        for index in book.pages.indices { book.pages[index].photoSlots = [] }
+        #expect(try #require(book.pageNumberSlot(for: book.pages[2])).text.string == "2")
+        #expect(try #require(book.pageNumberSlot(for: book.pages[3])).text.string == "3\u{2003}Rides")
+        // Too long a name is left out, not cut.
+        let title = book.pages[2].textSlots.firstIndex { $0.isTitle == true }!
+        book.pages[2].textSlots[title].text.string = String(repeating: "Dodgems ", count: 40)
+        #expect(try #require(book.pageNumberSlot(for: book.pages[3])).text.string == "3")
+    }
+
+    private func bare(_ footer: FooterStyle) -> Book {
+        var book = Book(title: "WALTZER", presetID: preset.id, style: .standard)
+        book.style.footer = footer
+        book.pages = [Page(role: .cover, origin: .template(id: "c"))] + (0..<4).map { _ in Page(origin: .template(id: "p")) }
+        book.pages[2].sectionName = "FACES"
+        return book
+    }
+
+    private func footers(_ book: Book) -> [String?] { book.pages.map { book.pageNumberSlot(for: $0)?.text.string } }
+
+    /// The number is on the outside, the name inside.
+    @Test func footerShowsNumberAndNameOnTheSidesTheUserPicks() {
+        #expect(footers(bare(FooterStyle())) == [nil, "1\tWALTZER", "FACES\t2", "3\tWALTZER", "FACES\t4"])
+        #expect(footers(bare(FooterStyle(pages: .odd, leftName: .none, firstNumber: 2))) == [nil, nil, "FACES\t3", nil, "FACES\t5"])
+        #expect(footers(bare(FooterStyle(pages: .even, leftName: .none, firstNumber: 2))) == [nil, "2\t", nil, "4\t", nil])
+        #expect(footers(bare(FooterStyle(pages: .none))) == [nil, nil, nil, nil, nil])
+        #expect(bare(FooterStyle()).pageNumberSlot(for: bare(FooterStyle()).pages[1])?.text.isRuled != false)
+    }
+
+    @Test func footerMakesRoomForPhotosAndKeepsTheNumber() throws {
+        var book = bare(FooterStyle())
+        book.pages[1].photoSlots = [PhotoSlot(frame: NormRect(x: 0.5, y: 0, width: 0.5, height: 1))]
+        let slot = try #require(book.pageNumberSlot(for: book.pages[1]))
+        #expect(slot.text.string == "1\t" && slot.frame.maxX < 0.5)
+        book.pages[1].photoSlots[0].frame = .full
+        #expect(book.pageNumberSlot(for: book.pages[1]) == nil)
+    }
+
+    /// The empty page before a two-page photo counts, so left pages stay odd.
+    @Test func numbersCountTheEmptyPageBeforeASpread() {
+        var book = bare(FooterStyle(leftName: .none, rightName: .none))
+        (book.pages[2].half, book.pages[3].half) = (.left, .right)
+        #expect(footers(book) == [nil, "1\t", "3\t", "\t4", "5\t"])
+    }
+
+    @Test func footerAndStylesAreSavedWithTheBook() throws {
+        var book = bare(FooterStyle(pages: .odd, isDotted: false, firstNumber: 9))
+        book.style.textStyles = ["body": TextStyle(fontName: "Futura-Medium", pointSizeFactor: 0.02, alignment: .justified,
+                                                   tracking: 0.1, isRuled: true, hasLeadIn: true)]
+        #expect(try BookSerializer.decode(BookSerializer.encode(book)) == book)
+    }
 }

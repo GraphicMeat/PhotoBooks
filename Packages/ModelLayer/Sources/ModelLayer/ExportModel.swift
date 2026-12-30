@@ -180,8 +180,11 @@ public final class ExportModel {
     }
 
     private func checkBook() {
+        let sponsored = !entitlement.isClean
         issues = Preflight.check(document.book, preset: preset,
-                                 sponsorPages: entitlement.isClean ? 0 : Sponsorship.printedPageCount)
+                                 sponsorPages: target == .blurb
+                                     ? ExportPlan.addedBlurbPages(document.book, sponsored: sponsored)
+                                     : sponsored ? Sponsorship.printedPageCount : 0)
         phase = .preflight
     }
 

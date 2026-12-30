@@ -4,9 +4,9 @@ import PhotoBookCore
 
 @Suite struct PrintPresetTests {
 
-    @Test func libraryLoadsAllElevenPresets() {
+    @Test func libraryLoadsAllTwelvePresets() {
         let all = PresetLibrary.all()
-        #expect(all.count == 11)
+        #expect(all.count == 12)
         #expect(all.map(\.id) == [
             "blurb-mini-square",
             "blurb-small-square",
@@ -16,6 +16,7 @@ import PhotoBookCore
             "blurb-large-landscape",
             "generic-a4-portrait",
             "generic-a4-landscape",
+            "generic-portrait-23x27",
             "trade-5x8",
             "trade-6x9",
             "magazine-premium"
@@ -88,5 +89,22 @@ import PhotoBookCore
         let original = try #require(PresetLibrary.preset(id: "blurb-mini-square"))
         let json = String(decoding: try JSONEncoder().encode(original), as: UTF8.self)
         #expect(!json.contains("aspectClass"))
+    }
+
+    /// The size a user types is kept in the book's preset id.
+    @Test func customSizesSurviveSavingAndCountAsCustom() throws {
+        let preset = try #require(PresetLibrary.custom(SizeInches(width: 21.5 / 2.54, height: 28 / 2.54)))
+        #expect(preset.displayName == "21.5 × 28 cm")
+        #expect(PresetLibrary.preset(id: preset.id) == preset)
+        #expect(preset.aspectClass == .portrait)
+        let book = Book(title: "T", presetID: preset.id, style: .standard)
+        #expect(try BookSerializer.decode(BookSerializer.encode(book)).isCustomSize)
+        #expect(PresetLibrary.custom(SizeInches(width: 2, height: 9)) == nil)
+        #expect(PresetLibrary.custom(SizeInches(width: 9, height: 30)) == nil)
+        #expect(PresetLibrary.preset(id: "custom-nonsense") == nil)
+        // A size on the list is that one, not a custom size.
+        let listed = try #require(PresetLibrary.custom(SizeInches(width: 7, height: 7)))
+        #expect(listed.id == "blurb-small-square")
+        #expect(!Book(title: "T", presetID: listed.id, style: .standard).isCustomSize)
     }
 }

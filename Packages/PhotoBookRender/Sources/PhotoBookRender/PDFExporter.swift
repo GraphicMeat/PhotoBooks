@@ -40,8 +40,7 @@ public struct ExportPlan {
         let standardPages = book.pages.filter { $0.role == .standard }
         // Print keeps facing pages facing, and the Blurb spine must count every
         // page the interior PDF actually prints.
-        let printInterior = ExportPlan.interiorJobs(standardPages, sponsored: sponsored,
-                                                    keepingFacingPages: true)
+        let printInterior = ExportPlan.printJobs(standardPages, sponsored: sponsored, startsOnRight: true)
         let coverPages = Array(book.pages.prefix { $0.role == .cover })
         let otherPages = Array(book.pages.dropFirst(coverPages.count))
 
@@ -73,14 +72,14 @@ public struct ExportPlan {
             }
             // all pages, cover first
             jobs = coverPages.map { .page($0) }
-                + ExportPlan.interiorJobs(otherPages, sponsored: sponsored, keepingFacingPages: true)
+                + ExportPlan.printJobs(otherPages, sponsored: sponsored, startsOnRight: false)
             maxDPI = PDFExporter.printDPI
         case .digital:
             mediaSize = CGSize(width: trimW, height: trimH)
             contentRect = CGRect(origin: .zero, size: mediaSize)
             // all pages, cover first
             jobs = coverPages.map { .page($0) }
-                + ExportPlan.interiorJobs(otherPages, sponsored: sponsored, keepingFacingPages: false)
+                + ExportPlan.screenJobs(otherPages, sponsored: sponsored)
             maxDPI = PDFExporter.digitalDPI
         }
 
@@ -104,19 +103,43 @@ public struct ExportPlan {
     }
 
     /// A sponsor page opens the interior and another precedes its last page (or
-    /// its closing spread, which is never split). One page alone would flip
-    /// every following page left↔right in print and tear spreads apart, so
-    /// print pairs each with a blank; `Sponsorship.printedPageCount` counts them.
-    private static func interiorJobs(_ pages: [Page], sponsored: Bool,
-                                     keepingFacingPages: Bool) -> [Job] {
+    /// its closing spread, which is never split).
+    private static func screenJobs(_ pages: [Page], sponsored: Bool) -> [Job] {
         var jobs: [Job] = pages.map { .page($0) }
         guard sponsored else { return jobs }
-        let lastRow = pages.last?.half == .right ? pages.count - 2 : pages.count - 1
-        if lastRow > 0 {
-            jobs.insert(contentsOf: keepingFacingPages ? [.blank, .sponsor] : [.sponsor], at: lastRow)
+        if let last = closingRow(pages) { jobs.insert(.sponsor, at: last) }
+        return [.sponsor] + jobs
+    }
+
+    /// Prints the pages facing each other as the editor shows them. Blank pages
+    /// go wherever a page would else change sides: the first sheet of a Blurb
+    /// book has only a right-hand page, a spread starts on the left, and a
+    /// sponsor page in the middle needs a partner.
+    private static func printJobs(_ pages: [Page], sponsored: Bool, startsOnRight: Bool) -> [Job] {
+        var jobs: [Job] = startsOnRight ? [sponsored ? .sponsor : .blank] : sponsored ? [.sponsor, .blank] : []
+        let closing = sponsored ? closingRow(pages) : nil
+        var onLeft = true
+        for (index, page) in pages.enumerated() {
+            if page.half == .left, !onLeft { jobs.append(.blank); onLeft = true }
+            if index == closing { jobs += [.blank, .sponsor] }
+            jobs.append(.page(page))
+            onLeft.toggle()
         }
-        jobs.insert(contentsOf: keepingFacingPages ? [.sponsor, .blank] : [.sponsor], at: 0)
+        // Paper has two sides.
+        if startsOnRight, !jobs.count.isMultiple(of: 2) { jobs.append(.blank) }
         return jobs
+    }
+
+    /// Where the last page, or closing spread, starts; nil when nothing comes before it.
+    private static func closingRow(_ pages: [Page]) -> Int? {
+        let index = pages.last?.half == .right ? pages.count - 2 : pages.count - 1
+        return index > 0 ? index : nil
+    }
+
+    /// Pages a Blurb interior has beyond the book's own.
+    public static func addedBlurbPages(_ book: Book, sponsored: Bool) -> Int {
+        let pages = book.pages.filter { $0.role == .standard }
+        return printJobs(pages, sponsored: sponsored, startsOnRight: true).count - pages.count
     }
 
     /// spine inches = spineBase + spinePerPage × standardPageCount (contract).
@@ -149,7 +172,7 @@ extension ExportPlan {
         return TextStyle(
             fontName: "",
             pointSizeFactor: 0.6 * spineInches / preset.trimSize.height,
-            colorHex: PDFExporter.contrastingTextColorHex(forBackground: book.style.backgroundColorHex),
+            colorHex: PDFExporter.contrastingTextColorHex(forBackground: book.coverBackgroundHex),
             alignment: .center)
     }
 }
@@ -234,7 +257,8 @@ public struct PDFExporter: Sendable {
                     try await renderer.draw(page: page, in: context,
                                             mediaSize: plan.mediaSize,
                                             contentRect: plan.contentRect,
-                                            imageStore: imageStore)
+                                            imageStore: imageStore,
+                                            bleed: PageBleed(plan.contentRect.minX, page: page))
                 case .coverSheet:
                     try await drawCoverSheet(book: book, preset: preset, spinePt: plan.spineWidth,
                                              in: context, mediaSize: plan.mediaSize, imageStore: imageStore)
@@ -292,12 +316,15 @@ public struct PDFExporter: Sendable {
                                width: trimW, height: trimH)
 
         let renderer = PDFPageRenderer(book: book, maxDPI: Self.printDPI)
+        // The spine side of each cover folds; it isn't cut.
+        var frontBleed = PageBleed(bleedPt), backBleed = PageBleed(bleedPt)
+        (frontBleed.left, backBleed.right) = (0, 0)
         // Front first: its whole-media fill paints the bleed, spine, and back
         // area with the book background (the fallback back when there is no
         // back-cover photo).
         if let cover = book.pages.first, cover.role == .cover {
             try await renderer.draw(page: cover, in: context, mediaSize: mediaSize,
-                                    contentRect: frontRect, imageStore: imageStore)
+                                    contentRect: frontRect, imageStore: imageStore, bleed: frontBleed)
         } else {
             // D13: no cover page — still a valid sheet (background + spine).
             let bg = ColorHex.components(book.style.backgroundColorHex)
@@ -309,7 +336,7 @@ public struct PDFExporter: Sendable {
         if let back = book.backCover {
             try await renderer.draw(page: back, in: context, mediaSize: mediaSize,
                                     contentRect: backRect, imageStore: imageStore,
-                                    backgroundFillRect: backRect)
+                                    backgroundFillRect: backRect, bleed: backBleed)
         }
         drawSpineTitle(ExportPlan.spineText(for: book, preset: preset), style: book.style,
                        spineRect: spineRect, mediaSize: mediaSize, in: context)

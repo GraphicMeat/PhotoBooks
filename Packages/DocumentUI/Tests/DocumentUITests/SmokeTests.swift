@@ -9,7 +9,7 @@ import Testing
     /// bundled preset library is reachable.
     @Test func packagesLinkIntoAppTestBundle() {
         let presets = PresetLibrary.all()
-        #expect(presets.count == 11)
+        #expect(presets.count == 12)
         let book = Book(title: "Smoke", presetID: presets[0].id, style: .standard)
         #expect(book.pages.isEmpty)
         _ = FileSystemProvider()

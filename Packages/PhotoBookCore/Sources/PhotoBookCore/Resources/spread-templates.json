@@ -10,6 +10,22 @@
       "textFrames": []
     },
     {
+      "id": "spread-panorama-text-left",
+      "photoCount": 1,
+      "photoFrames": [
+        { "x": 0.18, "y": 0.04, "width": 0.8, "height": 0.92 }
+      ],
+      "textFrames": []
+    },
+    {
+      "id": "spread-panorama-text-right",
+      "photoCount": 1,
+      "photoFrames": [
+        { "x": 0.02, "y": 0.04, "width": 0.8, "height": 0.92 }
+      ],
+      "textFrames": []
+    },
+    {
       "id": "spread-split-two-thirds",
       "photoCount": 2,
       "photoFrames": [

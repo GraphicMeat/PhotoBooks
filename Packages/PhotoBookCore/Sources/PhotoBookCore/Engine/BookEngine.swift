@@ -258,9 +258,12 @@ public struct BookEngine: Sendable {
         for (index, frame) in template.photoFrames.enumerated() {
             let photoID = photoIDs[index]
             let ref = photoID.flatMap { analyzedByID[$0]?.ref }
-            let crop = ref.flatMap {
+            // Cut to the frame's shape before slicing: each half would else be
+            // cropped by itself, and a strip go missing at the fold.
+            let crop = ref.map {
                 GutterSafeCrop.crop(slotFrame: frame, photoAspect: $0.aspectRatio,
                                     spreadAspect: spreadAspect, salientCenter: $0.salientCenter)
+                    ?? GutterSafeCrop.centered(photoAspect: $0.aspectRatio, slotAspect: spreadAspect * frame.width / frame.height)
             } ?? .full
             photoSlots.append(SpreadPhotoSlot(frame: frame, photoID: photoID, crop: crop))
         }
@@ -278,10 +281,9 @@ public struct BookEngine: Sendable {
         else { return result }   // defensive: spread with no member pages (shouldn't happen)
         result.pages[leftIdx].origin = origin
         result.pages[leftIdx].photoSlots = sliced.left.photoSlots
-        result.pages[leftIdx].textSlots = sliced.left.textSlots
         result.pages[rightIdx].origin = origin
         result.pages[rightIdx].photoSlots = sliced.right.photoSlots
-        result.pages[rightIdx].textSlots = sliced.right.textSlots
+        // Text the user put on the photos stays: templates have none of their own.
         return result
     }
 
@@ -327,7 +329,7 @@ public struct BookEngine: Sendable {
         let slots = zip(layout.textRoles, layout.textSlotFrames).map { role, frame -> TextSlot in
             let isBody = role == .body
             let text = StyledText(string: isBody ? "" : title,
-                                  style: role.style(pageHeight: preset.trimSize.height))
+                                  style: style.text(role, pageHeight: preset.trimSize.height))
             return TextSlot(id: nextID(), frame: frame, text: text, isLocked: true,
                             isTopAligned: true, isContents: isBody && chapters != nil ? true : nil,
                             isTitle: isBody ? nil : true)
@@ -754,7 +756,9 @@ public struct BookEngine: Sendable {
         guard let page = book.pages.first(where: { $0.id == pageID }),
               page.role == .standard, page.spreadID == nil, !page.isLocked else { return [] }
         let library = analyzedLibrary(of: book)
-        let written = page.textSlots.count { !$0.text.string.isEmpty }
+        let texts = page.textSlots.filter { !$0.text.string.isEmpty }, written = texts.count
+        // A title or a long text never ends up in a box for a small note.
+        let needed = texts.compactMap(\.styleRole).filter { $0 == .title || $0 == .body }
         func layouts(_ room: TextRoom?) -> [LayoutCandidate] {
             TextLayouts.candidates(
                 aspects: page.photoSlots.compactMap { slot in
@@ -762,9 +766,13 @@ public struct BookEngine: Sendable {
                 },
                 pageSize: preset.trimSize, style: book.style, seed: Self.stableSeed(for: pageID),
                 texts: written, room: room)
-                .filter { $0.textSlotFrames.count >= written }
+                .filter { layout in
+                    layout.textSlotFrames.count >= written
+                        && (!layout.textRoles.contains(.caption) || needed.allSatisfy(layout.textRoles.contains)
+                            && needed.count <= layout.textRoles.count { $0 != .caption })
+                }
         }
-        let room = height.flatMap { page.textRoom(pageSize: preset.trimSize, gutter: book.style.gutter, keepsBoxes: false, height: $0) }
+        let room = height.flatMap { page.textRoom(pageSize: preset.trimSize, style: book.style, keepsBoxes: false, height: $0) }
         let fitting = layouts(room)
         // Text too long for any layout: offer them all, and the page warns.
         return fitting.isEmpty ? layouts(nil) : fitting
@@ -857,10 +865,12 @@ public struct BookEngine: Sendable {
             return page
         }
 
-        let newLeft = rebuild(leftPhotos, reuseID: oldLeft.id,
+        var newLeft = rebuild(leftPhotos, reuseID: oldLeft.id,
                               background: oldLeft.backgroundColorHex, previous: beforePage)
-        let newRight = rebuild(rightPhotos, reuseID: oldRight.id,
+        var newRight = rebuild(rightPhotos, reuseID: oldRight.id,
                                background: oldRight.backgroundColorHex, previous: newLeft)
+        newLeft.textSlots += oldLeft.textSlots
+        newRight.textSlots += oldRight.textSlots
 
         var result = book
         // Replace in original positional order (left member then right member).

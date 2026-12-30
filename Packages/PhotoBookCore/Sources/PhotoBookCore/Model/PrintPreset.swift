@@ -78,6 +78,43 @@ public enum PresetLibrary {
     }
 
     public static func preset(id: String) -> PrintPreset? {
-        presets.first { $0.id == id }
+        presets.first { $0.id == id } ?? customPreset(id: id)
     }
+
+    // MARK: Sizes typed by the user
+
+    static let customPrefix = "custom-"
+
+    /// Shortest and longest page side a custom size may have, in inches.
+    public static let customSides = 4.0...20.0
+
+    /// The format for a size the user typed, with the bleed, spine and page
+    /// limits of a plain print book. A size on the list gives that one; nil
+    /// when a side is too short or too long.
+    public static func custom(_ size: SizeInches) -> PrintPreset? {
+        presets.first { abs($0.trimSize.width - size.width) < 0.02 && abs($0.trimSize.height - size.height) < 0.02 }
+            ?? customPreset(id: "\(customPrefix)\(rounded(size.width))x\(rounded(size.height))")
+    }
+
+    /// The id carries the size, so a saved book needs nothing else.
+    private static func customPreset(id: String) -> PrintPreset? {
+        guard id.hasPrefix(customPrefix), var preset = presets.first(where: { $0.id == "generic-a4-portrait" }) else { return nil }
+        let sides = id.dropFirst(customPrefix.count).split(separator: "x").compactMap { Double($0) }
+        guard sides.count == 2, sides.allSatisfy(customSides.contains) else { return nil }
+        preset.id = id
+        preset.trimSize = SizeInches(width: sides[0], height: sides[1])
+        let cm = sides.map { side -> String in
+            let tenths = Int((side * 25.4).rounded())
+            return tenths.isMultiple(of: 10) ? "\(tenths / 10)" : "\(Double(tenths) / 10)"
+        }
+        preset.displayName = "\(cm[0]) × \(cm[1]) cm"
+        return preset
+    }
+
+    private static func rounded(_ inches: Double) -> Double { (inches * 10_000).rounded() / 10_000 }
+}
+
+extension Book {
+    /// True when the user typed the book's size instead of picking one.
+    public var isCustomSize: Bool { presetID.hasPrefix(PresetLibrary.customPrefix) }
 }

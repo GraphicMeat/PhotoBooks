@@ -18,6 +18,10 @@ struct SlotManipulationHandles: View {
     let onPreview: (NormRect?) -> Void
     /// Final commit on gesture end.
     let onCommit: (NormRect) -> Void
+    /// Taps on the selected slot: this overlay covers it, and on iPhone and
+    /// iPad it takes them.
+    let onTap: () -> Void
+    let onDoubleTap: () -> Void
 
     private let minShortSide = 0.15
     private let snapThreshold = 0.02
@@ -33,7 +37,10 @@ struct SlotManipulationHandles: View {
                 .frame(width: rect.width, height: rect.height)
                 .contentShape(Rectangle())
                 .position(x: rect.midX, y: rect.midY)
-                .gesture(moveGesture())
+                // The drag goes first: on iPhone a short one also counts as a tap.
+                .gesture(moveGesture().exclusively(before: ExclusiveGesture(
+                    TapGesture(count: 2).onEnded { onDoubleTap() },
+                    TapGesture().onEnded { onTap() })))
 
             ForEach(SlotCorner.allCases, id: \.self) { corner in
                 handle(at: corner, slotRect: rect)

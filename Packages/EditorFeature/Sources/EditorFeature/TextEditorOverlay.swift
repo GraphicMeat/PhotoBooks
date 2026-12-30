@@ -161,15 +161,13 @@ struct TextEditorOverlay: View {
 
     private var alignmentPicker: some View {
         Picker(String(localized: "Alignment", bundle: .module), selection: $draft.alignment) {
-            Image(systemName: "text.alignleft").tag(PhotoBookCore.TextAlignment.leading)
-            Image(systemName: "text.aligncenter").tag(PhotoBookCore.TextAlignment.center)
-            Image(systemName: "text.alignright").tag(PhotoBookCore.TextAlignment.trailing)
+            TextAlignmentIcons()
         }
         .pickerStyle(.segmented)
         // On the Mac the label took the icons' room and broke in two.
         .labelsHidden()
-        .frame(maxWidth: 140)
-        .help(Text("Align the text left, center, or right", bundle: .module))
+        .frame(maxWidth: 170)
+        .help(Text("Align the text left, center, right, or to both sides", bundle: .module))
         .accessibilityIdentifier("text-editor-alignment")
     }
 

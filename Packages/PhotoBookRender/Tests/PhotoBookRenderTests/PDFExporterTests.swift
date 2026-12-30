@@ -108,7 +108,7 @@ import Testing
         let url = try await export(book, target: .blurbInterior, name: "interior")
         defer { try? FileManager.default.removeItem(at: url) }
         let document = try #require(PDFDocument(url: url))
-        #expect(document.pageCount == 20)                       // cover skipped
+        #expect(document.pageCount == 22)                       // cover skipped, blank at both ends
         let box = try #require(document.page(at: 0)).bounds(for: .mediaBox)
         #expect(abs(box.width - 522) < 0.5)                     // (7 + 0.25) × 72
         #expect(abs(box.height - 522) < 0.5)
@@ -154,7 +154,7 @@ import Testing
         // Expected size computed IN-TEST from the preset constants (no magic
         // numbers): width = (2×trimW + spine(20) + 2×bleed) × 72.
         let preset = ExportFixtures.preset
-        let spine = preset.spineBase + preset.spinePerPage * 20
+        let spine = preset.spineBase + preset.spinePerPage * 22
         let expectedWidth = (2 * preset.trimSize.width + spine + 2 * preset.bleed) * 72
         let expectedHeight = (preset.trimSize.height + 2 * preset.bleed) * 72
         let box = try #require(document.page(at: 0)).bounds(for: .mediaBox)
