@@ -531,24 +531,29 @@ public struct NewBookSetupView: View {
                         subtitle: String(localized: "Choose how your photos should feel on the page", bundle: .module)) {
                 step = .bookFormat
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    TemplatePicker(selection: $template)
-                    // A design brings its own pages.
-                    if let template, let selectedPreset {
-                        TemplateShowcase(template: template, title: bookTitle,
-                                         photos: availablePhotos.filter { selectedPhotoIDs.contains($0.id) },
-                                         preset: selectedPreset, photoOrder: photoOrder, providers: providers)
-                        FontNotice(fonts: template.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8))
-                    } else {
-                        standoutSpacingPicker
-                        edgeStylePicker
-                            .help(Text("Framed: photos sit inside a page margin with gaps. Tiled: photos fill to the page edge but keep gaps between them. Borderless: photos tile edge-to-edge with no gaps.", bundle: .module))
-                            .accessibilityIdentifier("setup-edge-style-picker")
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        TemplatePicker(selection: $template)
+                        // A design brings its own pages.
+                        if let template, let selectedPreset {
+                            TemplateShowcase(template: template, title: bookTitle,
+                                             photos: availablePhotos.filter { selectedPhotoIDs.contains($0.id) },
+                                             preset: selectedPreset, photoOrder: photoOrder, providers: providers)
+                                .id("design-pages")
+                            FontNotice(fonts: template.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8))
+                        } else {
+                            standoutSpacingPicker
+                            edgeStylePicker
+                                .help(Text("Framed: photos sit inside a page margin with gaps. Tiled: photos fill to the page edge but keep gaps between them. Borderless: photos tile edge-to-edge with no gaps.", bundle: .module))
+                                .accessibilityIdentifier("setup-edge-style-picker")
+                        }
+                        photoOrderPicker
                     }
-                    photoOrderPicker
+                    .padding(.bottom, 8)
                 }
-                .padding(.bottom, 8)
+                // On a phone the pages are below the cards: bring them into view.
+                .onChange(of: template?.id) { withAnimation { scroll.scrollTo("design-pages") } }
             }
             HStack {
                 if let selectedPreset {
