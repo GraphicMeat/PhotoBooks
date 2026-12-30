@@ -1,18 +1,35 @@
+import AppSupport
 import ImageIO
 import PhotoBookCore
 import PhotoBookRender
 import SwiftUI
 
-/// The finished designs a book can start from; nil = pages laid out around the photos.
-struct TemplatePicker: View {
+/// The finished designs a book can start from, in a grid that scrolls up and
+/// down; nil = pages laid out around the photos.
+public struct TemplatePicker: View {
     @Binding var selection: StarterTemplate?
+    /// The page color of a book without a design; nil = a design must be chosen.
+    var automaticColorHex: String?
+    var photoOrder: Binding<PhotoOrder>?
+    let onPick: () -> Void
     @State private var group: StarterTemplate.Group?
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    /// - Parameter onPick: called after every tap, also on the chosen design.
+    public init(selection: Binding<StarterTemplate?>, onPick: @escaping () -> Void) {
+        self.init(selection: selection, automaticColorHex: nil, photoOrder: nil, onPick: onPick)
+    }
+
+    init(selection: Binding<StarterTemplate?>, automaticColorHex: String?, photoOrder: Binding<PhotoOrder>?, onPick: @escaping () -> Void) {
+        _selection = selection
+        self.automaticColorHex = automaticColorHex
+        self.photoOrder = photoOrder
+        self.onPick = onPick
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Book design", bundle: .module).font(.headline)
-                Spacer()
                 Picker(selection: $group) {
                     Text("All designs", bundle: .module).tag(StarterTemplate.Group?.none)
                     ForEach(StarterTemplate.Group.allCases, id: \.self) { Text(Self.name(of: $0)).tag(Optional($0)) }
@@ -23,19 +40,28 @@ struct TemplatePicker: View {
                 .pickerStyle(.menu)
                 .fixedSize()
                 .accessibilityIdentifier("setup-design-group")
+                Spacer()
+                if let photoOrder {
+                    Picker(String(localized: "Photo order", bundle: .module), selection: photoOrder) {
+                        Text("Oldest first", bundle: .module).tag(PhotoOrder.oldestFirst)
+                        Text("Newest first", bundle: .module).tag(PhotoOrder.newestFirst)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .help(Text("Sorted by when each photo was taken.", bundle: .module))
+                    .accessibilityIdentifier("setup-photo-order-picker")
+                }
             }
-            Text("Let your photos shape the pages, or start from a finished design with sample text.", bundle: .module)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            ScrollView(.horizontal) {
-                LazyHGrid(rows: Array(repeating: GridItem(.fixed(172)), count: 2), spacing: 12) {
-                    card(nil)
+            ScrollView {
+                // Two cards beside each other on a phone.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: horizontalSizeClass == .compact ? 140 : 210), spacing: 12)], spacing: 12) {
+                    if automaticColorHex != nil { card(nil) }
                     ForEach(StarterTemplate.all.filter { group == nil || $0.group == group }) { card($0) }
                 }
-                .padding(2)
+                .padding(6)      // room for a card's focus ring
             }
             .id(group)      // a new group starts at its first design
-            .fixedSize(horizontal: false, vertical: true)      // as high as the cards, plus a scroll bar that always shows
             .accessibilityIdentifier("setup-design-picker")
         }
     }
@@ -56,30 +82,30 @@ struct TemplatePicker: View {
 
     private func card(_ template: StarterTemplate?) -> some View {
         let isSelected = selection?.id == template?.id
-        return Button { selection = template } label: {
+        return Button {
+            selection = template
+            onPick()
+        } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Group {
-                    if let template, let picture = Self.picture(of: template) {
-                        picture.resizable().scaledToFill()
-                    } else {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(Color.primary.opacity(0.06))
+                Color(hex: automaticColorHex ?? "#FFFFFF")
+                    .aspectRatio(1.6, contentMode: .fit)
+                    .overlay {
+                        if let template, let picture = Self.picture(of: template) {
+                            picture.resizable().scaledToFill()
+                        } else {
+                            Image(systemName: "photo.on.rectangle.angled").font(.largeTitle).foregroundStyle(.gray)
+                        }
                     }
-                }
-                .frame(width: 210, height: 124)
                 .clipShape(.rect(cornerRadius: 6))
                 HStack {
                     // Names of designs are the same in every language.
                     (template.map { Text(verbatim: $0.name) } ?? Text("Automatic", bundle: .module))
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
                     Spacer(minLength: 4)
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                 }
-                .frame(width: 210)
             }
             .padding(8)
             .background(.background, in: RoundedRectangle(cornerRadius: 12))

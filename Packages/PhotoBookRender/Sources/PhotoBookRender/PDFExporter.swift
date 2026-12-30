@@ -367,17 +367,7 @@ public struct PDFExporter: Sendable {
         context.restoreGState()
     }
 
-    /// Black or white, whichever contrasts with `hex` (WCAG relative
-    /// luminance with sRGB linearization; threshold 0.179 — the luminance at
-    /// which black and white text have equal contrast ratio).
     static func contrastingTextColorHex(forBackground hex: String) -> String {
-        let c = ColorHex.components(hex)
-        func linearized(_ v: Double) -> Double {
-            v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
-        }
-        let luminance = 0.2126 * linearized(c.red)
-                      + 0.7152 * linearized(c.green)
-                      + 0.0722 * linearized(c.blue)
-        return luminance > 0.179 ? "#000000" : "#FFFFFF"
+        BookStyle.contrastingColorHex(on: hex)
     }
 }

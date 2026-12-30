@@ -13,6 +13,19 @@ import PhotoBookCore
         #expect(style.defaultFontName == "HelveticaNeue")
     }
 
+    /// Text on a black book is white, until the user picks a color.
+    @Test func textReadsOnTheBookBackground() {
+        var style = BookStyle.standard
+        #expect(style.text(.body, pageHeight: 10).colorHex == "#000000")
+        style.backgroundColorHex = "#000000"
+        #expect(style.inkColorHex == "#FFFFFF")
+        #expect(style.text(.title, pageHeight: 10).colorHex == "#FFFFFF")
+        style.textStyles = [TextRole.title.rawValue: TextStyle(fontName: "Georgia", pointSizeFactor: 0.02, colorHex: "#FF0000")]
+        #expect(style.text(.title, pageHeight: 10).colorHex == "#FF0000")
+        #expect(BookStyle.contrastingColorHex(on: "#102040") == "#FFFFFF")
+        #expect(BookStyle.contrastingColorHex(on: "#FFD60A") == "#000000")
+    }
+
     @Test func codableRoundTrip() throws {
         let original = BookStyle(pageMargin: 0.08, gutter: 0.03, cornerRadius: 0.01,
                                  backgroundColorHex: "#FAFAF0", defaultFontName: "Georgia")
