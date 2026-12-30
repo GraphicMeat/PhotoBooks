@@ -109,40 +109,38 @@ struct PhotoSlotContent: View {
     }
 }
 
-/// Draws one text slot's content at a fixed size. Font lookup is by
-/// PostScript name (`Font.custom` falls back to the system font when the
-/// name is unknown); "" defers to the book style's default font.
+/// Draws one text slot's content at a fixed size, with the PDF's own code at
+/// print size, scaled to the screen. Font metrics round differently at other
+/// sizes, so this is what keeps lines breaking and spacing as they print.
 struct TextSlotContent: View {
     let text: StyledText
-    let defaultFontName: String
+    let book: Book
     let size: CGSize
     let renderHeight: Double
     var isTopAligned = false
 
     var body: some View {
-        let points = SlotGeometry.fontPoints(factor: text.pointSizeFactor, renderHeight: renderHeight)
-        let fontName = text.fontName.isEmpty ? defaultFontName : text.fontName
-        Text(text.string)
-            .font(.custom(fontName, fixedSize: points))
-            .foregroundStyle(Color(hex: text.colorHex))
-            .multilineTextAlignment(Self.textAlignment(text.alignment))
-            .frame(width: size.width, height: size.height,
-                   alignment: Alignment(horizontal: Self.frameAlignment(text.alignment).horizontal,
-                                        vertical: isTopAligned ? .top : .center))
-            .clipped()
-            // Same contract as `PhotoSlotContent`: taps come from
-            // `SlotEditingModifier`, and text that overflows its frame (`.clipped()`
-            // is visual only) must not eat clicks belonging to the view underneath.
-            .allowsHitTesting(false)
-    }
-
-    /// Model alignment → SwiftUI multiline text alignment.
-    static func textAlignment(_ alignment: PhotoBookCore.TextAlignment) -> SwiftUI.TextAlignment {
-        switch alignment {
-        case .leading: .leading
-        case .center: .center
-        case .trailing: .trailing
+        let printHeight = PresetLibrary.preset(id: book.presetID)
+            .map { $0.trimSize.height * PDFExporter.pointsPerInch } ?? renderHeight
+        let scale = renderHeight / printHeight
+        Canvas { context, size in
+            guard scale > 0 else { return }
+            context.scaleBy(x: scale, y: scale)
+            context.withCGContext { cgContext in
+                PDFText.draw(text, style: book.style,
+                             slotRect: CGRect(x: 0, y: 0, width: size.width / scale, height: size.height / scale),
+                             renderHeight: printHeight, topAligned: isTopAligned, in: cgContext)
+            }
         }
+        .frame(width: size.width, height: size.height)
+        // A canvas says nothing to VoiceOver by itself.
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: text.string))
+        .accessibilityAddTraits(.isStaticText)
+        // Same contract as `PhotoSlotContent`: taps come from
+        // `SlotEditingModifier`, and this view must not eat clicks belonging
+        // to the view underneath.
+        .allowsHitTesting(false)
     }
 
     /// Model alignment → horizontal frame alignment.
@@ -165,7 +163,7 @@ struct PageNumberView: View {
     var body: some View {
         if let slot = book.printedPageNumber(on: page) {
             let rect = SlotGeometry.rect(for: slot.frame, in: renderSize)
-            TextSlotContent(text: slot.text, defaultFontName: book.style.defaultFontName,
+            TextSlotContent(text: slot.text, book: book,
                             size: rect.size, renderHeight: Double(renderSize.height))
                 .position(x: rect.midX, y: rect.midY)
                 .allowsHitTesting(false)
@@ -418,7 +416,7 @@ public struct PageView: View {
                 let effectiveFrame = (previewFrame?.slotID == slot.id) ? previewFrame!.frame : slot.frame
                 let effectiveRect = SlotGeometry.rect(for: effectiveFrame, in: proxy.size)
                 TextSlotContent(text: slot.text,
-                                defaultFontName: book.style.defaultFontName,
+                                book: book,
                                 size: effectiveRect.size,
                                 renderHeight: Double(proxy.size.height),
                                 isTopAligned: slot.isTopAligned == true)
@@ -570,7 +568,7 @@ struct PageSnapshotView: View {
                              cornerRadius: radius, isHighlighted: false)
         } textSlotContent: { slot, rect in
             TextSlotContent(text: slot.text,
-                            defaultFontName: book.style.defaultFontName,
+                            book: book,
                             size: rect.size,
                             renderHeight: Double(renderSize.height),
                             isTopAligned: slot.isTopAligned == true)
