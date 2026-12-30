@@ -122,7 +122,7 @@ struct TextEditorOverlay: View {
     private var fontPicker: some View {
         Picker(String(localized: "Font", bundle: .module), selection: $draft.fontName) {
             Text("Book Default", bundle: .module).tag("")
-            ForEach(FontCatalog.families()) { family in
+            ForEach(FontCatalog.families(including: draft.fontName)) { family in
                 Text(family.displayName).tag(family.postScriptName)
             }
         }

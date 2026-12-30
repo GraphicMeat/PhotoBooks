@@ -99,6 +99,19 @@ import Testing
         #expect(plainPixels != editingPixels)
     }
 
+    @Test func lockedTextShowsNoBadge() throws {
+        let preset = PresetLibrary.preset(id: "blurb-small-square")!
+        let page = Page(origin: .template(id: "single"), photoSlots: [],
+                        textSlots: [TextSlot(frame: NormRect(x: 0.2, y: 0.3, width: 0.6, height: 0.3),
+                                             text: StyledText(string: "Lorem ipsum", pointSizeFactor: 0.05), isLocked: true)])
+        var book = Book(title: "T", presetID: preset.id, style: .standard)
+        book.pages = [page]
+        let plain = PageView(page: page, book: book, preset: preset,
+                             imageStore: EmptyStore(), highlightedSlotID: nil)
+        #expect(try rgbaPixels(of: plain, width: 300, height: 300)
+            == rgbaPixels(of: plain.editing(noopInteractions), width: 300, height: 300))
+    }
+
     // MARK: CroppedPhotoView
 
     @Test func croppedPhotoViewShowsOnlyTheCropRegion() throws {

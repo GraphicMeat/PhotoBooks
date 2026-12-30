@@ -60,12 +60,7 @@ struct TextStylesView: View {
     @ViewBuilder private func styleRows(_ role: TextRole) -> some View {
         Picker(String(localized: "Font", bundle: .module), selection: binding(role, \.fontName)) {
             Text("Book Default", bundle: .module).tag("")
-            ForEach(FontCatalog.families()) { Text($0.displayName).tag($0.postScriptName) }
-            // The family's list has one font each; another one keeps its name.
-            let name = editor.textStyle(role).fontName
-            if !name.isEmpty, !FontCatalog.families().contains(where: { $0.postScriptName == name }) {
-                Text(name).tag(name)
-            }
+            ForEach(FontCatalog.families(including: editor.textStyle(role).fontName)) { Text($0.displayName).tag($0.postScriptName) }
         }
         Stepper(value: Binding(get: { points(editor.textStyle(role).pointSizeFactor) }, set: {
             binding(role, \.pointSizeFactor).wrappedValue = $0 / (editor.preset.trimSize.height * 72)
