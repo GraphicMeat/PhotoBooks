@@ -387,7 +387,9 @@ struct BookStepScreen: View {
                 newPhotos(photos)
             } else {
                 why
-                again
+                // Said on the next screen, before a credit is used: with the
+                // price notes the packs would start below the window.
+                if state.cost.price == .photoBook { again }
             }
             priceNotes
             if state.cost.price != .photoBook {
