@@ -282,7 +282,8 @@ private struct StarterBuilder {
         self.photos = photos[...]
         chapter = 1
         var units: [String] = []
-        for unit in template.front + template.section + template.photos where !units.contains(unit) { units.append(unit) }
+        // Photo pages first: the front matter is mostly plain paper.
+        for unit in template.photos + template.section + template.front where !units.contains(unit) { units.append(unit) }
         for unit in units { add(unit) }
     }
 

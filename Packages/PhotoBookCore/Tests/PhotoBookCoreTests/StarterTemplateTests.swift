@@ -66,6 +66,7 @@ import Testing
             let kinds = pairs.map { pair in pair.map { "\($0.origin)" }.joined() }
             #expect(pairs.allSatisfy { $0.count == 2 }, "\(template.id)")
             #expect(Set(kinds).count == kinds.count, "\(template.id)")
+            #expect(openings[1].contains { !$0.photoSlots.isEmpty }, "\(template.id)")
             #expect(openings.joined().contains { $0.chapterTitle != nil }, "\(template.id)")
             #expect(openings.joined().flatMap(\.photoSlots).allSatisfy { $0.photoID != nil }, "\(template.id)")
             // Newest first, as the book will be.
