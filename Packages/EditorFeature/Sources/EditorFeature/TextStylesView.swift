@@ -6,8 +6,11 @@ import SwiftUI
 /// "Text Styles…" sheet: how each kind of text looks in the whole book, and
 /// what stands at the foot of its pages. Every change applies at once.
 struct TextStylesView: View {
+    /// Observed here: the editor model doesn't publish changes to the book.
+    @ObservedObject var document: BookDocument
     @Environment(BookEditorModel.self) private var editor
     @Environment(\.dismiss) private var dismiss
+    @State private var families = FontCatalog.families()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,10 +63,10 @@ struct TextStylesView: View {
     @ViewBuilder private func styleRows(_ role: TextRole) -> some View {
         Picker(String(localized: "Font", bundle: .module), selection: binding(role, \.fontName)) {
             Text("Book Default", bundle: .module).tag("")
-            ForEach(FontCatalog.families()) { Text($0.displayName).tag($0.postScriptName) }
+            ForEach(families) { Text($0.displayName).tag($0.postScriptName) }
             // The family's list has one font each; another one keeps its name.
             let name = editor.textStyle(role).fontName
-            if !name.isEmpty, !FontCatalog.families().contains(where: { $0.postScriptName == name }) {
+            if !name.isEmpty, !families.contains(where: { $0.postScriptName == name }) {
                 Text(name).tag(name)
             }
         }

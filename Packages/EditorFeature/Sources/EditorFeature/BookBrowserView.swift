@@ -232,7 +232,7 @@ public struct BookBrowserView: View {
                 .environment(editor)
         }
         .sheet(isPresented: $showTextStyles) {
-            TextStylesView()
+            TextStylesView(document: document)
                 .environment(editor)
         }
         .alert(Text("Section Name", bundle: .module), isPresented: $showSectionName) {

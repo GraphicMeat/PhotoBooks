@@ -27,7 +27,7 @@ public struct PresetPickerView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
             ScrollView {
-                CustomSizeView {
+                CustomSizeView(current: editor.preset.isCustom ? editor.preset : nil) {
                     if $0.id != editor.preset.id { editor.changePreset(to: $0) }
                     dismiss()
                 }

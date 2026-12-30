@@ -114,6 +114,11 @@ public enum PresetLibrary {
     private static func rounded(_ inches: Double) -> Double { (inches * 10_000).rounded() / 10_000 }
 }
 
+extension PrintPreset {
+    /// True for a size the user typed instead of picking one.
+    public var isCustom: Bool { id.hasPrefix(PresetLibrary.customPrefix) }
+}
+
 extension Book {
     /// True when the user typed the book's size instead of picking one.
     public var isCustomSize: Bool { presetID.hasPrefix(PresetLibrary.customPrefix) }
