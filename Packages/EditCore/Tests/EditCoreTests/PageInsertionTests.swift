@@ -135,6 +135,9 @@ import Testing
                 let page = book.pages[1]
                 #expect(page.textSlots.count == start.count + count && page.photoSlots.count == 2)
                 #expect(page.textSlots.contains { $0.id == textID && $0.text.string.isEmpty })
+                // The written text stays first; the new box is no title above it.
+                #expect(count > 1 || page.textSlots.last?.id == textID)
+                #expect(page.textSlots.allSatisfy { $0.styleRole != .title })
                 #expect(page.textSlots.map(\.text.string).filter { !$0.isEmpty } == start)
                 #expect(!overlap(page.photoSlots.map(\.frame) + page.textSlots.map(\.frame)))
             }

@@ -46,10 +46,11 @@ extension EditMutations {
         if book.pages[index].canTakePhotoPlace, !book.pages[index].photoSlots.isEmpty {
             var draft = book
             // An empty box of a text layout shows "Your text" on screen and prints nothing.
-            draft.pages[index].textSlots.append(TextSlot(id: id, frame: .full, text: StyledText(string: "", pointSizeFactor: 0.02),
-                                                         isLocked: true, isTopAligned: true,
-                                                         role: draft.pages[index].textSlots.isEmpty ? nil : .caption))
-            if layOutAgain(in: &draft, pageID: pageID, usesTextLayout: true, engine: engine, preset: preset, pick: { $0.first }) {
+            draft.pages[index].textSlots.append(TextSlot(id: id, frame: .full, text: StyledText(string: "", pointSizeFactor: 0.02)))
+            // Below the texts already there, not as a title above them.
+            let titles = draft.pages[index].textSlots.count { $0.styleRole == .title }
+            if layOutAgain(in: &draft, pageID: pageID, usesTextLayout: true, engine: engine, preset: preset,
+                           pick: { layouts in layouts.first { $0.textRoles.count { $0 == .title } == titles } ?? layouts.first }) {
                 book = draft
                 return
             }
