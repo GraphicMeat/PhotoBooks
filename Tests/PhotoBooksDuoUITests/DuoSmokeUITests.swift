@@ -375,15 +375,16 @@ final class DuoSmokeUITests: XCTestCase {
         _ = waitFor("text-editor-field")
         tap("text-editor-format")
 
-        let size = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' pt'")).firstMatch
-        XCTAssertTrue(size.waitForExistence(timeout: 5), "no size label")
+        // The stepper with its label, which reads "35 pt, Size".
+        let size = waitFor("text-editor-size")
+        XCTAssertTrue(size.label.contains(" pt"), "no size in \(size.label)")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "text-style-bar"
         shot.lifetime = .keepAlways
         add(shot)
-        // One body line is about 20 pt high.
+        // One line is as high as the stepper's buttons, 32 pt.
         continueAfterFailure = true
-        XCTAssertLessThan(size.frame.height, 30, "size label wraps: \(size.frame)")
+        XCTAssertLessThan(size.frame.height, 40, "size label wraps: \(size.frame)")
         // iOS caps a menu label's width, so a long name (French) takes two lines.
         XCTAssertLessThan(waitFor("text-editor-font").frame.height, 60, "font name is squeezed")
         for id in ["text-editor-font", "text-editor-size", "text-editor-color", "text-editor-alignment"] {
