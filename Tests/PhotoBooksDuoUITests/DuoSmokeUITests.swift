@@ -82,6 +82,13 @@ final class DuoSmokeUITests: XCTestCase {
         }
     }
 
+    /// Kept even when the test passes.
+    private func attachScreen() {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
@@ -169,6 +176,34 @@ final class DuoSmokeUITests: XCTestCase {
             format: "identifier BEGINSWITH 'page-thumbnail-' OR identifier BEGINSWITH 'select-page-'"))
         expectation(for: NSPredicate(format: "count >= 3"), evaluatedWith: pages)
         waitForExpectations(timeout: 40)
+    }
+
+    /// The phone's page list shows a photo across two pages once, named after both.
+    @MainActor
+    func testCompactListJoinsATwoPagePhoto() throws {
+        try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        checkpoint("50-fold-before-launch", poses: "closed")
+        launch(["-newBookFromFixtureFolder", fixtures])
+        createDocumentFromBrowser()
+        let list = element("select-page-0")
+        guard list.waitForExistence(timeout: 40) else {
+            XCTAssertTrue(isRegularLayout, "the editor did not open")
+            throw XCTSkip("the page list is for narrow displays")
+        }
+        let first = element("select-page-1")
+        for _ in 0..<6 where !(first.exists && first.isHittable) { app.swipeUp(velocity: .slow) }
+        first.tap()
+        app.buttons.matching(NSPredicate(format: "identifier == 'toolbar-page-menu' OR label == 'Page'")).firstMatch.tap()
+        let merge = app.buttons["Merge Facing Pages"].firstMatch
+        XCTAssertTrue(merge.waitForExistence(timeout: 5))
+        merge.tap()
+
+        XCTAssertTrue(app.staticTexts["Page 1–2"].waitForExistence(timeout: 10), "both pages share a row")
+        XCTAssertFalse(element("select-page-2").exists, "the right page has no row of its own")
+        attachScreen()
+        element("zoom-page-1").tap()
+        _ = waitFor("zoom-close")
+        attachScreen()
     }
 
     /// Walks welcome → setup → editor → cover → export, pausing at each
