@@ -174,6 +174,7 @@ public struct BookBrowserView: View {
     @State private var showReorderSheet = false
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .all
     @State private var splitSettled = false
+    @State private var splitBuild = 0
     #endif
 
     private var book: Book { document.book }
@@ -389,9 +390,13 @@ public struct BookBrowserView: View {
         // The split view picks its layout when it is built: built with the
         // tray already open (the tray carried over by unfolding the iPhone
         // Duo) it put the sidebar over the spread. The panel joins once the
-        // columns are in place.
+        // columns are in place. Built while the folded display's tray sheet
+        // still closes, it does so even without the panel, so it is built
+        // again once the sheet is gone.
+        .id(splitBuild)
         .task {
             try? await Task.sleep(for: .milliseconds(400))
+            if showTray { splitBuild += 1 }
             splitSettled = true
         }
         .onDisappear { splitSettled = false }
@@ -584,6 +589,7 @@ public struct BookBrowserView: View {
                             && !(editor.layoutOptionsByCount.isEmpty && editor.textLayoutOptions.isEmpty) {
                     TemplateStripView(groups: editor.layoutOptionsByCount,
                                       textLayouts: editor.textLayoutOptions,
+                                      isTextLocked: editor.selectedPageHasLockedText,
                                       pageAspect: editor.preset.trimSize.aspectRatio,
                                       onApply: { count, candidate in
                                           editor.applyLayoutOption(count: count, candidate: candidate)

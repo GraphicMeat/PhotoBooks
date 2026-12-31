@@ -14,14 +14,14 @@ struct TextActionsPopover: View {
         HStack(spacing: 4) {
             button(String(localized: "Edit", bundle: .module), systemImage: "character.cursor.ibeam",
                    help: String(localized: "Edit this caption's text and style", bundle: .module),
-                   id: "text-action-edit") {
+                   id: "text-action-edit", disabled: editor.selectedTextSlotIsLocked) {
                 if let id = editor.selectedTextSlotID { editor.beginTextEditing(id) }
             }
             button(editor.selectedTextSlotIsLocked ? String(localized: "Unlock", bundle: .module) : String(localized: "Lock", bundle: .module),
                    systemImage: editor.selectedTextSlotIsLocked ? "lock.fill" : "lock.open",
                    help: editor.selectedTextSlotIsLocked
                         ? String(localized: "Unlock this text box", bundle: .module)
-                        : String(localized: "Lock this text box in place", bundle: .module),
+                        : String(localized: "Lock this text box: it can't be changed or moved", bundle: .module),
                    id: "text-action-lock") {
                 editor.toggleSelectedTextSlotLock()
             }
@@ -43,13 +43,13 @@ struct TextActionsPopover: View {
             button(editor.selectedTextIsFramed ? String(localized: "Remove Frame", bundle: .module) : String(localized: "Add Frame", bundle: .module),
                    systemImage: editor.selectedTextIsFramed ? "square.fill" : "square",
                    help: String(localized: "White box with a frame, easy to read on a photo", bundle: .module),
-                   id: "text-action-frame") {
+                   id: "text-action-frame", disabled: editor.selectedTextSlotIsLocked) {
                 editor.toggleSelectedTextFrame()
             }
             Divider().frame(height: 20)
             button(String(localized: "Delete", bundle: .module), systemImage: "trash",
                    help: String(localized: "Delete this text box", bundle: .module),
-                   id: "text-action-delete") {
+                   id: "text-action-delete", disabled: editor.selectedTextSlotIsLocked) {
                 editor.removeSelectedTextSlot()
             }
         }

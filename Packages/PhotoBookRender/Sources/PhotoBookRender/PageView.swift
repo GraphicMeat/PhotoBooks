@@ -339,8 +339,7 @@ struct SlotEditingModifier: ViewModifier {
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    // Text locks by itself once written; its action row shows the lock.
-                    if isLocked, kind == .photo {
+                    if isLocked {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 11))
                             .foregroundStyle(.white)
@@ -440,11 +439,22 @@ public struct PageView: View {
                     foldEdge: [highlighted, replaced].contains { $0.count == 2 && $0.contains(slot.id) }
                         ? (page.half == .left ? .trailing : .leading) : nil
                 )
+                .overlay {
+                    // Screen only: says that the gray box waits for a photo.
+                    if interactions != nil, slot.photoID == nil, !book.hidesEmptySlots(of: page) {
+                        Image(systemName: "photo.badge.plus")
+                            .font(.system(size: max(10, min(36, min(effectiveRect.width, effectiveRect.height) * 0.3))))
+                            .foregroundStyle(.gray)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .modifier(SlotEditingModifier(
                     slotID: slot.id, kind: .photo,
                     index: page.photoSlots.firstIndex(where: { $0.id == slot.id }) ?? 0,
                     identifierPrefix: slotIdentifierPrefix,
-                    isLocked: slot.isLocked,
+                    // An empty place shows its photo symbol; the lock there says nothing.
+                    isLocked: slot.isLocked && slot.photoID != nil,
                     isHighlighted: slot.id == highlightedSlotID,
                     interactions: interactions))
                 .anchorPreference(key: SelectedSlotBoundsKey.self, value: .bounds) {
@@ -471,7 +481,7 @@ public struct PageView: View {
                         slotID: slot.id, kind: .text,
                         index: page.textSlots.firstIndex(where: { $0.id == slot.id }) ?? 0,
                         identifierPrefix: slotIdentifierPrefix,
-                        isLocked: slot.isLocked,
+                        isLocked: slot.isUserLocked == true,
                         isHighlighted: slot.id == highlightedSlotID,
                         interactions: interactions))
                     // The modifier makes a new element, which drops the text's own label.
@@ -532,6 +542,7 @@ public struct PageView: View {
                         pageInsetX: insetX,
                         pageInsetY: insetY,
                         neighbors: neighbors,
+                        isLocked: slot.isUserLocked == true,
                         onPreview: { newFrame in
                             if let newFrame { previewFrame = (slot.id, newFrame) }
                             else { previewFrame = nil }

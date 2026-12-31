@@ -360,9 +360,10 @@ public final class BookEditorModel {
         guard let slotID else { return }
         let pageSize = pageSize
         let preset = preset
+        let isFirst = photoSlot(slotID)?.photoID == nil
         apply {
             EditMutations.assignPhoto(in: &$0, photoID: photoID, toSlot: slotID, pageSize: pageSize)
-            EditMutations.layOutPhotoPlace(in: &$0, slotID: slotID, engine: self.engine, preset: preset)
+            if isFirst { EditMutations.layOutPhotoPlace(in: &$0, slotID: slotID, engine: self.engine, preset: preset) }
         }
         // A new layout has new places: stay on the photo.
         if photoSlot(slotID) == nil { reselectPhoto(photoID) }
@@ -467,6 +468,7 @@ public final class BookEditorModel {
     // MARK: Text
 
     public func beginTextEditing(_ slotID: UUID) {
+        guard textSlot(slotID)?.isUserLocked != true else { return }
         textEditingContext = textEditorContext(forSlot: slotID)
     }
 
@@ -606,7 +608,7 @@ public final class BookEditorModel {
         EditMutations.templatePages(of: template, for: document.book, engine: engine, preset: preset, contentsTitle: contentsTitle)
     }
 
-    /// Puts a place for a photo on an empty page, and waits for a photo from the tray.
+    /// Puts a place for one more photo on a page, and waits for a photo from the tray.
     public func addPhotoPlace(toPageID pageID: UUID, withText: Bool) {
         let slotID = UUID(), preset = preset
         apply { EditMutations.addPhotoPlace(in: &$0, pageID: pageID, slotID: slotID, withText: withText, engine: self.engine, preset: preset) }
@@ -617,10 +619,20 @@ public final class BookEditorModel {
         beginReplaceSelectedPhoto()
     }
 
+    /// Adds a text box to a page and selects it; photos make room for it.
+    public func addTextPlace(toPageID pageID: UUID) {
+        let newID = UUID(), preset = preset
+        apply { EditMutations.addTextPlace(in: &$0, pageID: pageID, id: newID, engine: self.engine, preset: preset) }
+        guard textSlot(newID) != nil else { return }
+        selectPage(pageID)
+        selectedSlotID = nil
+        selectedTextSlotID = newID
+    }
+
     /// True when the selected page's text is longer than its box.
     public var canContinueSelectedPageText: Bool {
         guard let page = document.book.pages.first(where: { $0.id == selectedPageID }), !page.isLocked,
-              let slot = page.textSlots.first(where: \.isBody) else { return false }
+              let slot = page.textSlots.first(where: \.isBody), slot.isUserLocked != true else { return false }
         return TextMeasure.fittingLength(of: slot, trimSize: preset.trimSize, style: document.book.style)
             < (slot.text.string as NSString).length
     }
@@ -685,7 +697,7 @@ public final class BookEditorModel {
     }
 
     public var canSetSelectedTextRole: Bool {
-        selectedTextSlotID.flatMap(textSlot).map { $0.isContents != true } ?? false
+        selectedTextSlotID.flatMap(textSlot).map { $0.isContents != true && $0.isUserLocked != true } ?? false
     }
 
     public func setSelectedTextRole(_ role: TextRole) {
@@ -740,7 +752,7 @@ public final class BookEditorModel {
 
     /// Re-lays the selected page around text, keeping its photos and text.
     public func applyTextLayout(_ candidate: LayoutCandidate) {
-        guard let pageID = selectedPageID else { return }
+        guard let pageID = selectedPageID, !selectedPageHasLockedText else { return }
         applyAlternative(candidate, to: pageID)
     }
 
@@ -769,13 +781,18 @@ public final class BookEditorModel {
 
     /// Delete the selected text box and clear text selection.
     public func removeSelectedTextSlot() {
-        guard let slotID = selectedTextSlotID else { return }
+        guard let slotID = selectedTextSlotID, !selectedTextSlotIsLocked else { return }
         apply { EditMutations.removeTextSlot(in: &$0, slotID: slotID) }
         selectedTextSlotID = nil
     }
 
+    /// A locked text keeps its place, so its page can't be laid out anew.
+    public var selectedPageHasLockedText: Bool {
+        document.book.pages.contains { $0.id == selectedPageID && $0.hasUserLockedText }
+    }
+
     public var selectedTextSlotIsLocked: Bool {
-        textSlot(selectedTextSlotID)?.isLocked ?? false
+        textSlot(selectedTextSlotID)?.isUserLocked == true
     }
 
     public func toggleSelectedTextSlotLock() {
@@ -1043,33 +1060,33 @@ public final class BookEditorModel {
         apply { $0 = self.engine.reshuffle($0, scope: .page(pageID), preset: preset, seed: seed) }
     }
 
-    /// Whether the selected page has a genuinely different layout available.
-    /// Covers and locked pages deliberately report false instead of exposing
-    /// an action that the engine will silently ignore.
-    public var canTryAnotherSelectedLayout: Bool {
-        guard let pageID = selectedPageID,
-              let page = document.book.pages.first(where: { $0.id == pageID }),
-              page.role == .standard, !page.isLocked,
-              page.photoSlots.allSatisfy({ !$0.isLocked }),
-              page.textSlots.allSatisfy({ !$0.isLocked }) else { return false }
-        if page.spreadID != nil {
-            return spreadTemplateOptions.contains { .template(id: $0.id) != page.origin }
-        }
-        return alternativeCandidates.contains { $0.origin != page.origin }
+    /// Whether the selected page can go to another layout. Covers, locked and
+    /// empty pages report false instead of exposing an action that does nothing.
+    public var canTryAnotherSelectedLayout: Bool { selectedPageID.map(canShuffleLayout(of:)) ?? false }
+
+    /// The same for any page. Two-page layouts exist for a few photo counts only.
+    public func canShuffleLayout(of pageID: UUID) -> Bool {
+        guard let page = document.book.pages.first(where: { $0.id == pageID }), page.canShuffleLayout else { return false }
+        guard let spreadID = page.spreadID else { return true }
+        return engine.spreadLayoutOptions(for: spreadID, in: document.book, preset: preset).contains { .template(id: $0.id) != page.origin }
     }
 
-    /// Applies the next visibly different stable candidate. Unlike a random
-    /// reshuffle this cannot accidentally reproduce the current layout.
+    /// Applies the next visibly different layout. Unlike a random reshuffle
+    /// this cannot accidentally reproduce the current one.
     public func tryAnotherSelectedLayout() {
-        guard canTryAnotherSelectedLayout,
-              let pageID = selectedPageID,
-              let page = document.book.pages.first(where: { $0.id == pageID }) else { return }
-        if page.spreadID != nil,
-           let next = spreadTemplateOptions.first(where: { .template(id: $0.id) != page.origin }) {
-            applySpreadTemplate(next.id)
-        } else if let next = alternativeCandidates.first(where: { $0.origin != page.origin }) {
-            applyAlternative(next, to: pageID)
+        guard canTryAnotherSelectedLayout, let pageID = selectedPageID else { return }
+        let preset = preset
+        deselectSlots()
+        apply {
+            EditMutations.shuffleLayout(in: &$0, pageID: pageID, engine: self.engine, preset: preset, height: self.textHeight($0.style))
+            self.fitText(in: &$0, pageID: pageID, movesPhotos: false)
         }
+    }
+
+    /// `tryAnotherSelectedLayout` for a page that need not be selected yet.
+    public func shuffleLayout(of pageID: UUID) {
+        selectPage(pageID)
+        tryAnotherSelectedLayout()
     }
 
     // MARK: Per-page density stepper (Phase B)

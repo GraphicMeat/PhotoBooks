@@ -46,6 +46,51 @@ import PhotoBookCore
         #expect(decoded == original)
     }
 
+    /// Going through the units and back leaves the typed number as it was.
+    @Test func sizeUnitsConvertWithoutDrift() {
+        for (typed, unit) in [(23.0, SizeUnit.cm), (21.5, .cm), (8.25, .inch), (8.125, .inch), (227.5, .mm)] {
+            var value = typed
+            var current = unit
+            for next in [SizeUnit.inch, .mm, .cm, .inch, unit] {
+                value = next.value(current.inches(value))
+                current = next
+            }
+            #expect(abs(value - typed) < 0.0001)
+        }
+        #expect(SizeUnit.mm.value(SizeUnit.cm.inches(23)) == 230)
+        #expect(SizeUnit.inch.value(SizeUnit.cm.inches(23)) == 9.055118)
+    }
+
+    /// A saved size has its inches rounded; the fields still show what was typed.
+    @Test func aSavedSizeReadsAsTyped() throws {
+        let trim = try #require(PresetLibrary.custom(SizeInches(width: 23 / 2.54, height: 27 / 2.54))).trimSize
+        func shown(_ unit: SizeUnit) -> [String] {
+            [trim.width, trim.height].map { unit.value($0).formatted(unit.fieldFormat.locale(Locale(identifier: "en_US"))) }
+        }
+        #expect(shown(.cm) == ["23", "27"])
+        #expect(shown(.mm) == ["230", "270"])
+        #expect(shown(.inch) == ["9.055", "10.63"])
+    }
+
+    /// The limits as shown are sizes the app takes, in every unit.
+    @Test func shownSizeLimitsAreAccepted() {
+        #expect(SizeUnit.cm.limits == 10.2...50.8)
+        #expect(SizeUnit.mm.limits == 102...508)
+        #expect(SizeUnit.inch.limits == 4...20)
+        for unit in SizeUnit.allCases {
+            let low = unit.inches(unit.limits.lowerBound), high = unit.inches(unit.limits.upperBound)
+            #expect(PresetLibrary.custom(SizeInches(width: low, height: high)) != nil)
+        }
+    }
+
+    @Test func sizeUnitLabels() {
+        let size = SizeInches(width: 8.25, height: 11)
+        let us = Locale(identifier: "en_US")
+        #expect(SizeUnit.inch.label(size, locale: us) == "8.25 × 11 in")
+        #expect(SizeUnit.cm.label(size, locale: us) == "20.96 × 27.94 cm")
+        #expect(SizeUnit.mm.label(size, locale: Locale(identifier: "de_DE")) == "209,55 × 279,4 mm")
+    }
+
     @Test func inchLabelFormatsWholeAndFractional() {
         #expect(SizeInches(width: 7, height: 7).inchLabel == "7×7 in")
         #expect(SizeInches(width: 10, height: 8).inchLabel == "10×8 in")
