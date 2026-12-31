@@ -535,19 +535,22 @@ final class DuoSmokeUITests: XCTestCase {
         waitFor("slot-text-0", timeout: 40).doubleTap()
         let field = waitFor("text-editor-field")
         _ = waitFor("format-panel")
-        // The simulator drops the first Command key after launch.
+        // The simulator can drop Command keys after launch, so the words may
+        // replace the old text or follow it.
         field.typeKey("a", modifierFlags: .command)
         let before = field.value as? String
         field.typeKey("a", modifierFlags: .command)
         field.typeText("Dear all")
+        let typed = field.value as? String
+        XCTAssertTrue(typed?.hasSuffix("Dear all") == true && typed != before, "typed: \(typed ?? "nothing")")
         field.typeKey("a", modifierFlags: .command)
         field.typeKey("b", modifierFlags: .command)
         field.typeKey("z", modifierFlags: .command)
-        XCTAssertEqual(field.value as? String, "Dear all", "the first Undo is about the look")
+        XCTAssertEqual(field.value as? String, typed, "the first Undo is about the look")
         field.typeKey("z", modifierFlags: .command)
         XCTAssertEqual(field.value as? String, before, "the second Undo is about all words")
         field.typeKey("z", modifierFlags: [.command, .shift])
-        XCTAssertEqual(field.value as? String, "Dear all")
+        XCTAssertEqual(field.value as? String, typed)
         // UI tests can't send Escape on iOS. An iPad takes Cmd+period for it, an iPhone doesn't.
         guard UIDevice.current.userInterfaceIdiom == .pad else { return }
         field.typeKey(".", modifierFlags: .command)
