@@ -200,7 +200,7 @@ final class DuoSmokeUITests: XCTestCase {
         tap("setup-shape-continue")
         _ = waitFor("setup-format-continue")
         app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'preset-'")).firstMatch.tap()
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'preset-' AND identifier != 'preset-custom'")).firstMatch.tap()
         checkpoint("06-setup-format")
         tap("setup-format-continue")
         _ = waitFor("setup-create-book")
