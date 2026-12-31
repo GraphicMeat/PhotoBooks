@@ -5850,7 +5850,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "现在为你的 %@ 选择实际尺寸"
+            "value": "现在为你的%@选择实际尺寸"
           }
         }
       }
