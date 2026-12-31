@@ -1,3 +1,6 @@
 Generated with the built-in image generation tool, using the light icon as the edit target.
 
 Edit this exact PhotoBooks icon to make its dark appearance counterpart. Preserve the exact book geometry, position, scale, perspective, cloth texture, page block, framed alpine sunset photograph and orange ribbon. Change the bright background to a rich midnight navy/near-black subtle gradient, with a restrained blue pool of light behind the book. Make the cobalt cloth slightly deeper navy-blue with luminous blue edge highlights so the silhouette stays readable against the dark backdrop. Gently dim the ivory pages and white photograph frame to warm ivory. Keep the photograph's warm sunset glow and vivid turquoise water recognizable, with a slightly duskier exposure. Premium polished dimensional app icon. Full-bleed opaque square artwork, no added rounded outer tile, no text, no extra objects. This is a carefully matched dark version, not a new composition.
+
+Aurora edition: isolate the sapphire blue sunset book and orange ribbon on transparent alpha using built-in image generation. Preserve the angle, margins, ivory pages and alpine photograph.
+Composite the 1230 px book with a soft shadow (38%, sigma 20) on a 1300 px square Shepard gradient. Color stops: (100,50) #85EADF, (1290,180) #6584F8, (30,1080) #8671EE, (1225,1270) #482498. Center with offset +10+10.
