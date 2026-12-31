@@ -91,7 +91,7 @@ extension EditMutations {
             // Without text, no thin row of tiny photos on an empty page.
             func area(_ layout: LayoutCandidate) -> Double { layout.photoSlotFrames.reduce(0) { $0 + $1.width * $1.height } }
             let largest = layouts.map(area).max() ?? 0
-            let distinct = layouts.filter { usesTextLayout || area($0) >= largest / 2 }.reduce(into: [LayoutCandidate]()) { result, layout in
+            let distinct = layouts.filter { usesTextLayout || area($0) >= largest * 0.4 }.reduce(into: [LayoutCandidate]()) { result, layout in
                 if !result.contains(where: { looksLike($0, layout.photoSlotFrames, layout.textRoles) }) { result.append(layout) }
             }
             let current = distinct.firstIndex { looksLike($0, page.photoSlots.map(\.frame), roles) }

@@ -171,7 +171,7 @@ import Testing
                 shuffle(&book)
                 areas.append(book.pages[1].photoSlots.reduce(0) { $0 + $1.frame.width * $1.frame.height })
             }
-            #expect(areas.min()! >= areas.max()! / 2, "\(n) photos")
+            #expect(areas.min()! >= areas.max()! * 0.4, "\(n) photos")
             #expect(Set(areas).count > 2, "\(n) photos")
         }
     }
