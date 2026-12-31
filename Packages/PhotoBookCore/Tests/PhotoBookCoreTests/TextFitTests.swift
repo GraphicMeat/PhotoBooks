@@ -165,6 +165,30 @@ import Testing
         #expect(points(page) == points(before))
     }
 
+    @Test func nothingFollowsTheTextOfAPageWithALockedText() throws {
+        var page = Page(origin: .template(id: "x"), textSlots: [
+            TextSlot(frame: .full, text: StyledText(string: "A few words", pointSizeFactor: 0.09), isTopAligned: true)])
+        let json = String(decoding: try JSONEncoder().encode(page), as: UTF8.self)
+        #expect(!json.contains("isUserLocked"))
+        page.textSlots[0].isUserLocked = true
+        #expect(try JSONDecoder().decode(Page.self, from: JSONEncoder().encode(page)) == page)
+        let before = page
+        page.fitTextSize(pageSize: preset.trimSize, style: .standard, height: height)
+        #expect(page == before)
+
+        // A longer title doesn't push a locked text down.
+        page.textSlots[0].frame = NormRect(x: 0.1, y: 0.2, width: 0.8, height: 0.7)
+        page.textSlots.insert(TextSlot(frame: NormRect(x: 0.1, y: 0.1, width: 0.8, height: 0.09),
+                                       text: StyledText(string: "A title much too long for only one line", pointSizeFactor: 0.08),
+                                       isTopAligned: true, isTitle: true), at: 0)
+        let titled = page
+        page.fitTitle(pageSize: preset.trimSize)
+        #expect(page == titled)
+        page.textSlots[1].isUserLocked = nil
+        page.fitTitle(pageSize: preset.trimSize)
+        #expect(page.textSlots[1].frame.y > 0.2)
+    }
+
     @Test func fitsTextSurvivesSavingAndOldBooksHaveIt() throws {
         var page = Page(origin: .template(id: "x"))
         #expect(!String(decoding: try JSONEncoder().encode(page), as: UTF8.self).contains("fitsText"))

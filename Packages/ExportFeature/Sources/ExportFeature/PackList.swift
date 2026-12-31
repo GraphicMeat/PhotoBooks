@@ -1,3 +1,4 @@
+import AppSupport
 import Credits
 import SwiftUI
 
@@ -208,9 +209,7 @@ private struct PackCardStyle: ButtonStyle {
             configuration.label
                 .background(.quaternary.opacity(hovering && isEnabled ? 0.9 : 0.5), in: shape)
                 .contentShape(shape)
-                #if os(macOS)
-                .contentShape(.focusEffect, shape)
-                #endif
+                .focusRingShape(shape)
                 .opacity(isEnabled ? 1 : 0.5)
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.12), value: configuration.isPressed)

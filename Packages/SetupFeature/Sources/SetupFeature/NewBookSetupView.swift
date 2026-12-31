@@ -60,6 +60,7 @@ public struct NewBookSetupView: View {
     @State private var activeProvider: (any PhotoProvider)?
     @State private var analysisDone = 0
     @State private var analysisTotal = 0
+    @AppStorage(SizeUnit.key) private var sizeUnit = SizeUnit.regional
     @State private var selectedPreset: PrintPreset?
     @State private var selectedAspectClass: AspectClass?
     @State private var subfolderModel: SubfolderSelectionModel?
@@ -246,6 +247,7 @@ public struct NewBookSetupView: View {
         .frame(minWidth: 220, maxWidth: 260, minHeight: 190, alignment: .topLeading)
         .background(.background, in: RoundedRectangle(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).stroke(Color.secondary.opacity(0.18)) }
+        .focusRingShape(.rect(cornerRadius: 16))
         .shadow(color: .black.opacity(0.05), radius: 12, y: 5)
     }
 
@@ -475,10 +477,15 @@ public struct NewBookSetupView: View {
         .padding(28)
     }
 
+    /// A size the user typed reads in the unit they typed it in.
+    private func name(of preset: PrintPreset) -> String {
+        preset.isCustom ? sizeUnit.label(preset.trimSize) : preset.displayName
+    }
+
     private var bookFormatStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             setupHeader(step: 4, title: String(localized: "Choose a book size", bundle: .module),
-                        subtitle: String(localized: "Now choose the physical scale of your \(selectedAspectClass?.displayTitle.lowercased() ?? String(localized: "book", bundle: .module))", bundle: .module)) {
+                        subtitle: String(localized: "Now choose the physical scale of your \(String(localized: "book", bundle: .module))", bundle: .module)) {
                 step = .bookShape
             }
             ScrollView {
@@ -491,6 +498,8 @@ public struct NewBookSetupView: View {
                     CustomSizeCard(current: selectedPreset?.isCustom == true ? selectedPreset : nil) {
                         selectedPreset = $0
                         selectedAspectClass = $0.aspectClass
+                        // The sheet's button already said yes to the size.
+                        step = .style
                     }
                     ForEach(PresetLibrary.all().filter { $0.aspectClass == selectedAspectClass }) { preset in
                         Button {
@@ -511,7 +520,7 @@ public struct NewBookSetupView: View {
             .roomForFocusRing()
             HStack {
                 if let selectedPreset {
-                    Text("\(selectedPreset.displayName) selected", bundle: .module)
+                    Text("\(name(of: selectedPreset)) selected", bundle: .module)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -575,7 +584,7 @@ public struct NewBookSetupView: View {
     private var createBar: some View {
         HStack {
             if let selectedPreset {
-                Text("\(selectedPreset.displayName) · \(template?.name ?? edgeStyleDefault.title)", bundle: .module)
+                Text("\(name(of: selectedPreset)) · \(template?.name ?? edgeStyleDefault.title)", bundle: .module)
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -649,6 +658,7 @@ public struct NewBookSetupView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .contentShape(.capsule)
+            .focusRingShape(.capsule)
             .overlay { Capsule().stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: isSelected ? 2 : 1) }
         }
         .buttonStyle(.plain)
@@ -777,7 +787,7 @@ public struct NewBookSetupView: View {
                 generated.photoLibrary.append(contentsOf: unselected)
                 return generated
             }.value
-            document.mutate({ $0 = book }, undoManager: undoManager)
+            document.create(book, undoManager: undoManager)
             // ContentView observes the document: pages are no longer empty,
             // so the setup flow is dismissed in favor of the browser.
         }
@@ -872,6 +882,7 @@ private struct BookShapeCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 210)
         .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .focusRingShape(.rect(cornerRadius: 16))
         .overlay {
             RoundedRectangle(cornerRadius: 16)
                 .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(isHovered ? 0.34 : 0.18),
@@ -991,6 +1002,7 @@ private struct EmphasisCard: View {
         }
         .padding(10)
         .background(.background, in: RoundedRectangle(cornerRadius: 12))
+        .focusRingShape(.rect(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.18),
@@ -1022,6 +1034,7 @@ private struct EdgeStyleCard: View {
         }
         .padding(10)
         .background(.background, in: RoundedRectangle(cornerRadius: 12))
+        .focusRingShape(.rect(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.18),
@@ -1122,6 +1135,7 @@ struct ProviderThumbnailCell: View {
                     .shadow(color: .black.opacity(0.35), radius: 3)
                     .padding(8)
             }
+            .focusRingShape(.rect(cornerRadius: 10))
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
                     .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 3)

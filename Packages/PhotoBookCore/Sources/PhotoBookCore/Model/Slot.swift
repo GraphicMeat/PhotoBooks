@@ -137,7 +137,11 @@ public struct TextSlot: Codable, Equatable, Sendable, Identifiable {
     public var id: UUID
     public var frame: NormRect
     public var text: StyledText
+    /// Set on all text the user or a design wrote: the engine leaves it alone.
     public var isLocked: Bool
+    /// True while the user has locked the box: nothing about it can be
+    /// changed. Absent in JSON → nil (back-compat).
+    public var isUserLocked: Bool?
     /// True for the text of a text layout, which starts at the top of its box. `nil` = centered
     /// top to bottom, the caption look. Absent in JSON → nil (back-compat).
     public var isTopAligned: Bool?

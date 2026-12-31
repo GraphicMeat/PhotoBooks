@@ -113,7 +113,6 @@ public struct CoverSheetView<Front: View>: View {
                             }
                     }
                     .buttonStyle(.plain)
-                    .focusEffectDisabled()
                     .onHover { spineHovered = $0 }
                     .help(editTitleHelp)
                     .accessibilityIdentifier("cover-spine-edit")

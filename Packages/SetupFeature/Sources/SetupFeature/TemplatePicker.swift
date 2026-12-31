@@ -124,6 +124,7 @@ public struct TemplatePicker: View {
             }
             .padding(8)
             .background(.background, in: RoundedRectangle(cornerRadius: 12))
+            .focusRingShape(.rect(cornerRadius: 12))
             .overlay {
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.18), lineWidth: isSelected ? 2 : 1)

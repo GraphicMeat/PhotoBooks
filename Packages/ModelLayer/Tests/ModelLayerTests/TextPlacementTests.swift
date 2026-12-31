@@ -26,9 +26,33 @@ import Testing
         #expect(model.selectedTextSlotID == newID)
         #expect(model.selectedSlotID == nil)
         #expect(model.textEditingContext == nil)
-        #expect(model.selectedTextSlotIsLocked)
-        model.toggleSelectedTextSlotLock()
         #expect(!model.selectedTextSlotIsLocked)
+    }
+
+    @Test func aLockedTextOpensNoEditorAndStays() throws {
+        let (model, _) = makeModel()
+        model.addTextSlot(toPageID: EditMutationsTests.page1ID)
+        let id = try #require(model.selectedTextSlotID)
+        #expect(model.canSetSelectedTextRole)
+        model.toggleSelectedTextSlotLock()
+        #expect(model.selectedTextSlotIsLocked)
+        #expect(!model.canSetSelectedTextRole)
+        model.beginTextEditing(id)
+        #expect(model.textEditingContext == nil)
+        // Still shown, so the page doesn't jump, but they do nothing.
+        let locked = model.book
+        #expect(model.selectedPageHasLockedText)
+        model.applyTextLayout(try #require(model.textLayoutOptions.first))
+        #expect(model.book == locked)
+        model.removeSelectedTextSlot()
+        #expect(model.selectedTextSlotID == id)
+        #expect(model.book.pages[1].textSlots.contains { $0.id == id })
+
+        model.toggleSelectedTextSlotLock()
+        model.beginTextEditing(id)
+        #expect(model.textEditingContext != nil)
+        model.removeSelectedTextSlot()
+        #expect(model.selectedTextSlotID == nil)
     }
 
     /// Sample text of a template: the editor opens empty, and closing it empty keeps the sample.

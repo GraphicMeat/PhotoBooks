@@ -12,6 +12,8 @@ struct TextSlotManipulationHandles: View {
     let pageInsetX: Double
     let pageInsetY: Double
     let neighbors: [NormRect]
+    /// Taps still work, but the box can't be moved or resized.
+    let isLocked: Bool
     let onPreview: (NormRect?) -> Void
     let onCommit: (NormRect) -> Void
     /// Taps on the selected slot: this overlay covers it, and on iPhone and
@@ -37,8 +39,10 @@ struct TextSlotManipulationHandles: View {
                     TapGesture(count: 2).onEnded { onDoubleTap() },
                     TapGesture().onEnded { onTap() })))
 
-            ForEach(SlotCorner.allCases, id: \.self) { corner in
-                handle(at: corner, slotRect: rect)
+            if !isLocked {
+                ForEach(SlotCorner.allCases, id: \.self) { corner in
+                    handle(at: corner, slotRect: rect)
+                }
             }
         }
         .frame(width: renderSize.width, height: renderSize.height, alignment: .topLeading)
@@ -66,7 +70,7 @@ struct TextSlotManipulationHandles: View {
     }
 
     private func moveGesture() -> some Gesture {
-        DragGesture(minimumDistance: 6)
+        DragGesture(minimumDistance: isLocked ? .infinity : 6)
             .onChanged { value in
                 if dragStartFrame == nil { dragStartFrame = frame }
                 let base = dragStartFrame ?? frame

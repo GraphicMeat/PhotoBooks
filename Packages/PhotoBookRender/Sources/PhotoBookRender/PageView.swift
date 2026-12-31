@@ -53,6 +53,8 @@ struct PhotoSlotContent: View {
     let isHighlighted: Bool
     var isReplaceSource: Bool = false
     var hidesEmpty = false
+    /// The side where the photo goes on over the fold; its outline stays open there.
+    var foldEdge: HorizontalEdge?
 
     var body: some View {
         ZStack {
@@ -95,7 +97,10 @@ struct PhotoSlotContent: View {
         .frame(width: size.width, height: size.height)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .overlay {
-            if isReplaceSource {
+            if let foldEdge, isReplaceSource || isHighlighted {
+                HalfOutline(foldEdge: foldEdge)
+                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: isReplaceSource ? [6, 4] : []))
+            } else if isReplaceSource {
                 RoundedRectangle(cornerRadius: cornerRadius)
                     .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [6, 4]))
             } else if isHighlighted {
@@ -109,6 +114,21 @@ struct PhotoSlotContent: View {
         // clips pixels, not hits — an opaque, gesture-less `Image` would otherwise
         // swallow clicks meant for whatever it overhangs (the neighbouring cover panel).
         .allowsHitTesting(false)
+    }
+}
+
+/// Three sides of a rectangle, open at the fold: with the other half's outline
+/// it goes once around the whole photo.
+private struct HalfOutline: Shape {
+    let foldEdge: HorizontalEdge
+
+    func path(in rect: CGRect) -> Path {
+        let fold = foldEdge == .leading ? rect.minX : rect.maxX
+        let outer = foldEdge == .leading ? rect.maxX : rect.minX
+        return Path {
+            $0.addLines([CGPoint(x: fold, y: rect.minY), CGPoint(x: outer, y: rect.minY),
+                         CGPoint(x: outer, y: rect.maxY), CGPoint(x: fold, y: rect.maxY)])
+        }
     }
 }
 
@@ -241,6 +261,7 @@ struct AsyncPhotoSlotView: View {
     let isHighlighted: Bool
     var isReplaceSource: Bool = false
     var hidesEmpty = false
+    var foldEdge: HorizontalEdge?
 
     @State private var loadedImage: CGImage?
     @State private var loadFailed = false
@@ -266,7 +287,7 @@ struct AsyncPhotoSlotView: View {
         let pixelSize = SlotGeometry.thumbnailPixelSize(for: size)
         PhotoSlotContent(state: displayState(pixelSize: pixelSize), crop: slot.crop, size: size,
                          cornerRadius: cornerRadius, isHighlighted: isHighlighted,
-                         isReplaceSource: isReplaceSource, hidesEmpty: hidesEmpty)
+                         isReplaceSource: isReplaceSource, hidesEmpty: hidesEmpty, foldEdge: foldEdge)
             .task(id: LoadKey(photoID: slot.photoID, pixelSize: pixelSize)) {
                 loadedImage = nil
                 loadFailed = false
@@ -318,8 +339,7 @@ struct SlotEditingModifier: ViewModifier {
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    // Text locks by itself once written; its action row shows the lock.
-                    if isLocked, kind == .photo {
+                    if isLocked {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 11))
                             .foregroundStyle(.white)
@@ -400,6 +420,9 @@ public struct PageView: View {
     public var body: some View {
         let refByID = Dictionary(book.photoLibrary.map { ($0.id, $0) },
                                  uniquingKeysWith: { first, _ in first })
+        // Both halves of a photo across the fold.
+        let highlighted = highlightedSlotID.map(book.photoSlotIDs(with:)) ?? []
+        let replaced = replaceSourceSlotID.map(book.photoSlotIDs(with:)) ?? []
         GeometryReader { proxy in
             PageLayoutView(page: page, style: book.style, background: book.backgroundHex(of: page), renderSize: proxy.size) { slot, rect, radius in
                 let effectiveFrame = (previewFrame?.slotID == slot.id) ? previewFrame!.frame : slot.frame
@@ -410,15 +433,28 @@ public struct PageView: View {
                     imageStore: imageStore,
                     size: effectiveRect.size,
                     cornerRadius: radius,
-                    isHighlighted: slot.id == highlightedSlotID,
-                    isReplaceSource: slot.id == replaceSourceSlotID,
-                    hidesEmpty: book.hidesEmptySlots(of: page)
+                    isHighlighted: highlighted.contains(slot.id),
+                    isReplaceSource: replaced.contains(slot.id),
+                    hidesEmpty: book.hidesEmptySlots(of: page),
+                    foldEdge: [highlighted, replaced].contains { $0.count == 2 && $0.contains(slot.id) }
+                        ? (page.half == .left ? .trailing : .leading) : nil
                 )
+                .overlay {
+                    // Screen only: says that the gray box waits for a photo.
+                    if interactions != nil, slot.photoID == nil, !book.hidesEmptySlots(of: page) {
+                        Image(systemName: "photo.badge.plus")
+                            .font(.system(size: max(10, min(36, min(effectiveRect.width, effectiveRect.height) * 0.3))))
+                            .foregroundStyle(.gray)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .modifier(SlotEditingModifier(
                     slotID: slot.id, kind: .photo,
                     index: page.photoSlots.firstIndex(where: { $0.id == slot.id }) ?? 0,
                     identifierPrefix: slotIdentifierPrefix,
-                    isLocked: slot.isLocked,
+                    // An empty place shows its photo symbol; the lock there says nothing.
+                    isLocked: slot.isLocked && slot.photoID != nil,
                     isHighlighted: slot.id == highlightedSlotID,
                     interactions: interactions))
                 .anchorPreference(key: SelectedSlotBoundsKey.self, value: .bounds) {
@@ -445,7 +481,7 @@ public struct PageView: View {
                         slotID: slot.id, kind: .text,
                         index: page.textSlots.firstIndex(where: { $0.id == slot.id }) ?? 0,
                         identifierPrefix: slotIdentifierPrefix,
-                        isLocked: slot.isLocked,
+                        isLocked: slot.isUserLocked == true,
                         isHighlighted: slot.id == highlightedSlotID,
                         interactions: interactions))
                     // The modifier makes a new element, which drops the text's own label.
@@ -457,7 +493,8 @@ public struct PageView: View {
             }
             .overlay { PageNumberView(page: page, book: book, renderSize: proxy.size) }
             .overlay {
-                if let interactions,
+                // Moving one half alone would tear a photo across the fold.
+                if let interactions, highlighted.count == 1,
                    let slot = page.photoSlots.first(where: { $0.id == highlightedSlotID }) {
                     let live = (previewFrame?.slotID == slot.id) ? previewFrame!.frame : slot.frame
                     let aspect = preset.trimSize.aspectRatio      // width / height
@@ -505,6 +542,7 @@ public struct PageView: View {
                         pageInsetX: insetX,
                         pageInsetY: insetY,
                         neighbors: neighbors,
+                        isLocked: slot.isUserLocked == true,
                         onPreview: { newFrame in
                             if let newFrame { previewFrame = (slot.id, newFrame) }
                             else { previewFrame = nil }
