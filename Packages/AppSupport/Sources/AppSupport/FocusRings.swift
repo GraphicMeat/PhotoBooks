@@ -36,8 +36,26 @@ final class FocusRingVisibility {
 
     init() {
         NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
-            MainActor.assumeIsolated { self.update(for: event) }
-            return event
+            MainActor.assumeIsolated {
+                let was = self.isVisible
+                self.update(for: event)
+                guard self.isVisible, !was else { return event }
+                switch ProcessInfo.processInfo.environment["RING_FIX"] {
+                case "flush":
+                    NSApp.windows.forEach { $0.contentView?.layoutSubtreeIfNeeded() }
+                    CATransaction.flush()
+                case "repost":
+                    NSApp.postEvent(event, atStart: true)
+                    return nil
+                case "nested":
+                    RunLoop.current.run(mode: .default, before: .now)
+                case "async":
+                    DispatchQueue.main.async { NSApp.postEvent(event, atStart: true) }
+                    return nil
+                default: break
+                }
+                return event
+            }
         }
     }
 
