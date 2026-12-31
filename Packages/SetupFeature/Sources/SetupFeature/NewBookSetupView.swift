@@ -247,6 +247,7 @@ public struct NewBookSetupView: View {
         .frame(minWidth: 220, maxWidth: 260, minHeight: 190, alignment: .topLeading)
         .background(.background, in: RoundedRectangle(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).stroke(Color.secondary.opacity(0.18)) }
+        .focusRingShape(.rect(cornerRadius: 16))
         .shadow(color: .black.opacity(0.05), radius: 12, y: 5)
     }
 
@@ -428,8 +429,10 @@ public struct NewBookSetupView: View {
     @State private var template: StarterTemplate?
     /// Page color of a book without a design, which has its own.
     @State private var pageColorHex = BookStyle.standard.backgroundColorHex
-    /// The sheet of the card just picked: a design's pages, or what Automatic offers.
-    @State private var showsDesign = false
+    /// The pages of the design just picked, over the grid of designs.
+    @State private var showsDesignPages = false
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var showsAutomaticOptions = false
 
     private var bookShapeStep: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -482,7 +485,7 @@ public struct NewBookSetupView: View {
     private var bookFormatStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             setupHeader(step: 4, title: String(localized: "Choose a book size", bundle: .module),
-                        subtitle: String(localized: "Now choose the physical scale of your \(selectedAspectClass?.displayTitle.lowercased() ?? String(localized: "book", bundle: .module))", bundle: .module)) {
+                        subtitle: String(localized: "Now choose the physical scale of your \(String(localized: "book", bundle: .module))", bundle: .module)) {
                 step = .bookShape
             }
             ScrollView {
@@ -539,41 +542,64 @@ public struct NewBookSetupView: View {
     }
 
     private var styleStep: some View {
+        ZStack {
+            // Stays below, so it keeps its place and kind of design.
+            designGrid
+                .opacity(showsDesignPages ? 0 : 1)
+                .disabled(showsDesignPages)
+                .accessibilityHidden(showsDesignPages)
+            if showsDesignPages, let template, let selectedPreset {
+                VStack(alignment: .leading, spacing: 16) {
+                    setupHeader(step: 5, title: template.name,
+                                // A phone needs the room for the pages.
+                                subtitle: horizontalSizeClass == .compact ? ""
+                                    : String(localized: "Your photos, with sample text you can change later.", bundle: .module)) {
+                        showsDesignPages = false
+                    }
+                    TemplateShowcase(template: template, title: bookTitle,
+                                     photos: availablePhotos.filter { selectedPhotoIDs.contains($0.id) },
+                                     preset: selectedPreset, photoOrder: photoOrder, providers: providers)
+                    createBar
+                }
+                .padding(28)
+            }
+        }
+        .sheet(isPresented: $showsAutomaticOptions) { automaticOptions }
+    }
+
+    private var designGrid: some View {
         VStack(alignment: .leading, spacing: 16) {
             setupHeader(step: 5, title: String(localized: "Choose a book design", bundle: .module),
                         subtitle: String(localized: "Let your photos shape the pages, or start from a finished design with sample text.", bundle: .module)) {
                 step = .bookFormat
             }
-            TemplatePicker(selection: $template, automaticColorHex: pageColorHex, photoOrder: $photoOrder) { showsDesign = true }
-            HStack {
-                if let selectedPreset {
-                    Text("\(name(of: selectedPreset)) · \(template?.name ?? edgeStyleDefault.title)", bundle: .module)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(String(localized: "Create my book", bundle: .module)) {
-                    if let selectedPreset { generate(with: selectedPreset) }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                // Keep the primary action on one line; the summary beside it
-                // wraps instead (it broke in two on the iPhone Duo's outer
-                // display).
-                .fixedSize()
-                .disabled(selectedPreset == nil)
-                .accessibilityIdentifier("setup-create-book")
+            TemplatePicker(selection: $template, automaticColorHex: pageColorHex, photoOrder: $photoOrder) {
+                if template == nil { showsAutomaticOptions = true } else { showsDesignPages = true }
             }
+            createBar
         }
         .padding(28)
-        .sheet(isPresented: $showsDesign) {
-            if let template, let selectedPreset {
-                TemplateShowcase(template: template, title: bookTitle,
-                                 photos: availablePhotos.filter { selectedPhotoIDs.contains($0.id) },
-                                 preset: selectedPreset, photoOrder: photoOrder, providers: providers)
-            } else {
-                automaticOptions
+    }
+
+    private var createBar: some View {
+        HStack {
+            if let selectedPreset {
+                Text("\(name(of: selectedPreset)) · \(template?.name ?? edgeStyleDefault.title)", bundle: .module)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
+            Spacer()
+            Button(String(localized: "Create my book", bundle: .module)) {
+                if let selectedPreset { generate(with: selectedPreset) }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            // Keep the primary action on one line; the summary beside it
+            // wraps instead (it broke in two on the iPhone Duo's outer
+            // display).
+            .fixedSize()
+            .disabled(selectedPreset == nil)
+            .accessibilityIdentifier("setup-create-book")
         }
     }
 
@@ -596,7 +622,7 @@ public struct NewBookSetupView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Done", bundle: .module)) { showsDesign = false }
+                    Button(String(localized: "Done", bundle: .module)) { showsAutomaticOptions = false }
                         .accessibilityIdentifier("setup-automatic-done")
                 }
             }
@@ -632,6 +658,7 @@ public struct NewBookSetupView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .contentShape(.capsule)
+            .focusRingShape(.capsule)
             .overlay { Capsule().stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: isSelected ? 2 : 1) }
         }
         .buttonStyle(.plain)
@@ -820,8 +847,10 @@ public struct NewBookSetupView: View {
                 .font(font)
                 .fixedSize(horizontal: !wraps, vertical: true)
                 .accessibilityIdentifier("setup-title")
-            Text(subtitle).font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if !subtitle.isEmpty {
+                Text(subtitle).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
@@ -853,6 +882,7 @@ private struct BookShapeCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 210)
         .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .focusRingShape(.rect(cornerRadius: 16))
         .overlay {
             RoundedRectangle(cornerRadius: 16)
                 .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(isHovered ? 0.34 : 0.18),
@@ -972,6 +1002,7 @@ private struct EmphasisCard: View {
         }
         .padding(10)
         .background(.background, in: RoundedRectangle(cornerRadius: 12))
+        .focusRingShape(.rect(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.18),
@@ -1003,6 +1034,7 @@ private struct EdgeStyleCard: View {
         }
         .padding(10)
         .background(.background, in: RoundedRectangle(cornerRadius: 12))
+        .focusRingShape(.rect(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.18),
@@ -1103,6 +1135,7 @@ struct ProviderThumbnailCell: View {
                     .shadow(color: .black.opacity(0.35), radius: 3)
                     .padding(8)
             }
+            .focusRingShape(.rect(cornerRadius: 10))
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
                     .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 3)

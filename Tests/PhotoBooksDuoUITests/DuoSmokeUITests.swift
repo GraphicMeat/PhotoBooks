@@ -82,6 +82,13 @@ final class DuoSmokeUITests: XCTestCase {
         }
     }
 
+    /// Kept even when the test passes.
+    private func attachScreen() {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
@@ -169,6 +176,115 @@ final class DuoSmokeUITests: XCTestCase {
             format: "identifier BEGINSWITH 'page-thumbnail-' OR identifier BEGINSWITH 'select-page-'"))
         expectation(for: NSPredicate(format: "count >= 3"), evaluatedWith: pages)
         waitForExpectations(timeout: 40)
+    }
+
+    @MainActor
+    private func turn(to orientation: UIDeviceOrientation) {
+        XCUIDevice.shared.orientation = orientation
+        let turned = expectation(for: NSPredicate { [app] _, _ in
+            let frame = app!.windows.firstMatch.frame
+            return (frame.width > frame.height) == orientation.isLandscape
+        }, evaluatedWith: nil)
+        wait(for: [turned], timeout: 10)
+        Thread.sleep(forTimeInterval: 1.5)      // a wrong page shows only after the turn
+    }
+
+    /// The large page is the one that the text below it names.
+    @MainActor
+    private func assertShowsDesignPage(_ number: Int, file: StaticString = #filePath, line: UInt = #line) {
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(waitFor("setup-design-all").label.hasPrefix("\(number) "), "page \(number) is named", file: file, line: line)
+        let pages = waitFor("setup-design-pages").frame, opening = waitFor("setup-design-opening-\(number - 1)").frame
+        XCTAssertEqual(opening.midX, pages.midX, accuracy: pages.width / 4, "page \(number) shows", file: file, line: line)
+    }
+
+    /// A picked design opens as a full view: small pages and an overview jump
+    /// to any page, Back returns to the designs, and the book starts from there.
+    @MainActor
+    func testDesignPagesOpenAsAView() throws {
+        try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        launch(["-ScreenshotSetupFixtureFolder", fixtures])
+        createDocumentFromBrowser()
+        _ = waitFor("curation-use-all", timeout: 40)
+        tap("curation-use-all")
+        tap("setup-shape-square")
+        tap("setup-shape-continue")
+        _ = waitFor("setup-format-continue")
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'preset-' AND identifier != 'preset-custom'")).firstMatch.tap()
+        tap("setup-format-continue")
+
+        // A design with a font notice, so a phone has to scroll to all of it.
+        let card = "setup-design-gala"
+        for _ in 0..<30 where !element(card).exists || element(card).frame.midY > element("setup-design-picker").frame.maxY - 20 {
+            let grid = element("setup-design-picker")
+            grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.05, thenDragTo: grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        let place = element(card).frame.midY
+        tap(card)
+        tap("setup-design-page-1")
+        XCTAssertTrue(waitFor("setup-design-all").label.hasPrefix("2 "), "a small page opens that page")
+        tap("setup-design-all")
+        _ = waitFor("setup-design-overview")
+        tap("setup-design-page-3")
+        XCTAssertTrue(waitFor("setup-design-all").label.hasPrefix("4 "), "the overview opens the picked page")
+        tap("setup-design-next")
+        XCTAssertTrue(waitFor("setup-design-all").label.hasPrefix("5 "))
+
+        tap("setup-back")
+        XCTAssertEqual(waitFor(card).frame.midY, place, accuracy: 2, "Back returns to the same place in the designs")
+        tap(card)
+
+        // Turning an iPad keeps the page, also from the overview's last one.
+        // Known fault: an iPhone can show the page beside the one it names.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            tap("setup-design-all")
+            let small = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'setup-design-page-'"))
+            element("setup-design-overview").swipeUp()
+            small.element(boundBy: small.count - 1).tap()
+            let last = Int(waitFor("setup-design-all").label.prefix { $0.isNumber }) ?? 0
+            turn(to: .landscapeLeft)
+            assertShowsDesignPage(last)
+            tap("setup-design-back")
+            assertShowsDesignPage(last - 1)
+            turn(to: .portrait)
+            assertShowsDesignPage(last - 1)
+        }
+
+        tap("setup-create-book")
+        // A phone keeps the Book menu under More.
+        let editor = NSPredicate(format: "identifier IN {'toolbar-book-menu', 'reorder-toggle'}")
+        XCTAssertTrue(app.descendants(matching: .any).matching(editor).firstMatch.waitForExistence(timeout: 60), "the book opens")
+    }
+
+    /// The phone's page list shows a photo across two pages once, named after both.
+    @MainActor
+    func testCompactListJoinsATwoPagePhoto() throws {
+        try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        checkpoint("50-fold-before-launch", poses: "closed")
+        launch(["-newBookFromFixtureFolder", fixtures])
+        createDocumentFromBrowser()
+        let list = element("select-page-0")
+        guard list.waitForExistence(timeout: 40) else {
+            XCTAssertTrue(isRegularLayout, "the editor did not open")
+            throw XCTSkip("the page list is for narrow displays")
+        }
+        let first = element("select-page-1")
+        for _ in 0..<6 where !(first.exists && first.isHittable) { app.swipeUp(velocity: .slow) }
+        first.tap()
+        app.buttons.matching(NSPredicate(format: "identifier == 'toolbar-page-menu' OR label == 'Page'")).firstMatch.tap()
+        let merge = app.buttons["Merge Facing Pages"].firstMatch
+        XCTAssertTrue(merge.waitForExistence(timeout: 5))
+        merge.tap()
+
+        XCTAssertTrue(app.staticTexts["Page 1–2"].waitForExistence(timeout: 10), "both pages share a row")
+        XCTAssertFalse(element("select-page-2").exists, "the right page has no row of its own")
+        attachScreen()
+        element("zoom-page-1").tap()
+        _ = waitFor("zoom-close")
+        attachScreen()
     }
 
     /// Walks welcome → setup → editor → cover → export, pausing at each

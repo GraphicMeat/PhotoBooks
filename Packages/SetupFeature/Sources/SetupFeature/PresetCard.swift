@@ -1,3 +1,4 @@
+import AppSupport
 import PhotoBookCore
 import SwiftUI
 
@@ -40,6 +41,7 @@ struct PresetCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 165)
         .background(.background, in: RoundedRectangle(cornerRadius: 14))
+        .focusRingShape(.rect(cornerRadius: 14))
         .overlay {
             RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(

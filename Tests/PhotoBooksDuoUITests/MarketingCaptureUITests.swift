@@ -287,6 +287,16 @@ final class MarketingCaptureUITests: XCTestCase {
         return bar.exists ? bar.frame.maxY : 100
     }
 
+    /// The number of the row that shows page `index`: the right page of a
+    /// two-page photo shares its left page's row.
+    @MainActor
+    private func row(_ index: Int) -> Int {
+        let prefix = isRegular ? "page-thumbnail-" : "select-page-"
+        guard index > 1, !element(prefix + "\(index)").exists, element(prefix + "\(index - 1)").exists,
+              element(prefix + "\(index + 1)").exists else { return index }
+        return index - 1
+    }
+
     /// Compact layout: scrolls the page list so page `index` starts just
     /// under the navigation bar.
     @MainActor
@@ -298,7 +308,7 @@ final class MarketingCaptureUITests: XCTestCase {
                 drag(by: 600)
                 continue
             }
-            let anchor = element("select-page-\(index - 1)")
+            let anchor = element("select-page-\(row(row(index) - 1))")
             if anchor.exists, !anchor.frame.isEmpty {
                 let delta = anchor.frame.maxY + 8 - contentTop
                 if abs(delta) < 14 { return }
@@ -337,11 +347,12 @@ final class MarketingCaptureUITests: XCTestCase {
             if below { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
             pause(0.6)
         }
-        guard thumbnail.exists else {
+        let target = element("page-thumbnail-\(row(index))")
+        guard target.exists else {
             dump("no-thumbnail-\(index)")
             return false
         }
-        thumbnail.tap()
+        target.tap()
         return true
     }
 
@@ -518,7 +529,7 @@ final class MarketingCaptureUITests: XCTestCase {
             selectThumbnail(index)
         } else {
             scrollCompact(toPage: index)
-            let select = element("select-page-\(index)")
+            let select = element("select-page-\(row(index))")
             if select.exists, select.isHittable { select.tap() }
         }
         pause(0.6)
