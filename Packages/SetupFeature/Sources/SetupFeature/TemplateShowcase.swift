@@ -91,9 +91,21 @@ struct TemplateShowcase: View {
             }
             .scrollTargetLayout()
         }
-        .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+        .scrollTargetBehavior(.paging)
         .scrollPosition(id: $current)
         .scrollIndicators(.never)
+        #if os(iOS)
+        // Turning an iPhone leaves the page beside the current one on screen.
+        // Only a changed position scrolls, so take it away and give it back.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { old, new in
+            guard old > 0, old != new, let index = current else { return }
+            Task {
+                current = nil
+                try? await Task.sleep(for: .milliseconds(50))
+                current = index
+            }
+        }
+        #endif
         .accessibilityIdentifier("setup-design-pages")
     }
 
