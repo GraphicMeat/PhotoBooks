@@ -2,7 +2,9 @@ import Foundation
 import Testing
 @testable import AppSupport
 
-@Suite struct FontCatalogTests {
+/// On the main actor, as in the app: the Mac font manager can hang when several
+/// tests ask it at once from background threads.
+@MainActor @Suite struct FontCatalogTests {
 
     @Test func familiesAreNonEmptyAndSorted() {
         let families = FontCatalog.families()

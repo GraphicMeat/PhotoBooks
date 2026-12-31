@@ -81,6 +81,22 @@ import Testing
         #expect(book.pages[1].textSlots.last?.text.string == "Other")
     }
 
+    @Test func shuffleAndNewPlacesLeaveALockedTextWhereItIs() throws {
+        let preset = PresetLibrary.all()[0], engine = BookEngine(), pageID = EditMutationsTests.page1ID
+        var book = EditMutationsTests.fixtureBook()
+        EditMutations.applyAlternative(in: &book, candidate: try #require(engine.textLayouts(for: pageID, in: book, preset: preset).first),
+                                       pageID: pageID, pageSize: preset.trimSize)
+        #expect(book.pages[1].canShuffleLayout)
+        EditMutations.toggleTextSlotLock(in: &book, slotID: book.pages[1].textSlots[0].id)
+        #expect(!book.pages[1].canShuffleLayout)
+        let locked = book
+        EditMutations.shuffleLayout(in: &book, pageID: pageID, engine: engine, preset: preset)
+        #expect(book == locked)
+        EditMutations.addPhotoPlace(in: &book, pageID: pageID, slotID: UUID(), withText: true, engine: engine, preset: preset)
+        #expect(book.pages[1].photoSlots.count == locked.pages[1].photoSlots.count + 1)
+        #expect(Array(book.pages[1].textSlots.prefix(locked.pages[1].textSlots.count)) == locked.pages[1].textSlots)
+    }
+
     @Test func removeTextSlotDeletesIt() {
         var book = EditMutationsTests.fixtureBook()
         #expect(EditMutations.locateTextSlot(EditMutationsTests.page2TextID, in: book) != nil)

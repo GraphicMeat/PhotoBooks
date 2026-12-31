@@ -19,58 +19,73 @@ struct PageMenu: View {
     let onInsertFromTemplate: (TemplatePageTarget) -> Void
 
     var body: some View {
-        if page.isBlank {
-            EmptyPageButtons(pageID: page.id, editor: editor)
+        if page.role != .cover {
+            AddToPageButtons(page: page, editor: editor)
+            Divider()
+            Button(String(localized: "Shuffle Layout", bundle: .module), systemImage: "shuffle") {
+                editor.shuffleLayout(of: page.id)
+            }
+            .disabled(!editor.canShuffleLayout(of: page.id))
+            .accessibilityIdentifier("page-shuffle")
             Divider()
         }
-        // The cover stays first.
-        if page.role != .cover {
-            Button(String(localized: "Insert Page Before", bundle: .module), systemImage: "arrow.up.doc") {
-                editor.insertPage(beside: page.id, before: true)
-            }
-            .accessibilityIdentifier("page-insert-before")
-        }
-        Button(String(localized: "Insert Page After", bundle: .module), systemImage: "arrow.down.doc") {
-            editor.insertPage(beside: page.id, before: false)
-        }
-        .accessibilityIdentifier("page-insert-after")
         Menu {
-            if page.role != .cover {
-                Button(String(localized: "Before This Page…", bundle: .module)) { onInsertFromTemplate(.init(pageID: page.id, before: true)) }
-                    .accessibilityIdentifier("page-template-before")
+            Menu {
+                beforeAndAfter("page-insert") { editor.insertPage(beside: page.id, before: $0) }
+            } label: {
+                Label(String(localized: "Empty Page", bundle: .module), systemImage: "doc")
             }
-            Button(String(localized: "After This Page…", bundle: .module)) { onInsertFromTemplate(.init(pageID: page.id, before: false)) }
-                .accessibilityIdentifier("page-template-after")
+            .accessibilityIdentifier("page-insert-empty")
+            Menu {
+                beforeAndAfter("page-template") { onInsertFromTemplate(.init(pageID: page.id, before: $0)) }
+            } label: {
+                Label(String(localized: "From Template", bundle: .module), systemImage: "doc.on.doc")
+            }
+            .accessibilityIdentifier("page-insert-template")
         } label: {
-            Label(String(localized: "Insert from Template", bundle: .module), systemImage: "doc.on.doc")
+            Label(String(localized: "Insert", bundle: .module), systemImage: "doc.badge.plus")
         }
-        .accessibilityIdentifier("page-insert-template")
+        .accessibilityIdentifier("page-insert")
         Divider()
         Button(page.isLocked ? String(localized: "Unlock Page", bundle: .module) : String(localized: "Lock Page", bundle: .module),
                systemImage: page.isLocked ? "lock.open" : "lock") {
             editor.togglePageLock(page.id)
         }
     }
+
+    @ViewBuilder
+    private func beforeAndAfter(_ id: String, insert: @escaping (_ before: Bool) -> Void) -> some View {
+        // The cover stays first.
+        if page.role != .cover {
+            Button(String(localized: "Before", bundle: .module)) { insert(true) }
+                .accessibilityIdentifier("\(id)-before")
+        }
+        Button(String(localized: "After", bundle: .module)) { insert(false) }
+            .accessibilityIdentifier("\(id)-after")
+    }
 }
 
-/// What can go on an empty page.
-private struct EmptyPageButtons: View {
-    let pageID: UUID
+/// Places for text and photos: in every page's menu, and on empty pages.
+private struct AddToPageButtons: View {
+    let page: Page
     let editor: BookEditorModel
 
     var body: some View {
         Button(String(localized: "Add Text", bundle: .module), systemImage: "textbox") {
-            editor.addTextSlot(toPageID: pageID)
+            editor.addTextPlace(toPageID: page.id)
         }
-        .accessibilityIdentifier("empty-page-text")
+        .disabled(page.isLocked)
+        .accessibilityIdentifier("page-add-text")
         Button(String(localized: "Add Photo", bundle: .module), systemImage: "photo") {
-            editor.addPhotoPlace(toPageID: pageID, withText: false)
+            editor.addPhotoPlace(toPageID: page.id, withText: false)
         }
-        .accessibilityIdentifier("empty-page-photo")
+        .disabled(!page.canTakePhotoPlace)
+        .accessibilityIdentifier("page-add-photo")
         Button(String(localized: "Add Photo and Text", bundle: .module), systemImage: "text.below.photo") {
-            editor.addPhotoPlace(toPageID: pageID, withText: true)
+            editor.addPhotoPlace(toPageID: page.id, withText: true)
         }
-        .accessibilityIdentifier("empty-page-photo-text")
+        .disabled(!page.canTakePhotoPlace)
+        .accessibilityIdentifier("page-add-photo-text")
     }
 }
 
@@ -81,10 +96,10 @@ extension View {
             if page.isBlank {
                 // Small pages get the symbols only; tiny ones still have the menu.
                 ViewThatFits {
-                    VStack(alignment: .leading, spacing: 10) { EmptyPageButtons(pageID: page.id, editor: editor) }
+                    VStack(alignment: .leading, spacing: 10) { AddToPageButtons(page: page, editor: editor) }
                         .fixedSize()
                         .padding(14)
-                    HStack(spacing: 10) { EmptyPageButtons(pageID: page.id, editor: editor) }
+                    HStack(spacing: 10) { AddToPageButtons(page: page, editor: editor) }
                         .labelStyle(.iconOnly)
                         .fixedSize()
                         .padding(8)
