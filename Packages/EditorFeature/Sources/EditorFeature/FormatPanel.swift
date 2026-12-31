@@ -174,10 +174,10 @@ struct FormatPanel: View {
     /// Half a point at a time, from 5 to 144 points.
     private var size: some View {
         let factor = editor.formattedText?.pointSizeFactor ?? 0.02
-        let points = Binding(get: { points(factor * (editor.selectedFormat.sizeScale ?? 1)) }, set: { value in
+        let pointSize = Binding(get: { points(factor * (editor.selectedFormat.sizeScale ?? 1)) }, set: { value in
             editor.changeFormat { $0.sizeScale = pointSizeFactor(displayPoints: min(144, max(5, value)), trimHeightInches: pageHeight) / factor }
         })
-        return number(points, in: 5...144, step: 0.5, String(localized: "Size", bundle: .module), unit: " pt")
+        return number(pointSize, in: 5...144, step: 0.5, String(localized: "Size", bundle: .module), unit: " pt")
             .help(Text("Adjust the text size (shown in print points)", bundle: .module))
             .accessibilityIdentifier("text-editor-size")
     }
