@@ -37,7 +37,6 @@ typealias PlatformView = UIView
 
     private func makeView(_ coordinator: Coordinator) -> TypingHost {
         let storage = NSTextStorage(), layout = MarkerLayoutManager(), container = NSTextContainer()
-        layout.usesFontLeading = false  // see `TextTyping`
         container.lineFragmentPadding = 0
         container.widthTracksTextView = true
         container.size = CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
@@ -315,8 +314,40 @@ final class TypingTextView: PlatformTextView {
     #endif
 }
 
-/// Draws the signs of lists, which are not part of the text.
-final class MarkerLayoutManager: NSLayoutManager {
+/// Draws the signs of lists, which are not part of the text, and sets lines
+/// where they print.
+final class MarkerLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
+    override init() {
+        super.init()
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func layoutManager(_ layoutManager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>,
+                       lineFragmentUsedRect used: UnsafeMutablePointer<CGRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
+                       in textContainer: NSTextContainer, forGlyphRange glyphs: NSRange) -> Bool {
+        guard let storage = textStorage else { return false }
+        let line = characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        var above = 0.0, below = 0.0
+        storage.enumerateAttribute(.font, in: line) { font, _, _ in
+            guard let font else { return }
+            let extent = TextTyping.lineExtent(of: font as! CTFont)
+            above = max(above, extent.above)
+            below = max(below, extent.below)
+        }
+        let paragraph = (storage.string as NSString).paragraphRange(for: NSRange(location: line.location, length: 0))
+        if let style = storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle {
+            if line.location == paragraph.location, line.location > 0 { above += style.paragraphSpacingBefore }
+            below += style.lineSpacing
+            if NSMaxRange(line) == NSMaxRange(paragraph) { below += style.paragraphSpacing }
+        }
+        rect.pointee.size.height = above + below
+        used.pointee.size.height = above + below
+        baselineOffset.pointee = above
+        return true
+    }
+
     var markers: [TextTyping.Marker] = [] {
         didSet {
             guard let storage = textStorage else { return }

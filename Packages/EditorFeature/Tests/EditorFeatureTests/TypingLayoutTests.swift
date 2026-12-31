@@ -19,10 +19,10 @@ import Testing
     }
 
     /// A text of ten lines being typed on a small page, and what a print point is on it.
-    private func typing(_ font: String, isTopAligned: Bool, pageSide: Double = 170) throws -> (window: NSWindow, view: TypingTextView, slot: TextSlot, print: Double, editor: BookEditorModel) {
+    private func typing(_ font: String, isTopAligned: Bool, hasEmptyLines: Bool = false, pageSide: Double = 170) throws -> (window: NSWindow, view: TypingTextView, slot: TextSlot, print: Double, editor: BookEditorModel) {
         let preset = PresetLibrary.all()[0], print = preset.trimSize.height * 72
         var book = Book(title: "", presetID: preset.id, style: .standard)
-        let slot = TextSlot(frame: .full, text: StyledText(string: (0..<10).map { "Line \($0) of ten" }.joined(separator: "\n"),
+        let slot = TextSlot(frame: .full, text: StyledText(string: (0..<10).map { hasEmptyLines && $0 % 3 == 2 ? "" : "Line \($0) of ten" }.joined(separator: "\n"),
                                                            fontName: font, pointSizeFactor: 12 / print), isTopAligned: isTopAligned)
         book.pages = [Page(origin: .template(id: "blank"), textSlots: [slot])]
         let editor = BookEditorModel(document: BookDocument(book: book), photoKitProvider: PhotoKitProvider())
@@ -36,9 +36,10 @@ import Testing
         return (window, try #require(window.contentView.flatMap { find(in: $0) }), slot, print, editor)
     }
 
-    @Test(arguments: ["Baskerville", "HelveticaNeue", "Georgia"], [true, false])
-    func linesStandWhereTheyPrint(font: String, isTopAligned: Bool) throws {
-        let (_, view, slot, print, editor) = try typing(font, isTopAligned: isTopAligned)
+    @Test(arguments: ["Baskerville", "HelveticaNeue", "Georgia", "Palatino"], [(true, false), (true, true), (false, false), (false, true)])
+    func linesStandWhereTheyPrint(font: String, kind: (isTopAligned: Bool, hasEmptyLines: Bool)) throws {
+        let isTopAligned = kind.isTopAligned
+        let (_, view, slot, print, editor) = try typing(font, isTopAligned: isTopAligned, hasEmptyLines: kind.hasEmptyLines)
         let layout = try #require(view.layoutManager), text = slot.text.string as NSString
         layout.ensureLayout(for: try #require(view.textContainer))
         var typed: [Double] = []
@@ -59,7 +60,8 @@ import Testing
         #expect(typed.count == 10)
         // The view itself stands on whole pixels.
         #expect(abs((print - typed[0]) - (top + height - printed[0].y)) < print / pageSide)
-        for line in typed.indices {
+        // An empty line has no place of its own in a text view.
+        for line in typed.indices where !(kind.hasEmptyLines && line % 3 == 2) {
             #expect(abs((typed[0] - typed[line]) - (printed[0].y - printed[line].y)) < 0.5, "line \(line)")
         }
         editor.endTextEditing()

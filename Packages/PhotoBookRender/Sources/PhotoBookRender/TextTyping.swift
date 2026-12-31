@@ -46,11 +46,7 @@ public enum TextTyping {
                 attributes[.foregroundColor] = PlatformColor(cgColor: color as! CGColor)
             }
             if let paragraph = attributes[PDFText.paragraphKey] {
-                let style = paragraphStyle(paragraph as! CTParagraphStyle)
-                // Core Text rounds a font's own space between lines and text
-                // views don't, so those leave it out (`usesFontLeading`).
-                style.lineSpacing += CTFontGetLeading(attributes[PDFText.fontKey] as! CTFont).rounded()
-                attributes[.paragraphStyle] = style
+                attributes[.paragraphStyle] = paragraphStyle(paragraph as! CTParagraphStyle)
             }
             text.setAttributes(attributes, range: range)
         }
@@ -95,6 +91,19 @@ public enum TextTyping {
             : box.minY + max(0, box.height - height - (text.isRuled == true ? 0.4 * text.pointSizeFactor * renderHeight : 0)) / 2
         // Room for a line more, for when the text view breaks one differently.
         return CGRect(x: box.minX, y: y, width: box.width, height: height + 2 * CTFontGetSize(font))
+    }
+
+    /// How far a line in `font` reaches above and below where its letters
+    /// stand, in print. Core Text rounds this, and gives some fonts, such as
+    /// Palatino, more than they ask for; text views do neither.
+    public static func lineExtent(of font: CTFont) -> (above: Double, below: Double) {
+        let height = 100_000.0
+        let sample = CTFramesetterCreateWithAttributedString(NSAttributedString(string: "x\nx", attributes: [PDFText.fontKey: font]))
+        let frame = CTFramesetterCreateFrame(sample, CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: height, height: height), transform: nil), nil)
+        var origins = [CGPoint](repeating: .zero, count: 2)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 2), &origins)
+        let above = height - origins[0].y
+        return (above, origins[0].y - origins[1].y - above)
     }
 
     /// The font a look comes to, for the menus that show it.
