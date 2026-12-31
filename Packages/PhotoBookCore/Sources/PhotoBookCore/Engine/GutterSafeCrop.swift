@@ -23,6 +23,14 @@ enum GutterSafeCrop {
         return NormRect(x: (1 - width) / 2, y: (1 - height) / 2, width: width, height: height)
     }
 
+    /// How a photo fills a frame of the canvas: cut to the frame's shape before
+    /// slicing (each half would else be cropped by itself, and a strip go
+    /// missing at the fold), with its subject off the fold.
+    static func filling(_ frame: NormRect, with ref: PhotoRef, spreadAspect: Double) -> NormRect {
+        crop(slotFrame: frame, photoAspect: ref.aspectRatio, spreadAspect: spreadAspect, salientCenter: ref.salientCenter)
+            ?? centered(photoAspect: ref.aspectRatio, slotAspect: spreadAspect * frame.width / frame.height)
+    }
+
     /// For a spread slot straddling the gutter: returns a crop rect
     /// (source-photo normalized space) shifted horizontally by the minimum
     /// amount so the salient center's projection onto the spread lands outside
