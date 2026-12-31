@@ -806,7 +806,8 @@ public struct BookEngine: Sendable {
                 }
             }
         }
-        let main = texts.firstIndex(where: \.isBody), gap = book.style.gutter * 2 * min(1, preset.trimSize.aspectRatio)
+        let main = texts.indices.filter { texts[$0].isBody }.max { texts[$0].text.string.count < texts[$1].text.string.count }
+        let gap = book.style.gutter * 2 * min(1, preset.trimSize.aspectRatio)
         let others = texts.indices.filter { $0 != main && texts[$0].isTitle != true && texts[$0].isContents != true }
         let room = height.flatMap {
             page.textRoom(pageSize: preset.trimSize, style: book.style, keepsBoxes: false, height: $0) { width in

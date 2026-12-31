@@ -87,7 +87,8 @@ extension Page {
     /// `others` = the height of more texts that share the box, at a width.
     func textRoom(pageSize: SizeInches, style: BookStyle, keepsBoxes: Bool, height: @escaping TextHeight,
                   others: @escaping (Double) -> Double = { _ in 0 }) -> TextRoom? {
-        guard var body = textSlots.first(where: { $0.isBody && !$0.text.string.isEmpty }) else { return nil }
+        guard var body = textSlots.filter({ $0.isBody && !$0.text.string.isEmpty })
+            .max(by: { $0.text.string.count < $1.text.string.count }) else { return nil }
         let title = textSlots.first { $0.isTitle == true && (keepsBoxes || !$0.text.string.isEmpty) }
         let normal = style.bodyPoints(pageHeight: pageSize.height), share = max(5, normal - 2) / normal
         if fitsText != false { body.text.pointSizeFactor = normal / (pageSize.height * 72) }

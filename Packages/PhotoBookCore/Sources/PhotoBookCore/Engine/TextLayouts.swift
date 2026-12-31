@@ -41,9 +41,9 @@ enum TextLayouts {
             .filter { room?.holds($0.text) ?? true }
         let column = self.column(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter)
         // More text than any of these hold: smaller photos beside or over it.
-        let calm = quiet + (room != nil && !tiles.contains { room!.holds($0.text) } ? column.filter { room!.holds($0.text) }.prefix(2)
+        let calm = quiet + (room != nil && !tiles.contains { room!.holds($0.text) } ? column.filter { room!.holds($0.text) }.prefix(4)
             // Many texts need a full column, too.
-            : texts > 2 ? column.prefix(3) : [])
+            : texts > 2 ? column.prefix(4) : [])
         let withTitle = (texts > 1 ? calm + titled : titled)
             .map { self.titled($0.text, boxes: $0.photos, style: style, pageHeight: pageSize.height, seed: seed) }
         return (calm + tiles).map { candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed) }
@@ -207,13 +207,14 @@ enum TextLayouts {
     }
 
     /// For more text than a masonry holds: one to three photos on top of each
-    /// other beside a full column of text, or in a row over it. Largest first.
+    /// other on either side of a full column of text, or in a row over it.
+    /// Largest first.
     private static func column(aspects: [Double], page: NormRect, pageSize: SizeInches,
                                gutter: Double) -> [TextTiles.Tile] {
         guard aspects.count <= 3 else { return [] }
         let ratio = pageSize.aspectRatio, gapX = gutter / max(1, ratio), gapY = gutter * min(1, ratio)
         let count = Double(aspects.count)
-        let beside = stride(from: 0.5, through: 0.25, by: -0.05).compactMap { share -> TextTiles.Tile? in
+        let beside = stride(from: 0.5, through: 0.25, by: -0.05).flatMap { share -> [TextTiles.Tile] in
             let width = page.width * share
             var y = page.y
             let boxes = aspects.map { aspect -> NormRect in
@@ -221,9 +222,14 @@ enum TextLayouts {
                 defer { y += height + gapY }
                 return NormRect(x: page.x, y: y, width: width, height: height)
             }
-            guard y - gapY <= page.maxY + 1e-9 else { return nil }
+            guard y - gapY <= page.maxY + 1e-9 else { return [] }
             let left = page.x + width + gapX * 2
-            return TextTiles.Tile(photos: boxes, text: NormRect(x: left, y: page.y, width: page.maxX - left, height: page.height))
+            let text = NormRect(x: left, y: page.y, width: page.maxX - left, height: page.height)
+            func mirrored(_ box: NormRect) -> NormRect {
+                NormRect(x: 1 - box.maxX, y: box.y, width: box.width, height: box.height)
+            }
+            return [TextTiles.Tile(photos: boxes, text: text),
+                    TextTiles.Tile(photos: boxes.map(mirrored), text: mirrored(text))]
         }
         let width = min(page.width, 6 / pageSize.width), left = (1 - width) / 2
         let fullHeight = min(page.height * 0.6, (width - (count - 1) * gapX) * ratio / aspects.reduce(0, +))
