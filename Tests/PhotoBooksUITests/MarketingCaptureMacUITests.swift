@@ -143,6 +143,9 @@ final class MarketingCaptureMacUITests: XCTestCase {
         let thumbnail = element("page-thumbnail-\(index)")
         if thumbnail.waitForExistence(timeout: 5) {
             thumbnail.click()
+        } else if element("page-thumbnail-\(index - 1)").exists {
+            // The right half of a two-page photo shares the row of its left half.
+            element("page-thumbnail-\(index - 1)").click()
         } else {
             XCTFail("no page-thumbnail-\(index)")
         }
