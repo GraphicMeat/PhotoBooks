@@ -57,8 +57,10 @@ import Testing
         var printed = [CGPoint](repeating: .zero, count: typed.count)
         CTFrameGetLineOrigins(frame, CFRange(), &printed)
         #expect(typed.count == 10)
+        // The view itself stands on whole pixels.
+        #expect(abs((print - typed[0]) - (top + height - printed[0].y)) < print / pageSide)
         for line in typed.indices {
-            #expect(abs((print - typed[line]) - (top + height - printed[line].y)) < 0.5, "line \(line)")
+            #expect(abs((typed[0] - typed[line]) - (printed[0].y - printed[line].y)) < 0.5, "line \(line)")
         }
         editor.endTextEditing()
     }

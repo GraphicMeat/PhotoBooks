@@ -180,7 +180,12 @@ final class TypingHost: PlatformView {
         self.text = text
         self.scale = scale
         super.init(frame: .zero)
+        #if os(macOS)
         addSubview(text)
+        #else
+        stage.addSubview(text)
+        addSubview(stage)
+        #endif
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -198,15 +203,19 @@ final class TypingHost: PlatformView {
         text.frame = bounds
     }
     #else
+    /// Scaled in place of the text view, which would set its lines to its size on screen.
+    private let stage = UIView()
+
     override func layoutSubviews() {
         super.layoutSubviews()
         fit()
     }
 
     private func fit() {
-        text.transform = CGAffineTransform(scaleX: scale, y: scale)
-        text.bounds.size = CGSize(width: bounds.width / scale, height: bounds.height / scale)
-        text.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        stage.bounds.size = CGSize(width: bounds.width / scale, height: bounds.height / scale)
+        stage.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        stage.transform = CGAffineTransform(scaleX: scale, y: scale)
+        if text.frame != stage.bounds { text.frame = stage.bounds }
         sharpen(text)
     }
 
@@ -286,7 +295,7 @@ final class TypingTextView: PlatformTextView {
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        [#selector(toggleBoldface(_:)), #selector(toggleItalics(_:)), #selector(toggleUnderline(_:))].contains(action)
+        [#selector(toggleBoldface(_:)), #selector(toggleItalics(_:)), #selector(toggleUnderline(_:)), #selector(escapePressed)].contains(action)
             || super.canPerformAction(action, withSender: sender)
     }
 
