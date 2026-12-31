@@ -742,6 +742,13 @@ public struct BookEngine: Sendable {
         let texts = page.textSlots.filter { !$0.text.string.isEmpty }, written = texts.count
         // A title or a long text never ends up in a box for a small note.
         let needed = texts.compactMap(\.styleRole).filter { $0 == .title || $0 == .body }
+        // Of two layouts that look the same, one with a title and one without,
+        // the one that suits the texts is offered: does one read like a title?
+        let largest = texts.map(\.text.pointSizeFactor).max() ?? 0
+        let hasTitle = texts.contains { slot in
+            slot.styleRole == .title || slot.styleRole == .heading || slot.styleRole == nil && slot.text.pointSizeFactor == largest
+                && texts.allSatisfy { $0.id == slot.id || $0.text.pointSizeFactor * 1.2 < largest }
+        }
         var titleFirst = texts
         if let title = texts.titleIndex { titleFirst.insert(titleFirst.remove(at: title), at: 0) }
         func layouts(_ room: TextRoom?) -> [LayoutCandidate] {
@@ -755,11 +762,17 @@ public struct BookEngine: Sendable {
                 TextLayouts.several(layout, letters: (layout.textRoles.contains(.title) ? titleFirst : texts).map(\.text.string.count),
                                     pageSize: preset.trimSize, style: book.style, seed: Self.stableSeed(for: pageID))
             }
-            return (base + several).filter { layout in
+            let usable = (base + several).filter { layout in
                 layout.textSlotFrames.count >= written
                     && (!needed.contains(.title) || layout.textRoles.contains(.title))
                     && (!layout.textRoles.contains(.caption) || needed.allSatisfy(layout.textRoles.contains)
                         && needed.count <= layout.textRoles.count { $0 != .caption })
+            }
+            guard written > 1 else { return usable }
+            return usable.filter { layout in
+                layout.textRoles.contains(.title) == hasTitle || !usable.contains {
+                    $0.textRoles.contains(.title) == hasTitle && $0.looksLike(layout)
+                }
             }
         }
         let room = height.flatMap { page.textRoom(pageSize: preset.trimSize, style: book.style, keepsBoxes: false, height: $0) }
@@ -1045,5 +1058,18 @@ public struct BookEngine: Sendable {
             seed = (seed << 8) | UInt64(byte)
         }
         return seed
+    }
+}
+
+private extension LayoutCandidate {
+    /// The same photos, with as many texts in the same part of the page.
+    func looksLike(_ other: LayoutCandidate) -> Bool {
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.01 }
+        func area(_ frames: [NormRect]) -> [Double] {
+            [frames.map(\.y).min() ?? 0, frames.map(\.maxY).max() ?? 0] + frames.flatMap { [$0.x, $0.width] }
+        }
+        let mine = area(textSlotFrames), others = area(other.textSlotFrames)
+        return photoSlotFrames == other.photoSlotFrames && textRoles.contains(.caption) == other.textRoles.contains(.caption)
+            && mine.count == others.count && zip(mine, others).allSatisfy(near)
     }
 }
