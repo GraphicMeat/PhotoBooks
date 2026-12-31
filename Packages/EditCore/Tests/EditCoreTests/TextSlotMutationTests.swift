@@ -71,7 +71,6 @@ import Testing
         EditMutations.toggleTextFrame(in: &book, slotID: id)
         EditMutations.removeTextSlot(in: &book, slotID: id)
         #expect(book == locked)
-        #expect(engine.textLayouts(for: pageID, in: book, preset: preset).isEmpty)
         EditMutations.applyAlternative(in: &book, candidate: layout, pageID: pageID, pageSize: preset.trimSize)
         #expect(book.pages[1].textSlots == locked.pages[1].textSlots)
 

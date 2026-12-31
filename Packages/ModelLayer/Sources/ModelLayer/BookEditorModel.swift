@@ -733,7 +733,7 @@ public final class BookEditorModel {
 
     /// Re-lays the selected page around text, keeping its photos and text.
     public func applyTextLayout(_ candidate: LayoutCandidate) {
-        guard let pageID = selectedPageID else { return }
+        guard let pageID = selectedPageID, !selectedPageHasLockedText else { return }
         applyAlternative(candidate, to: pageID)
     }
 
@@ -765,6 +765,11 @@ public final class BookEditorModel {
         guard let slotID = selectedTextSlotID, !selectedTextSlotIsLocked else { return }
         apply { EditMutations.removeTextSlot(in: &$0, slotID: slotID) }
         selectedTextSlotID = nil
+    }
+
+    /// A locked text keeps its place, so its page can't be laid out anew.
+    public var selectedPageHasLockedText: Bool {
+        document.book.pages.contains { $0.id == selectedPageID && $0.hasUserLockedText }
     }
 
     public var selectedTextSlotIsLocked: Bool {

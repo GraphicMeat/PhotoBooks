@@ -40,7 +40,7 @@ extension EditMutations {
 
     /// Lays a page from `addPhotoPlace` out for the shape of its first photo.
     public static func layOutPhotoPlace(in book: inout Book, slotID: UUID, engine: BookEngine, preset: PrintPreset) {
-        guard let page = book.pages.first(where: { $0.origin == photoPlace && $0.photoSlots.map(\.id) == [slotID] }) else { return }
+        guard let page = book.pages.first(where: { $0.origin == photoPlace && $0.photoSlots.map(\.id) == [slotID] && !$0.hasUserLockedText }) else { return }
         let layouts = page.hasTextLayout ? engine.textLayouts(for: page.id, in: book, preset: preset)
             : engine.alternatives(for: page.id, in: book, preset: preset, limit: 1)
         guard let layout = layouts.first(where: { $0.textSlotFrames.count >= page.textSlots.count }) else { return }
