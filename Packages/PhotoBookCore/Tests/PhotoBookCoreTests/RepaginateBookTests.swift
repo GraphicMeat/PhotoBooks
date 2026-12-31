@@ -61,6 +61,25 @@ import Testing
         #expect(stillThere == lockedSnapshot)
     }
 
+    /// An empty page someone put in stays where it is when photos are shared out again.
+    @Test func emptyPageKeepsItsPlace() {
+        let (engine, book0) = makeBook(12)
+        var book = book0
+        let blank = Page(origin: .template(id: "blank"))
+        book.pages.insert(blank, at: 3)
+        let first = book.pages[1].id
+        for after in [engine.repaginateBook(book, preset: preset, seed: 7),
+                      engine.repaginate(book, fromPageID: first, delta: 1, preset: preset, seed: 7),
+                      engine.repaginate(book, fromPageID: first, delta: -1, preset: preset, seed: 7),
+                      engine.resequence(book, order: .newestFirst, preset: preset, seed: 7)] {
+            #expect(after.pages.contains(blank))
+            #expect(Set(allPlacedPhotoIDs(after)) == Set(allPlacedPhotoIDs(book)))
+        }
+        // The layout strip counts the same photos.
+        #expect(engine.layoutOptions(for: first, in: book, preset: preset).map(\.count).max() ?? 0
+            <= book.pages[1...2].flatMap(\.photoSlots).count)
+    }
+
     @Test func coverPageIsUntouched() {
         let (engine, book) = makeBook(8)
         let cover = book.pages.first { $0.role == .cover }!
