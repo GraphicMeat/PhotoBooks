@@ -40,8 +40,8 @@ struct TemplateShowcase: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 480, idealWidth: 860, minHeight: 420, idealHeight: 660)
-        .presentationSizing(.fitted)  // or the sheet opens at its smallest
+        // A sheet takes the smallest width, and a height that fits the window.
+        .frame(minWidth: 760, minHeight: 420, idealHeight: 660)
         #endif
         .task {
             let refs = Dictionary(photos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
