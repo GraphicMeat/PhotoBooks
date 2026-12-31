@@ -53,7 +53,7 @@ enum PDFText {
                 ])
                 attributed.addAttribute(markerKey, value: Marker(sign: sign, gap: gap), range: NSRange(location: at, length: 1))
             }
-            if at == 0, text.hasDropCap == true, format.list ?? .none == .none, characters.character(at: 0) != 10 {
+            if at == 0, text.hasDropCap == true, format.list ?? TextList.none == TextList.none, characters.character(at: 0) != 10 {
                 attributed.addAttribute(dropCapKey, value: max(natural, line),
                                         range: characters.rangeOfComposedCharacterSequence(at: 0))
             }

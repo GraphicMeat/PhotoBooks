@@ -270,7 +270,7 @@ struct FormatPanel: View {
 
     @ViewBuilder private var lists: some View {
         row(String(localized: "Bullets & Lists", bundle: .module)) {
-            Picker(String(localized: "Bullets & Lists", bundle: .module), selection: binding({ $0.list ?? .none }, { $0.list = $1 })) {
+            Picker(String(localized: "Bullets & Lists", bundle: .module), selection: binding({ $0.list ?? TextList.none }, { $0.list = $1 })) {
                 Text("None", bundle: .module).tag(TextList.none)
                 Text("Bullets", bundle: .module).tag(TextList.bullet)
                 Text("Dashes", bundle: .module).tag(TextList.dash)

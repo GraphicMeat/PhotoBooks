@@ -78,7 +78,7 @@ public enum FontCatalog {
     public static func faces(of fontName: String) -> [Face] {
         let family = CTFontCopyFamilyName(CTFontCreateWithName(fontName as CFString, 12, nil))
         let wanted = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
-        let found = CTFontDescriptorCreateMatchingFontDescriptors(wanted, [kCTFontFamilyNameAttribute] as CFSet) as? [CTFontDescriptor] ?? []
+        let found = CTFontDescriptorCreateMatchingFontDescriptors(wanted, Set([kCTFontFamilyNameAttribute]) as CFSet) as? [CTFontDescriptor] ?? []
         var seen: Set<String> = []
         return found.compactMap { face -> (Double, Face)? in
             guard let name = CTFontDescriptorCopyAttribute(face, kCTFontNameAttribute) as? String, seen.insert(name).inserted,
@@ -89,7 +89,7 @@ public enum FontCatalog {
             return (weight + (isItalic ? 0.001 : 0),
                     Face(name: style, postScriptName: name, isBold: symbolic.contains(.traitBold), isItalic: isItalic))
         }
-        .sorted { ($0.0, $0.1.postScriptName) < ($1.0, $1.1.postScriptName) }.map(\.1)
+        .sorted { ($0.0, $0.1.postScriptName) < ($1.0, $1.1.postScriptName) }.map { $0.1 }
     }
 
     /// The entry of `families()` that `fontName` belongs to.

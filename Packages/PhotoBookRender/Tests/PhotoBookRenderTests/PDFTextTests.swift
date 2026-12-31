@@ -141,6 +141,12 @@ import Testing
         // A box as high as that holds all of it.
         #expect(PDFText.fittingLength(of: attributed(text), in: CGSize(width: 200, height: height)) == text.string.utf16.count)
         #expect(PDFText.fittingLength(of: attributed(text), in: CGSize(width: 200, height: height - 20)) < text.string.utf16.count)
+        // The same in a box of numbers whose first paragraph is no list.
+        var mixed = text
+        mixed.string += "\nne"
+        mixed.set(\.list, .number)
+        mixed.set(\.list, TextList.none, in: 0..<1)
+        #expect(ink(mixed) { x, y in x < 12 && y < 40 } == ink(text) { x, y in x < 12 && y < 40 })
         // One letter alone still needs its three lines.
         text.string = "H"
         #expect(PDFText.suggestedHeight(of: attributed(text), constrainedToWidth: 200) > 2 * 12 * 1.4)
