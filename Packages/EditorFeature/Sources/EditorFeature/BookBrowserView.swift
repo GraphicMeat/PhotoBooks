@@ -1079,8 +1079,8 @@ public struct BookBrowserView: View {
 
     #if os(iOS)
     struct ZoomTarget: Identifiable {
-        let index: Int
-        var id: Int { index }
+        let pages: ClosedRange<Int>
+        var id: Int { pages.lowerBound }
     }
 
     // The tray sheet and the zoom cover belong to the compact layout only.
@@ -1111,6 +1111,11 @@ public struct BookBrowserView: View {
                        set: { zoomedPage = $0 })
     }
 
+    private var compactRows: [(id: UUID, pages: ClosedRange<Int>)] {
+        let cover = book.pages.first.flatMap { $0.role == .cover ? [($0.id, 0...0)] : nil } ?? []
+        return cover + pageRows
+    }
+
     private var compactBrowser: some View {
         // No NavigationStack of our own: iOS DocumentGroup already hosts the
         // document in one, and a nested stack stacked a second navigation bar
@@ -1119,14 +1124,15 @@ public struct BookBrowserView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 20) {
-                        ForEach(Array(book.pages.enumerated()), id: \.element.id) { index, page in
+                        ForEach(compactRows, id: \.id) { row in
+                            let index = row.pages.lowerBound, page = book.pages[index], pages = Array(book.pages[row.pages])
                             VStack(spacing: 6) {
                                 // The cover row's CoverSheetView also renders the back
                                 // cover (book.backCover, a photo surface outside pages[]),
                                 // so its banner must include that page too.
                                 missingBanner(pages: page.role == .cover
                                     ? [page] + [book.backCover].compactMap { $0 }
-                                    : [page])
+                                    : pages)
                                 if page.role == .cover {
                                     CoverSheetView(backPage: book.backCover,
                                                    book: book, preset: editor.preset,
@@ -1147,25 +1153,22 @@ public struct BookBrowserView: View {
                                     // compact scroll; the sheet scales to fit within it.
                                     .frame(height: 200)
                                 } else {
-                                    PageView(page: page, book: book, preset: editor.preset,
-                                             imageStore: imageStore,
-                                             highlightedSlotID: editor.selectedSlotID ?? editor.selectedTextSlotID,
-                                             replaceSourceSlotID: editor.replaceSourceSlotID)
-                                        .editing(editingInteractions)
-                                        .pageMenu(page, editor: editor) { templatePageTarget = $0 }
-                                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                                        .shadow(radius: 2)
+                                    HStack(spacing: 0) {
+                                        ForEach(row.pages, id: \.self) { editablePage(at: $0) }
+                                    }
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                    .shadow(radius: 2)
                                 }
                                 HStack(spacing: 12) {
-                                    Text(page.role == .cover ? "Cover" : "Page \(index)", bundle: .module)
+                                    (page.role == .cover ? Text("Cover", bundle: .module) : rowTitle(row.pages))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                    if page.isLocked {
+                                    if pages.contains(where: \.isLocked) {
                                         Image(systemName: "lock.fill")
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                     }
-                                    if editor.pagesNeedingReview.contains(page.id) {
+                                    if pages.contains(where: { editor.pagesNeedingReview.contains($0.id) }) {
                                         Image(systemName: "exclamationmark.circle.fill")
                                             .font(.caption2)
                                             .foregroundStyle(.orange)
@@ -1173,13 +1176,13 @@ public struct BookBrowserView: View {
                                     Button {
                                         editor.selectPage(page.id)
                                     } label: {
-                                        Image(systemName: editor.selectedPageID == page.id
+                                        Image(systemName: pages.contains { $0.id == editor.selectedPageID }
                                               ? "checkmark.circle.fill" : "circle")
                                             .font(.caption)
                                     }
                                     .accessibilityIdentifier("select-page-\(index)")
                                     Button {
-                                        zoomedPage = ZoomTarget(index: index)
+                                        zoomedPage = ZoomTarget(pages: row.pages)
                                     } label: {
                                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                                             .font(.caption)
@@ -1195,7 +1198,7 @@ public struct BookBrowserView: View {
                     .onTapGesture(perform: deselect)
                 }
                 .onChange(of: exportModel.isFlowPresented) { _, presented in
-                    if !presented, let pageID = editor.selectedPageID {
+                    if !presented, let pageID = pageSelection.wrappedValue {
                         proxy.scrollTo(pageID, anchor: .center)
                     }
                 }
@@ -1216,7 +1219,7 @@ public struct BookBrowserView: View {
                 }
             }
             .fullScreenCover(item: compactZoomedPage) { target in
-                ZoomablePageView(page: book.pages[target.index], book: book,
+                ZoomablePageView(pages: Array(book.pages[target.pages]), book: book,
                                  preset: editor.preset, imageStore: imageStore)
             }
             .sheet(isPresented: compactTrayPresented) {
@@ -1278,7 +1281,8 @@ public struct BookBrowserView: View {
 /// Full-screen page with basic pinch zoom — carried from Plan 4 unchanged
 /// (D14: zoom moved behind an explicit button; editing happens inline).
 struct ZoomablePageView: View {
-    let page: Page
+    /// One page, or both of a two-page photo.
+    let pages: [Page]
     let book: Book
     let preset: PrintPreset
     let imageStore: any ImageStore
@@ -1290,8 +1294,12 @@ struct ZoomablePageView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
-            PageView(page: page, book: book, preset: preset, imageStore: imageStore,
-                     highlightedSlotID: nil)
+            HStack(spacing: 0) {
+                ForEach(pages) { page in
+                    PageView(page: page, book: book, preset: preset, imageStore: imageStore,
+                             highlightedSlotID: nil)
+                }
+            }
                 .scaleEffect(zoom * pinch)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .gesture(

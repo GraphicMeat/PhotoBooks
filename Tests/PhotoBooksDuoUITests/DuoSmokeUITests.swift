@@ -171,6 +171,31 @@ final class DuoSmokeUITests: XCTestCase {
         waitForExpectations(timeout: 40)
     }
 
+    /// The phone's page list shows a photo across two pages once, named after both.
+    @MainActor
+    func testCompactListJoinsATwoPagePhoto() throws {
+        try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        checkpoint("50-fold-before-launch", poses: "closed")
+        launch(["-newBookFromFixtureFolder", fixtures])
+        createDocumentFromBrowser()
+        _ = waitFor("toolbar-book-menu", timeout: 40)
+        try XCTSkipIf(isRegularLayout, "the page list is for narrow displays")
+        let first = element("select-page-1")
+        for _ in 0..<6 where !(first.exists && first.isHittable) { app.swipeUp(velocity: .slow) }
+        first.tap()
+        app.buttons.matching(NSPredicate(format: "identifier == 'toolbar-page-menu' OR label == 'Page'")).firstMatch.tap()
+        let merge = app.buttons["Merge Facing Pages"].firstMatch
+        XCTAssertTrue(merge.waitForExistence(timeout: 5))
+        merge.tap()
+
+        XCTAssertTrue(app.staticTexts["Page 1–2"].waitForExistence(timeout: 10), "both pages share a row")
+        XCTAssertFalse(element("select-page-2").exists, "the right page has no row of its own")
+        add(XCTAttachment(screenshot: app.screenshot()))
+        element("zoom-page-1").tap()
+        _ = waitFor("zoom-close")
+        add(XCTAttachment(screenshot: app.screenshot()))
+    }
+
     /// Walks welcome → setup → editor → cover → export, pausing at each
     /// screen for the host to capture every hinge pose, then folds and
     /// unfolds with the editor open and checks the session survived.
