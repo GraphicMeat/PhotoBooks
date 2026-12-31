@@ -22,7 +22,7 @@ jobs:
       SCHEME: "PhotoBooks"
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # NOTE: this workflow archives on GitHub's runner, which currently tops out
       # at Xcode 26.3 — that version crashes actool compiling the Liquid Glass
