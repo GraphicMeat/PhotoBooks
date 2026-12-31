@@ -180,10 +180,11 @@ final class DuoSmokeUITests: XCTestCase {
 
     @MainActor
     private func turn(to orientation: UIDeviceOrientation) {
+        // Any new shape counts: an open Duo is not wider than tall when turned.
+        let before = app.windows.firstMatch.frame.size
         XCUIDevice.shared.orientation = orientation
         let turned = expectation(for: NSPredicate { [app] _, _ in
-            let frame = app!.windows.firstMatch.frame
-            return (frame.width > frame.height) == orientation.isLandscape
+            app!.windows.firstMatch.frame.size != before
         }, evaluatedWith: nil)
         wait(for: [turned], timeout: 10)
         Thread.sleep(forTimeInterval: 1.5)      // a wrong page shows only after the turn
