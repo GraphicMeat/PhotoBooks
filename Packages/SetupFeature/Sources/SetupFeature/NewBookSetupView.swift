@@ -482,7 +482,7 @@ public struct NewBookSetupView: View {
     private var bookFormatStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             setupHeader(step: 4, title: String(localized: "Choose a book size", bundle: .module),
-                        subtitle: String(localized: "Now choose the physical scale of your \(selectedAspectClass?.displayTitle.lowercased() ?? String(localized: "book", bundle: .module))", bundle: .module)) {
+                        subtitle: String(localized: "Now choose the physical scale of your \(String(localized: "book", bundle: .module))", bundle: .module)) {
                 step = .bookShape
             }
             ScrollView {
