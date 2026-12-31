@@ -3,7 +3,8 @@ import PhotoBookCore
 import PhotoBookRender
 import SwiftUI
 
-/// The cover and facing pages of a design, one of each kind, to leaf through.
+/// The cover and facing pages of a design, one of each kind, to leaf through:
+/// one large, the others small beside it (below it on a phone), or all at once.
 /// Drawn live with the user's own photos, so they match the book that comes out.
 struct TemplateShowcase: View {
     let template: StarterTemplate
@@ -12,37 +13,19 @@ struct TemplateShowcase: View {
     let preset: PrintPreset
     let photoOrder: PhotoOrder
     let providers: AppProviders
-    @Environment(\.dismiss) private var dismiss
     @State private var sample: (book: Book, openings: [[Page]], store: AppImageStore)?
     @State private var current: Int? = 0
+    @State private var showsAll = false
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 14) {
-                pages
-                controls
-                Text("Your photos, with sample text you can change later.", bundle: .module)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                FontNotice(fonts: template.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8))
-            }
-            .padding()
-            .navigationTitle(Text(verbatim: template.name))
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden()  // Done closes the sheet; the document adds a "<" that looks like leaving the book
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Done", bundle: .module)) { dismiss() }
-                        .accessibilityIdentifier("setup-design-done")
-                }
-            }
+        // A low window gives up the small pages first, then scrolls.
+        ViewThatFits(in: .vertical) {
+            content(showsThumbnails: true)
+            content(showsThumbnails: false)
+            ScrollView { content(showsThumbnails: false) }
         }
-        #if os(macOS)
-        // A sheet takes the smallest width, and a height that fits the window.
-        .frame(minWidth: 760, minHeight: 420, idealHeight: 660)
-        #endif
+        .frame(maxHeight: .infinity)
         .task {
             let refs = Dictionary(photos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             let store = AppImageStore(fileSystemProvider: providers.fileSystem, photoKitProvider: providers.photoKit,
@@ -53,24 +36,41 @@ struct TemplateShowcase: View {
         }
     }
 
+    private func content(showsThumbnails: Bool) -> some View {
+        let isCompact = horizontalSizeClass == .compact
+        return VStack(spacing: 12) {
+            HStack(spacing: 16) {
+                if showsThumbnails, !isCompact, !showsAll {
+                    // Its full length must not count as the height needed.
+                    thumbnails(.vertical).frame(minHeight: 0, idealHeight: 0, maxHeight: .infinity).frame(width: 148)
+                }
+                VStack(spacing: 12) {
+                    pages
+                        // Stays, so it keeps its place.
+                        .opacity(showsAll ? 0 : 1)
+                        .accessibilityHidden(showsAll)
+                        .overlay { if showsAll { overview } }
+                        .frame(minHeight: 180, idealHeight: 180, maxHeight: .infinity)
+                    ViewThatFits(in: .horizontal) {
+                        controls
+                        controls.labelStyle(.iconOnly)
+                    }
+                }
+            }
+            if showsThumbnails, isCompact, !showsAll { thumbnails(.horizontal).frame(height: 64) }
+            FontNotice(fonts: template.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8))
+        }
+    }
+
     private var pages: some View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
-                if let sample {
-                    ForEach(sample.openings.indices, id: \.self) { index in
-                        let opening = sample.openings[index]
-                        HStack(spacing: 0) {
-                            ForEach(opening) { page in
-                                PageView(page: page, book: sample.book, preset: preset, imageStore: sample.store, highlightedSlotID: nil)
-                            }
-                        }
-                        .aspectRatio(preset.trimSize.aspectRatio * Double(opening.count), contentMode: .fit)
-                        .overlay { Rectangle().stroke(Color.secondary.opacity(0.3), lineWidth: 1) }
+                ForEach(indices, id: \.self) { index in
+                    opening(index)
                         // Behind the pages, or each text and photo casts a shadow of its own.
                         .background { Rectangle().fill(.white).shadow(color: .black.opacity(0.25), radius: 6, y: 2) }
                         .padding(12)
                         .containerRelativeFrame([.horizontal, .vertical])
-                    }
                 }
             }
             .scrollTargetLayout()
@@ -81,25 +81,95 @@ struct TemplateShowcase: View {
         .accessibilityIdentifier("setup-design-pages")
     }
 
+    private var indices: Range<Int> { 0..<(sample?.openings.count ?? 0) }
+
+    @ViewBuilder private func opening(_ index: Int) -> some View {
+        if let sample {
+            let opening = sample.openings[index]
+            HStack(spacing: 0) {
+                ForEach(opening) { page in
+                    PageView(page: page, book: sample.book, preset: preset, imageStore: sample.store, highlightedSlotID: nil)
+                }
+            }
+            .aspectRatio(preset.trimSize.aspectRatio * Double(opening.count), contentMode: .fit)
+            .overlay { Rectangle().stroke(Color.secondary.opacity(0.3), lineWidth: 1) }
+        }
+    }
+
+    // MARK: Small pages
+
+    private func thumbnails(_ axis: Axis.Set) -> some View {
+        ScrollViewReader { scroll in
+            ScrollView(axis) {
+                let layout = axis == .vertical ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                layout { ForEach(indices, id: \.self) { thumbnail($0) } }
+                    .padding(4)
+            }
+            .onChange(of: current, initial: true) { _, index in withAnimation { scroll.scrollTo(index) } }
+        }
+        .accessibilityIdentifier("setup-design-thumbnails")
+    }
+
+    private var overview: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 240), spacing: 14)], spacing: 14) {
+                ForEach(indices, id: \.self) { thumbnail($0) }
+            }
+            .padding(4)
+        }
+        .accessibilityIdentifier("setup-design-overview")
+    }
+
+    private func thumbnail(_ index: Int) -> some View {
+        let isCurrent = index == current
+        return Button {
+            showsAll = false
+            withAnimation { current = index }
+        } label: {
+            opening(index)
+                .padding(4)
+                .overlay { RoundedRectangle(cornerRadius: 4).stroke(isCurrent ? Color.accentColor : .clear, lineWidth: 3) }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(position(index))
+        .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("setup-design-page-\(index)")
+        .id(index)
+    }
+
+    // MARK: Controls
+
+    private func position(_ index: Int) -> Text {
+        index == 0 ? Text("Cover", bundle: .module) : Text("\(index + 1) of \(indices.count)", bundle: .module)
+    }
+
     private var controls: some View {
-        let index = current ?? 0, count = sample?.openings.count ?? 0
+        let index = current ?? 0
         return HStack {
-            Button { turn(by: -1) } label: { Label(String(localized: "Back", bundle: .module), systemImage: "chevron.backward") }
+            Button { turn(by: -1) } label: { Label(String(localized: "Previous", bundle: .module), systemImage: "chevron.backward") }
                 .keyboardShortcut(.leftArrow, modifiers: [])
                 .fixedSize()      // the word stays whole on a narrow phone
-                .disabled(index == 0)
+                .disabled(index == 0 || showsAll)
                 .accessibilityIdentifier("setup-design-back")
             Spacer()
-            (index == 0 ? Text("Cover", bundle: .module) : Text("\(index + 1) of \(count)", bundle: .module))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+            Button { withAnimation { showsAll.toggle() } } label: {
+                Label { showsAll ? Text("All pages", bundle: .module) : position(index) } icon: { Image(systemName: "square.grid.2x2") }
+                    .labelStyle(.titleAndIcon)
+                    .monospacedDigit()
+            }
+            .fixedSize()
+            .help(Text("All pages", bundle: .module))
+            .accessibilityAddTraits(showsAll ? .isSelected : [])
+            .accessibilityIdentifier("setup-design-all")
             Spacer()
             Button { turn(by: 1) } label: {
                 Label(String(localized: "Next", bundle: .module), systemImage: "chevron.forward")
             }
             .keyboardShortcut(.rightArrow, modifiers: [])
             .fixedSize()
-            .disabled(index + 1 >= count)
+            .disabled(index + 1 >= indices.count || showsAll)
             .accessibilityIdentifier("setup-design-next")
         }
         .lineLimit(1)
@@ -109,7 +179,6 @@ struct TemplateShowcase: View {
 
     /// Reads the page now: a keyboard shortcut can run an action from an earlier page.
     private func turn(by step: Int) {
-        let last = (sample?.openings.count ?? 1) - 1
-        withAnimation { current = min(max((current ?? 0) + step, 0), last) }
+        withAnimation { current = min(max((current ?? 0) + step, 0), max(indices.count - 1, 0)) }
     }
 }

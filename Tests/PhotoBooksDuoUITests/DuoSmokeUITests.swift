@@ -171,6 +171,39 @@ final class DuoSmokeUITests: XCTestCase {
         waitForExpectations(timeout: 40)
     }
 
+    /// A picked design opens as a full view: small pages and an overview jump
+    /// to any page, Back returns to the designs, and the book starts from there.
+    @MainActor
+    func testDesignPagesOpenAsAView() throws {
+        try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        launch(["-ScreenshotSetupFixtureFolder", fixtures])
+        createDocumentFromBrowser()
+        _ = waitFor("curation-use-all", timeout: 40)
+        tap("curation-use-all")
+        tap("setup-shape-square")
+        tap("setup-shape-continue")
+        _ = waitFor("setup-format-continue")
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'preset-' AND identifier != 'preset-custom'")).firstMatch.tap()
+        tap("setup-format-continue")
+
+        tap("setup-design-showground")
+        tap("setup-design-page-1")
+        XCTAssertTrue(waitFor("setup-design-all").label.hasPrefix("2 "), "a small page opens that page")
+        tap("setup-design-all")
+        _ = waitFor("setup-design-overview")
+        tap("setup-design-page-3")
+        XCTAssertTrue(waitFor("setup-design-all").label.hasPrefix("4 "), "the overview opens the picked page")
+        tap("setup-design-next")
+        XCTAssertTrue(waitFor("setup-design-all").label.hasPrefix("5 "))
+
+        tap("setup-back")
+        XCTAssertTrue(waitFor("setup-design-showground").isHittable, "Back returns to the designs")
+        tap("setup-design-showground")
+        tap("setup-create-book")
+        _ = waitFor("toolbar-book-menu", timeout: 60)
+    }
+
     /// Walks welcome → setup → editor → cover → export, pausing at each
     /// screen for the host to capture every hinge pose, then folds and
     /// unfolds with the editor open and checks the session survived.
