@@ -18,6 +18,8 @@ typealias PlatformTextView = UITextView
     let style: BookStyle
     let renderHeight: Double
     let selection: Range<Int>
+    /// The model's undo while typing, looks included.
+    let undo: UndoManager
     var scrolls = false
     let onInsert: (String, Range<Int>) -> Void
     let onSelect: (Range<Int>) -> Void
@@ -41,7 +43,7 @@ typealias PlatformTextView = UITextView
         coordinator.storage = storage
         view.textContainerInset = .zero
         view.drawsBackground = false
-        view.allowsUndo = true
+        view.allowsUndo = false      // the model has it
         view.focusRingType = .none
         view.setAccessibilityIdentifier("text-editor-field")
         #else
@@ -67,10 +69,6 @@ typealias PlatformTextView = UITextView
         private var shown: (slot: TextSlot, style: BookStyle, renderHeight: Double)?
         /// True while the model's text goes into the view, not the user's into the model.
         private var isShowing = false
-        /// Undo inside the text while typing; the book's own undo has it as one step.
-        let undo = UndoManager()
-        /// Where the last edit left the cursor.
-        fileprivate var editEnd: Int?
 
         init(_ parent: RichTextView) { self.parent = parent }
 
@@ -78,6 +76,7 @@ typealias PlatformTextView = UITextView
             view.toggleBold = parent.onToggleBold
             view.toggleItalic = parent.onToggleItalic
             view.toggleUnderlined = parent.onToggleUnderline
+            view.typingUndo = parent.undo
             let slot = parent.slot
             guard !view.isComposing, shown.map({ $0.slot != slot || $0.style != parent.style || $0.renderHeight != parent.renderHeight }) ?? true
             else { return }
@@ -89,8 +88,9 @@ typealias PlatformTextView = UITextView
             let storage = view.storage
             storage.beginEditing()
             if storage.string != text.string {
+                // Undo, or the model had it differently.
                 storage.setAttributedString(text)
-                undo.removeAllActions()
+                view.selection = NSRange(parent.selection)
             } else {
                 text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
                     storage.setAttributes(attributes, range: range)
@@ -116,7 +116,6 @@ typealias PlatformTextView = UITextView
 
         fileprivate func edited(_ storage: NSTextStorage, _ range: NSRange, _ delta: Int) {
             guard !isShowing else { return }
-            editEnd = NSMaxRange(range)
             parent.onInsert((storage.string as NSString).substring(with: range),
                             range.location..<(range.location + range.length - delta))
         }
@@ -146,12 +145,8 @@ extension RichTextView: NSViewRepresentable {
 extension RichTextView.Coordinator: NSTextViewDelegate {
     func textViewDidChangeSelection(_ notification: Notification) {
         guard let view = notification.object as? NSTextView else { return }
-        // The text view would undo all that was ever typed as one step.
-        if view.selectedRange() != NSRange(location: editEnd ?? -1, length: 0) { view.breakUndoCoalescing() }
         selected(view.selectedRange())
     }
-
-    func undoManager(for view: NSTextView) -> UndoManager? { undo }
 }
 #else
 extension RichTextView: UIViewRepresentable {
@@ -175,6 +170,8 @@ final class TypingTextView: PlatformTextView {
     var toggleBold: () -> Void = {}
     var toggleItalic: () -> Void = {}
     var toggleUnderlined: () -> Void = {}
+    var typingUndo: UndoManager?
+    override var undoManager: UndoManager? { typingUndo }
 
     #if os(macOS)
     var storage: NSTextStorage { textStorage! }
@@ -268,7 +265,7 @@ struct PageTextEditor: View {
         if let typing = editor.typing {
             let slot = slot.typed(typing.text)
             let frame = TextTyping.frame(of: slot, in: size, style: style, renderHeight: renderHeight)
-            RichTextView(slot: slot, style: style, renderHeight: renderHeight, editor: editor, selection: typing.selection)
+            RichTextView(slot: slot, style: style, renderHeight: renderHeight, editor: editor, typing: typing)
                 .frame(width: frame.width, height: frame.height)
                 .offset(x: frame.minX, y: frame.minY)
                 .id(slot.id)
@@ -285,9 +282,9 @@ extension TextSlot {
 }
 
 extension RichTextView {
-    init(slot: TextSlot, style: BookStyle, renderHeight: Double, editor: BookEditorModel, selection: Range<Int>,
+    init(slot: TextSlot, style: BookStyle, renderHeight: Double, editor: BookEditorModel, typing: Typing,
          scrolls: Bool = false, onBegin: @escaping () -> Void = {}) {
-        self.init(slot: slot, style: style, renderHeight: renderHeight, selection: selection, scrolls: scrolls,
+        self.init(slot: slot, style: style, renderHeight: renderHeight, selection: typing.selection, undo: typing.undo, scrolls: scrolls,
                   onInsert: { editor.insertText($0, in: $1) }, onSelect: { editor.selectText($0) },
                   onToggleBold: { editor.toggleBold(in: style) }, onToggleItalic: { editor.toggleItalic(in: style) },
                   onToggleUnderline: { editor.changeFormat { $0.isUnderlined = $0.isUnderlined != true } }, onBegin: onBegin)

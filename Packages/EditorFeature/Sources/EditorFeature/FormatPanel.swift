@@ -305,7 +305,7 @@ struct TypingSheet: View {
                     // Easy to read, whatever its size on the page.
                     let size = min(34, max(17, displayPoints(pointSizeFactor: factor, trimHeightInches: editor.preset.trimSize.height)))
                     RichTextView(slot: slot.typed(typing.text), style: document.book.style, renderHeight: size / max(factor, 0.001),
-                                 editor: editor, selection: typing.selection, scrolls: true, onBegin: { showsFormat = false })
+                                 editor: editor, typing: typing, scrolls: true, onBegin: { showsFormat = false })
                         .padding()
                         .background(Color(hex: BookStyle.typingBackgroundHex(
                             page: slot.isBoxed == true ? "#FFFFFF" : document.book.backgroundHex(of: page), text: typing.text.colorHex)))

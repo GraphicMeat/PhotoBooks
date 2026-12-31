@@ -254,7 +254,19 @@ enum PDFText {
         guard let drop = DropCap(attributed) else {
             return CTFramesetterCreateFrame(framesetter, CFRange(), CGPath(rect: rect, transform: nil), nil)
         }
-        let path = CGMutablePath(), x = min(rect.minX + drop.corner.width, rect.maxX), y = max(rect.maxY - drop.corner.height, rect.minY)
+        let around = frame(framesetter, in: rect, around: drop, gap: 0), corner = rect.maxY - drop.corner.height
+        // A list's sign beside the letter would stand on it: Core Text sets a
+        // paragraph in from the box's edge, not from the letter's.
+        let gap = lines(of: around).compactMap { line, origin -> Double? in
+            let range = CTLineGetStringRange(line)
+            guard range.length > 0, origin.y > corner else { return nil }
+            return (attributed.attribute(markerKey, at: range.location, effectiveRange: nil) as? Marker)?.gap
+        }.max()
+        return gap.map { frame(framesetter, in: rect, around: drop, gap: $0) } ?? around
+    }
+
+    private static func frame(_ framesetter: CTFramesetter, in rect: CGRect, around drop: DropCap, gap: Double) -> CTFrame {
+        let path = CGMutablePath(), x = min(rect.minX + drop.corner.width + gap, rect.maxX), y = max(rect.maxY - drop.corner.height, rect.minY)
         path.addLines(between: [CGPoint(x: x, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.minY),
                                 CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.minX, y: y), CGPoint(x: x, y: y)])
         path.closeSubpath()

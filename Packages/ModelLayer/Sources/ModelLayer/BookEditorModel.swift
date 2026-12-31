@@ -46,6 +46,10 @@ public struct Typing {
     /// The text when typing began, and as the book has it now.
     let original: StyledText
     var saved: StyledText
+    /// Undo while typing goes back burst by burst; the book's own takes over after.
+    public let undo = UndoManager()
+    /// Where the burst that is one step to undo goes on; nil = the next edit starts one.
+    var burstEnd: Int?
 }
 
 /// The single mediator between editing views and the document/engine (D1):
@@ -472,14 +476,42 @@ public final class BookEditorModel {
 
     /// `new` was typed, pasted or deleted in place of `range`.
     public func insertText(_ new: String, in range: Range<Int>) {
-        guard typing != nil else { return }
-        typing!.text.replace(range, with: new)
+        guard let typing else { return }
+        let goesOn = typing.burstEnd.map { range.isEmpty ? $0 == range.lowerBound : new.isEmpty && $0 == range.upperBound } ?? false
+        if !goesOn { addTypingStep(back: typing.text, typing.selection) }
+        self.typing!.text.replace(range, with: new)
         let written = range.lowerBound..<(range.lowerBound + new.utf16.count)
-        if let pending = typing!.pending, !new.isEmpty {
-            typing!.text.change(from: typing!.text.format(at: written.lowerBound), to: pending, in: written)
+        if let pending = typing.pending, !new.isEmpty {
+            self.typing!.text.change(from: self.typing!.text.format(at: written.lowerBound), to: pending, in: written)
         }
-        typing!.pending = nil
-        typing!.selection = written.upperBound..<written.upperBound
+        self.typing!.pending = nil
+        self.typing!.selection = written.upperBound..<written.upperBound
+        self.typing!.burstEnd = written.upperBound
+        saveTypingSoon()
+    }
+
+    /// The next Undo while typing brings back `text`, and Redo what is there now.
+    private func addTypingStep(back text: StyledText, _ selection: Range<Int>) {
+        guard let typing else { return }
+        typing.undo.groupsByEvent = false
+        let opensGroup = !typing.undo.isUndoing && !typing.undo.isRedoing
+        if opensGroup { typing.undo.beginUndoGrouping() }
+        typing.undo.registerUndo(withTarget: self) { model in
+            // `UndoManager` calls back where Undo was asked for: on the main actor.
+            MainActor.assumeIsolated {
+                guard let now = model.typing else { return }
+                model.addTypingStep(back: now.text, now.selection)
+                model.typing!.text = text
+                model.typing!.selection = selection
+                model.typing!.pending = nil
+                model.typing!.burstEnd = nil
+                model.saveTypingSoon()
+            }
+        }
+        if opensGroup { typing.undo.endUndoGrouping() }
+    }
+
+    private func saveTypingSoon() {
         typingPause?.cancel()
         typingPause = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
@@ -491,11 +523,13 @@ public final class BookEditorModel {
         guard typing != nil, typing!.selection != range else { return }
         typing!.selection = range
         typing!.pending = nil
+        typing!.burstEnd = nil
     }
 
     /// Puts what is typed so far into the book, and goes on typing.
     public func saveTyping() {
         typingPause?.cancel()
+        typing?.burstEnd = nil
         guard let typing, typing.text != typing.saved else { return }
         self.typing!.saved = typing.text
         apply(keepsTyping: true) { EditMutations.setText(in: &$0, slotID: typing.slotID, text: typing.text) }
@@ -589,6 +623,7 @@ public final class BookEditorModel {
             return commitText(text, in: slot)
         }
         let range = typing.text.string.isEmpty ? nil : typing.selection
+        defer { if self.typing!.text != typing.text { addTypingStep(back: typing.text, typing.selection) } }
         if typing.selection.isEmpty, range != nil {
             // Paragraphs change at once, letters with the next one typed.
             var paragraph = old
@@ -613,6 +648,7 @@ public final class BookEditorModel {
     private func changeText(_ change: (inout StyledText) -> Void) {
         guard !selectedTextSlotIsLocked else { return }
         if typing != nil {
+            addTypingStep(back: typing!.text, typing!.selection)
             change(&typing!.text)
             saveTyping()
         } else if let slot = textSlot(selectedTextSlotID) {
@@ -1600,6 +1636,8 @@ public final class BookEditorModel {
         refreshAlternatives()
         // A new style or a refit may have changed the text being typed.
         if keepsTyping, let slot = textSlot(typing?.slotID) {
+            // Steps from before a new style would bring the old one back.
+            if typing!.text != slot.text { typing!.undo.removeAllActions() }
             typing!.text = slot.text
             typing!.saved = slot.text
         }

@@ -1,26 +1,15 @@
 #if os(macOS)
 import AppKit
+import EditCore
+import ModelLayer
 import PhotoBookCore
+import PhotoBookImport
 import SwiftUI
 import Testing
 @testable import EditorFeature
 
-/// Undo while typing takes back the last words, not all of them.
+/// The text view on the page and the model's undo, together.
 @MainActor struct TypingUndoTests {
-    private final class Typed: ObservableObject {
-        @Published var text = StyledText(string: "", fontName: "Baskerville", pointSizeFactor: 0.03)
-    }
-
-    private struct Page: View {
-        @ObservedObject var typed: Typed
-        var body: some View {
-            let slot = TextSlot(frame: NormRect(x: 0, y: 0, width: 1, height: 1), text: typed.text)
-            RichTextView(slot: slot, style: .standard, renderHeight: 600, selection: 0..<0,
-                         onInsert: { typed.text.replace($1, with: $0) }, onSelect: { _ in },
-                         onToggleBold: {}, onToggleItalic: {}, onToggleUnderline: {})
-        }
-    }
-
     private func find(in view: NSView) -> TypingTextView? {
         (view as? TypingTextView) ?? view.subviews.lazy.compactMap { find(in: $0) }.first
     }
@@ -34,26 +23,30 @@ import Testing
         }
     }
 
-    @Test func undoTakesBackWhatWasTypedSinceTheCursorMoved() throws {
-        let typed = Typed()
+    @Test func undoTakesBackLooksAndWordsInTurn() throws {
+        var book = Book(title: "", presetID: PresetLibrary.all()[0].id, style: .standard)
+        let slot = TextSlot(frame: .full, text: StyledText(string: "", fontName: "Baskerville", pointSizeFactor: 0.03))
+        book.pages = [Page(origin: .template(id: "blank"), textSlots: [slot])]
+        let editor = BookEditorModel(document: BookDocument(book: book), photoKitProvider: PhotoKitProvider())
+        editor.beginTextEditing(slot.id)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Page(typed: typed))
+        window.contentView = NSHostingView(rootView: PageTextEditor(editor: editor, style: .standard, slot: slot,
+                                                                    size: CGSize(width: 400, height: 400), renderHeight: 400))
         turn()
         let view = try #require(window.contentView.flatMap { find(in: $0) })
         window.makeFirstResponder(view)
         type("Dear all", in: view)
-        view.moveLeft(nil); turn()
-        view.moveRight(nil); turn()
-        type(" oops", in: view)
-        #expect(typed.text.string == "Dear all oops")
-        view.undoManager?.undo()
-        turn()
+        view.selectAll(nil); turn()
+        view.toggleBold(); turn()
+        #expect(editor.typing?.text.format?.isBold == true)
+        view.undoManager?.undo(); turn()
+        #expect(view.string == "Dear all" && editor.typing?.text.format?.isBold == nil)
+        view.undoManager?.undo(); turn()
+        #expect(view.string == "" && editor.typing?.text.string == "")
+        view.undoManager?.redo(); turn()
         #expect(view.string == "Dear all")
-        #expect(typed.text.string == "Dear all")
-        view.undoManager?.redo()
-        turn()
-        #expect(view.string == "Dear all oops")
+        editor.endTextEditing()
     }
 }
 #endif

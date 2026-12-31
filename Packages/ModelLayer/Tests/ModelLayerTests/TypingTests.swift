@@ -137,4 +137,30 @@ import Testing
         #expect(model.typing != nil && !model.selectedTextDiffersFromRole)
         #expect(model.textStyle(.caption).alignment == .trailing)
     }
+
+    /// While typing, Undo goes back burst by burst, looks included.
+    @Test func undoWhileTypingTakesBackOneStepAtATime() throws {
+        let (model, _) = makeModel()
+        model.beginTextEditing(id)
+        let undo = try #require(model.typing?.undo)
+        for (index, letter) in " four".enumerated() { model.insertText(String(letter), in: (13 + index)..<(13 + index)) }
+        model.selectText(0..<3)
+        model.changeFormat { $0.isBold = true }
+        model.selectText(18..<18)
+        model.insertText("!", in: 18..<18)
+        model.insertText("", in: 18..<19)
+
+        undo.undo()
+        #expect(model.typing?.text.string == "One two three four" && model.typing?.text.spans != nil)
+        undo.undo()
+        #expect(model.typing?.text.string == "One two three four" && model.typing?.text.spans == nil)
+        #expect(model.typing?.selection == 0..<3)
+        undo.undo()
+        #expect(model.typing?.text.string == "One two three" && !undo.canUndo)
+        undo.redo()
+        undo.redo()
+        #expect(model.typing?.text.spans == [TextSpan(0..<3, TextFormat(isBold: true))])
+        model.endTextEditing()
+        #expect(text(model).string == "One two three four" && text(model).spans?.count == 1)
+    }
 }

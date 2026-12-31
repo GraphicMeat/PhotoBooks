@@ -147,6 +147,14 @@ import Testing
         mixed.set(\.list, .number)
         mixed.set(\.list, TextList.none, in: 0..<1)
         #expect(ink(mixed) { x, y in x < 12 && y < 40 } == ink(text) { x, y in x < 12 && y < 40 })
+        // Numbers right below the first line stand beside the letter, not on it.
+        var beside = StyledText(string: "H\nne\nne", fontName: "Baskerville", pointSizeFactor: 12 / 576)
+        beside.hasDropCap = true
+        beside.set(\.list, .number, in: 2..<7)
+        var alone = beside
+        alone.string = "H"
+        let edge = (0..<200).last { column in ink(alone) { x, _ in x == column } > 0 }!
+        #expect(ink(beside) { x, _ in x <= edge } == ink(alone) { x, _ in x <= edge })
         // One letter alone still needs its three lines.
         text.string = "H"
         #expect(PDFText.suggestedHeight(of: attributed(text), constrainedToWidth: 200) > 2 * 12 * 1.4)
