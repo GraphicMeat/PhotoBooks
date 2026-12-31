@@ -69,6 +69,8 @@ typealias PlatformTextView = UITextView
         private var isShowing = false
         /// Undo inside the text while typing; the book's own undo has it as one step.
         let undo = UndoManager()
+        /// Where the last edit left the cursor.
+        fileprivate var editEnd: Int?
 
         init(_ parent: RichTextView) { self.parent = parent }
 
@@ -114,6 +116,7 @@ typealias PlatformTextView = UITextView
 
         fileprivate func edited(_ storage: NSTextStorage, _ range: NSRange, _ delta: Int) {
             guard !isShowing else { return }
+            editEnd = NSMaxRange(range)
             parent.onInsert((storage.string as NSString).substring(with: range),
                             range.location..<(range.location + range.length - delta))
         }
@@ -143,6 +146,8 @@ extension RichTextView: NSViewRepresentable {
 extension RichTextView.Coordinator: NSTextViewDelegate {
     func textViewDidChangeSelection(_ notification: Notification) {
         guard let view = notification.object as? NSTextView else { return }
+        // The text view would undo all that was ever typed as one step.
+        if view.selectedRange() != NSRange(location: editEnd ?? -1, length: 0) { view.breakUndoCoalescing() }
         selected(view.selectedRange())
     }
 
