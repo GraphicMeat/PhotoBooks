@@ -37,6 +37,27 @@ import Testing
         let view = try #require(window.contentView.flatMap { find(in: $0) })
         window.makeFirstResponder(view)
         type("Dear all", in: view)
+
+        // Undo leaves a shorter text. AppKit measures the cursor's place at
+        // once, and throws when the text is still being changed.
+        view.setSelectedRange(NSRange(location: 0, length: 0)); turn()
+        view.setSelectedRange(NSRange(location: 8, length: 0)); turn()
+        type(" oops", in: view)
+        var isProcessed = false, movedTooSoon = false
+        let center = NotificationCenter.default
+        let observers = [
+            center.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: view.storage, queue: nil) { _ in
+                MainActor.assumeIsolated { isProcessed = true }
+            },
+            center.addObserver(forName: NSTextView.didChangeSelectionNotification, object: view, queue: nil) { _ in
+                MainActor.assumeIsolated { movedTooSoon = movedTooSoon || !isProcessed }
+            },
+        ]
+        view.undo(nil); turn()
+        observers.forEach(center.removeObserver)
+        #expect(view.string == "Dear all" && view.selectedRange() == NSRange(location: 8, length: 0))
+        #expect(isProcessed && !movedTooSoon)
+
         view.selectAll(nil); turn()
         view.toggleBold(); turn()
         #expect(editor.typing?.text.format?.isBold == true)
