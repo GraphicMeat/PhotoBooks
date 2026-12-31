@@ -79,6 +79,18 @@ final class EditingGoldenPathTests: XCTestCase {
         app.typeKey("+", modifierFlags: .command)
         expectation(for: NSPredicate { _, _ in cover.frame.width > fitting * 1.1 }, evaluatedWith: nil)
         waitForExpectations(timeout: 5)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let twoSteps = cover.frame.width
+        app.typeKey("0", modifierFlags: .command)
+        expectation(for: NSPredicate { _, _ in abs(cover.frame.width - fitting) < 2 }, evaluatedWith: nil)
+        waitForExpectations(timeout: 5)
+        // Once it was open its own keys work too: a press still zooms one step.
+        app.descendants(matching: .any).matching(identifier: "canvas-zoom-menu").firstMatch.click()
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey("+", modifierFlags: .command)
+        app.typeKey("+", modifierFlags: .command)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(cover.frame.width, twoSteps, accuracy: 2)
         app.typeKey("0", modifierFlags: .command)
         expectation(for: NSPredicate { _, _ in abs(cover.frame.width - fitting) < 2 }, evaluatedWith: nil)
         waitForExpectations(timeout: 5)
