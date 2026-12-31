@@ -468,6 +468,7 @@ public final class BookEditorModel {
     // MARK: Text
 
     public func beginTextEditing(_ slotID: UUID) {
+        guard textSlot(slotID)?.isUserLocked != true else { return }
         textEditingContext = textEditorContext(forSlot: slotID)
     }
 
@@ -631,7 +632,7 @@ public final class BookEditorModel {
     /// True when the selected page's text is longer than its box.
     public var canContinueSelectedPageText: Bool {
         guard let page = document.book.pages.first(where: { $0.id == selectedPageID }), !page.isLocked,
-              let slot = page.textSlots.first(where: \.isBody) else { return false }
+              let slot = page.textSlots.first(where: \.isBody), slot.isUserLocked != true else { return false }
         return TextMeasure.fittingLength(of: slot, trimSize: preset.trimSize, style: document.book.style)
             < (slot.text.string as NSString).length
     }
@@ -696,7 +697,7 @@ public final class BookEditorModel {
     }
 
     public var canSetSelectedTextRole: Bool {
-        selectedTextSlotID.flatMap(textSlot).map { $0.isContents != true } ?? false
+        selectedTextSlotID.flatMap(textSlot).map { $0.isContents != true && $0.isUserLocked != true } ?? false
     }
 
     public func setSelectedTextRole(_ role: TextRole) {
@@ -751,7 +752,7 @@ public final class BookEditorModel {
 
     /// Re-lays the selected page around text, keeping its photos and text.
     public func applyTextLayout(_ candidate: LayoutCandidate) {
-        guard let pageID = selectedPageID else { return }
+        guard let pageID = selectedPageID, !selectedPageHasLockedText else { return }
         applyAlternative(candidate, to: pageID)
     }
 
@@ -780,13 +781,18 @@ public final class BookEditorModel {
 
     /// Delete the selected text box and clear text selection.
     public func removeSelectedTextSlot() {
-        guard let slotID = selectedTextSlotID else { return }
+        guard let slotID = selectedTextSlotID, !selectedTextSlotIsLocked else { return }
         apply { EditMutations.removeTextSlot(in: &$0, slotID: slotID) }
         selectedTextSlotID = nil
     }
 
+    /// A locked text keeps its place, so its page can't be laid out anew.
+    public var selectedPageHasLockedText: Bool {
+        document.book.pages.contains { $0.id == selectedPageID && $0.hasUserLockedText }
+    }
+
     public var selectedTextSlotIsLocked: Bool {
-        textSlot(selectedTextSlotID)?.isLocked ?? false
+        textSlot(selectedTextSlotID)?.isUserLocked == true
     }
 
     public func toggleSelectedTextSlotLock() {
