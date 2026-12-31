@@ -246,6 +246,7 @@ public struct NewBookSetupView: View {
         .frame(minWidth: 220, maxWidth: 260, minHeight: 190, alignment: .topLeading)
         .background(.background, in: RoundedRectangle(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).stroke(Color.secondary.opacity(0.18)) }
+        .focusRingShape(.rect(cornerRadius: 16))
         .shadow(color: .black.opacity(0.05), radius: 12, y: 5)
     }
 
@@ -624,6 +625,7 @@ public struct NewBookSetupView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .contentShape(.capsule)
+            .focusRingShape(.capsule)
             .overlay { Capsule().stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: isSelected ? 2 : 1) }
         }
         .buttonStyle(.plain)
@@ -845,6 +847,7 @@ private struct BookShapeCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 210)
         .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .focusRingShape(.rect(cornerRadius: 16))
         .overlay {
             RoundedRectangle(cornerRadius: 16)
                 .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(isHovered ? 0.34 : 0.18),
@@ -964,6 +967,7 @@ private struct EmphasisCard: View {
         }
         .padding(10)
         .background(.background, in: RoundedRectangle(cornerRadius: 12))
+        .focusRingShape(.rect(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.18),
@@ -995,6 +999,7 @@ private struct EdgeStyleCard: View {
         }
         .padding(10)
         .background(.background, in: RoundedRectangle(cornerRadius: 12))
+        .focusRingShape(.rect(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.18),
@@ -1095,6 +1100,7 @@ struct ProviderThumbnailCell: View {
                     .shadow(color: .black.opacity(0.35), radius: 3)
                     .padding(8)
             }
+            .focusRingShape(.rect(cornerRadius: 10))
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
                     .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 3)

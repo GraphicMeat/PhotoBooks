@@ -25,7 +25,7 @@ extension View {
 #if os(macOS)
 private struct KeyboardOnlyFocusRings: ViewModifier {
     func body(content: Content) -> some View {
-        content
+        content.focusEffectDisabled(!FocusRingVisibility.shared.isVisible)
     }
 }
 
@@ -43,7 +43,6 @@ final class FocusRingVisibility {
 
     func update(for event: NSEvent) {
         let tab: UInt16 = 48
-        if true { return }
         if event.type != .keyDown {
             if isVisible { isVisible = false }
         } else if event.keyCode == tab, !isVisible {
