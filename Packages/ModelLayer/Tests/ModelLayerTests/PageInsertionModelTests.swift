@@ -49,4 +49,28 @@ import Testing
         #expect(page.textSlots.count == (withText ? 1 : 0))
         #expect(!model.isReplacing && model.selectedSlotID == page.photoSlots[0].id)
     }
+
+    @Test func aPlaceOnAPageWithPhotosTakesAPhoto() {
+        let (model, undo) = makeModel()
+        model.addPhotoPlace(toPageID: Fixture.page1ID, withText: false)
+        model.assignFromTray(PhotoID(rawValue: "p5"))
+        #expect(model.book.pages[1].photoSlots.map(\.photoID?.rawValue) == ["p2", "p3", "p5"])
+        #expect(model.selectedSlotID == model.book.pages[1].photoSlots[2].id)
+        while undo.canUndo { undo.undo() }
+        #expect(model.book == Fixture.fixtureBook())
+    }
+
+    /// From the menu: the page is shown, and one undo brings its layout back.
+    @Test func shuffleShowsThePageAndChangesIt() {
+        let (model, undo) = makeModel()
+        let before = model.book
+        model.shuffleLayout(of: Fixture.page1ID)
+        #expect(model.selectedPageID == Fixture.page1ID)
+        #expect(model.book.pages[1].photoSlots.map(\.photoID) == before.pages[1].photoSlots.map(\.photoID))
+        #expect(model.book.pages[1].photoSlots.map(\.frame) != before.pages[1].photoSlots.map(\.frame))
+        undo.undo()
+        #expect(model.book == before)
+        model.selectPage(Fixture.coverPageID)
+        #expect(!model.canTryAnotherSelectedLayout)
+    }
 }

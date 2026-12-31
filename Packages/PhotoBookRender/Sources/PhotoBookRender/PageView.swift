@@ -414,6 +414,16 @@ public struct PageView: View {
                     isReplaceSource: slot.id == replaceSourceSlotID,
                     hidesEmpty: book.hidesEmptySlots(of: page)
                 )
+                .overlay {
+                    // Screen only: says that the gray box waits for a photo.
+                    if interactions != nil, slot.photoID == nil, !book.hidesEmptySlots(of: page) {
+                        Image(systemName: "photo.badge.plus")
+                            .font(.system(size: max(10, min(36, min(effectiveRect.width, effectiveRect.height) * 0.3))))
+                            .foregroundStyle(.gray)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .modifier(SlotEditingModifier(
                     slotID: slot.id, kind: .photo,
                     index: page.photoSlots.firstIndex(where: { $0.id == slot.id }) ?? 0,
