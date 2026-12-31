@@ -95,16 +95,21 @@ final class EditingGoldenPathTests: XCTestCase {
         expectation(for: NSPredicate(format: "count >= 1"), evaluatedWith: textSlots)
         waitForExpectations(timeout: 10)
         textSlots.element(boundBy: 0).doubleClick()
-        // The caption field is a TextField; the vertical-axis variant can
-        // expose as a text view — accept either.
-        var field = app.textFields["text-editor-field"]
-        if !field.waitForExistence(timeout: 5) {
-            field = app.textViews["text-editor-field"]
-        }
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "Text editor did not open")
-        field.click()
+        // Typed in place, in a text view on the page; Escape ends it.
+        let field = app.textViews["text-editor-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Typing did not start")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "format-panel").firstMatch.waitForExistence(timeout: 5),
+                      "The format panel did not open")
+        app.typeKey("a", modifierFlags: .command)
         field.typeText("My Summer")
-        app.buttons["text-editor-done"].click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey("b", modifierFlags: .command)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "typing-on-the-page"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Escape did not end typing")
 
         // 6. RESHUFFLE BOOK. The action lives inside the book toolbar menu, so
         // the menu has to be opened before its item exists.
@@ -116,8 +121,8 @@ final class EditingGoldenPathTests: XCTestCase {
         XCTAssertTrue(reshuffleBook.waitForExistence(timeout: 5), "Rebuild Unlocked Pages missing")
         reshuffleBook.click()
 
-        // 7. UNDO ×4 (reshuffle, text, template switch, swap).
-        for _ in 0..<4 {
+        // 7. UNDO (reshuffle, bold, text, template switch, swap).
+        for _ in 0..<5 {
             app.typeKey("z", modifierFlags: .command)
         }
 

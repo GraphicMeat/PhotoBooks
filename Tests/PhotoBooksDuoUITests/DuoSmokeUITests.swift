@@ -364,8 +364,7 @@ final class DuoSmokeUITests: XCTestCase {
                           "setup title wraps to two lines on the folded display: \(title.frame)")
     }
 
-    /// The cover title editor on a phone: five style controls do not fit one
-    /// row, and the size label used to wrap one character per line.
+    /// The format panel in place of the keyboard on a phone; the size label used to wrap one character per line.
     @MainActor
     func testTextStyleBarFitsPhoneWidth() throws {
         try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
@@ -373,6 +372,7 @@ final class DuoSmokeUITests: XCTestCase {
         createDocumentFromBrowser()
         waitFor("slot-text-0", timeout: 40).doubleTap()
         _ = waitFor("text-editor-field")
+        tap("text-editor-format")
 
         let size = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' pt'")).firstMatch
         XCTAssertTrue(size.waitForExistence(timeout: 5), "no size label")

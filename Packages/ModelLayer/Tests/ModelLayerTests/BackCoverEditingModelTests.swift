@@ -126,9 +126,9 @@ import Testing
     @Test func editingTheSpineChangesTheTitle() {
         let (model, document) = makeModel()
         model.beginSpineEditing()
-        var text = model.textEditingContext!.text
+        var text = model.spineEditingContext!.text
         text.string = "Easter 2026 at Camber Sands"
-        model.commitText(model.textEditingContext!, text: text)
+        model.commitSpine(text)
         #expect(document.book.title == "Easter 2026 at Camber Sands")
     }
 
@@ -138,10 +138,10 @@ import Testing
         model.undoManager = undo
         let original = document.book.title
         model.beginSpineEditing()
-        let context = model.textEditingContext!
-        model.commitText(context, text: StyledText(string: "   ", style: context.text.style))
+        let context = model.spineEditingContext!
+        model.commitSpine(StyledText(string: "   ", style: context.text.style))
         #expect(document.book.title == original)
-        model.commitText(context, text: StyledText(string: "Camber Sands", style: context.text.style))
+        model.commitSpine(StyledText(string: "Camber Sands", style: context.text.style))
         undo.undo()
         #expect(document.book.title == original)
     }

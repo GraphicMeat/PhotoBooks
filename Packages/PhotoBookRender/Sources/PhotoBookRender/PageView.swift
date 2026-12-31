@@ -194,6 +194,15 @@ extension Book {
     }
 }
 
+private extension TextSlot {
+    /// The box without its text.
+    var emptied: TextSlot {
+        var slot = self
+        slot.text.string = ""
+        return slot
+    }
+}
+
 // MARK: - Shared page chrome
 
 /// Lays out one page at a fixed render size: background color, then photo
@@ -427,6 +436,13 @@ public struct PageView: View {
             } textSlotContent: { slot, rect in
                 let effectiveFrame = (previewFrame?.slotID == slot.id) ? previewFrame!.frame : slot.frame
                 let effectiveRect = SlotGeometry.rect(for: effectiveFrame, in: proxy.size)
+                if let textEditor = interactions?.textEditor, interactions?.typingSlotID == slot.id {
+                    // Its frame, if any, with the text view on top.
+                    TextSlotContent(slot: slot.emptied, book: book, size: rect.size, renderHeight: Double(proxy.size.height))
+                        .accessibilityHidden(true)
+                        .overlay { Rectangle().stroke(Color.accentColor, lineWidth: 1).allowsHitTesting(false) }
+                        .overlay(alignment: .topLeading) { textEditor(slot, rect.size, Double(proxy.size.height)) }
+                } else {
                 TextSlotContent(slot: slot,
                                 book: book,
                                 size: effectiveRect.size,
@@ -453,6 +469,7 @@ public struct PageView: View {
                         slot.id == highlightedSlotID ? $0 : nil
                     }
                     .offset(x: effectiveRect.midX - rect.midX, y: effectiveRect.midY - rect.midY)
+                }
             }
             .overlay { PageNumberView(page: page, book: book, renderSize: proxy.size) }
             .overlay {
@@ -486,7 +503,7 @@ public struct PageView: View {
                 }
             }
             .overlay {
-                if let interactions,
+                if let interactions, interactions.typingSlotID == nil,
                    let slot = page.textSlots.first(where: { $0.id == highlightedSlotID }) {
                     let live = (previewFrame?.slotID == slot.id) ? previewFrame!.frame : slot.frame
                     let aspect = preset.trimSize.aspectRatio      // width / height

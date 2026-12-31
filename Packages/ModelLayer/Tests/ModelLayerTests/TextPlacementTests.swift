@@ -25,7 +25,7 @@ import Testing
         let newID = model.book.pages[1].textSlots.last!.id
         #expect(model.selectedTextSlotID == newID)
         #expect(model.selectedSlotID == nil)
-        #expect(model.textEditingContext == nil)
+        #expect(model.typing == nil)
         #expect(!model.selectedTextSlotIsLocked)
     }
 
@@ -38,35 +38,45 @@ import Testing
         #expect(model.selectedTextSlotIsLocked)
         #expect(!model.canSetSelectedTextRole)
         model.beginTextEditing(id)
-        #expect(model.textEditingContext == nil)
+        #expect(model.typing == nil)
         model.removeSelectedTextSlot()
         #expect(model.selectedTextSlotID == id)
         #expect(model.book.pages[1].textSlots.contains { $0.id == id })
 
         model.toggleSelectedTextSlotLock()
         model.beginTextEditing(id)
-        #expect(model.textEditingContext != nil)
+        #expect(model.typing?.slotID == id)
         model.removeSelectedTextSlot()
         #expect(model.selectedTextSlotID == nil)
     }
 
-    /// Sample text of a template: the editor opens empty, and closing it empty keeps the sample.
+    /// Sample text of a template: the first letter takes its place, and nothing written keeps it.
     @Test func sampleTextGivesWayToTheUsersOwn() throws {
         let document = BookDocument(book: BookEngine().makeBook(
             title: "", photos: [], preset: PresetLibrary.all()[0], template: StarterTemplate.all[0], seed: 1, contentsTitle: "Contents"))
         let model = BookEditorModel(document: document, photoKitProvider: PhotoKitProvider())
-        let title = document.book.pages[0].textSlots[0], context = try #require(model.textEditorContext(forSlot: title.id))
-        #expect(title.isPlaceholder && context.text.string.isEmpty)
-
-        model.commitText(context, text: context.text)
+        let title = document.book.pages[0].textSlots[0]
+        model.beginTextEditing(title.id)
+        #expect(title.isPlaceholder && model.typing?.selection == 0..<title.text.string.utf16.count)
+        model.endTextEditing()
         #expect(document.book.pages[0].textSlots[0] == title)
 
-        var text = context.text
-        text.string = "Everything We Saw on Our Very Long Way Around the Whole of the Baltic Sea"
-        model.commitText(context, text: text)
+        write("", in: title.id, model)
+        #expect(document.book.pages[0].textSlots[0].isPlaceholder)
+
+        let text = "Everything We Saw on Our Very Long Way Around the Whole of the Baltic Sea"
+        write(text, in: title.id, model)
         let slot = document.book.pages[0].textSlots[0]
-        #expect(slot.text.string == text.string && !slot.isPlaceholder)
+        #expect(slot.text.string == text && !slot.isPlaceholder)
         #expect(!Preflight.textOverflows(slot, trimSize: model.preset.trimSize, style: document.book.style))
+    }
+
+    /// Writes `string` over all text of a box, as the user does.
+    private func write(_ string: String, in slotID: UUID, _ model: BookEditorModel) {
+        model.beginTextEditing(slotID)
+        guard let typing = model.typing else { return }
+        model.insertText(string, in: 0..<typing.text.string.utf16.count)
+        model.endTextEditing()
     }
 
     /// The layouts and page actions shown belong to the page of the selected text.
@@ -144,18 +154,9 @@ import Testing
         let page = model.book.pages[2]
         #expect(model.selectedPageID == page.id)
         #expect(model.selectedTextSlotID == page.textSlots.first?.id)
-        #expect(model.textEditingContext == nil)
-        model.beginTextEditing(try #require(model.selectedTextSlotID))
-        #expect(model.textEditingContext?.isLongText == true)
+        #expect(model.typing == nil)
         undo.undo()
         #expect(model.book == before)
-    }
-
-    @Test func captionsKeepTheShortEditor() {
-        let (model, _) = makeModel()
-        model.addTextSlot(toPageID: EditMutationsTests.page1ID)
-        model.beginTextEditing(model.selectedTextSlotID!)
-        #expect(model.textEditingContext?.isLongText == false)
     }
 
     @Test func textLayoutsStayOfferedOnceThePageHasText() throws {
@@ -206,10 +207,9 @@ import Testing
 
         let before = model.book
         let slot = model.book.pages[1].textSlots[0]
-        var text = slot.text
-        text.string = Array(repeating: "The night train to the coast left at nine.", count: 30).joined(separator: " ")
+        let text = Array(repeating: "The night train to the coast left at nine.", count: 30).joined(separator: " ")
         undo.beginUndoGrouping()
-        model.commitText(TextEditorContext(target: .slot(slot.id), text: slot.text), text: text)
+        write(text, in: slot.id, model)
         undo.endUndoGrouping()
         #expect(model.book.pages[1].photoSlots.map(\.frame) != before.pages[1].photoSlots.map(\.frame))
         model.runPreflightNow()
@@ -220,7 +220,7 @@ import Testing
         // Off: the page stays as the user made it.
         undo.groupsByEvent = true
         model.setSelectedPageFitsText(false)
-        model.commitText(TextEditorContext(target: .slot(slot.id), text: slot.text), text: text)
+        write(text, in: slot.id, model)
         #expect(!model.selectedPageFitsText)
         #expect(model.book.pages[1].photoSlots == before.pages[1].photoSlots)
         model.setSelectedPageFitsText(true)
@@ -238,14 +238,15 @@ import Testing
         model.selectPage(EditMutationsTests.page1ID)
         model.applyTextLayout(try #require(model.textLayoutOptions.last { $0.textRoles.contains(.title) }))
         let title = try #require(model.book.pages[1].textSlots.first)
-        model.commitText(TextEditorContext(target: .slot(title.id), text: title.text),
-                         text: StyledText(string: "Rides", pointSizeFactor: 0.05))
+        write("Rides", in: title.id, model)
         #expect(model.canAddContentsPage)
         model.addContentsPage(title: "Contents")
         #expect(!model.canAddContentsPage)
         #expect(model.selectedPageID == model.book.pages[1].id)
         let slotID = try #require(model.book.pages[1].textSlots.last?.id)
-        #expect(model.textEditorContext(forSlot: slotID)?.isAutomatic == true)
+        // It writes itself: it can be selected, not typed in.
+        model.beginTextEditing(slotID)
+        #expect(model.typing == nil && model.selectedTextSlotID == slotID)
         #expect(model.book.pages[1].textSlots.last?.text.string == "2\u{2003}Rides")
 
         undo.endUndoGrouping()

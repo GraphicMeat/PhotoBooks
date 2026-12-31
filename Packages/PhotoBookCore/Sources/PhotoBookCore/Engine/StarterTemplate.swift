@@ -139,8 +139,11 @@ extension Book {
     /// PostScript names of all fonts in the book.
     public var fontNames: Set<String> {
         let slots = (pages + (backCover.map { [$0] } ?? [])).flatMap(\.textSlots)
-        return Set(slots.map(\.text.fontName) + (style.textStyles ?? [:]).values.map(\.fontName)
-            + [style.defaultFontName, spineStyle?.fontName ?? ""]).subtracting([""])
+        var names = Set(slots.map(\.text.fontName))
+        names.formUnion(slots.flatMap { $0.text.spans ?? [] }.compactMap(\.format.fontName))
+        names.formUnion((style.textStyles ?? [:]).values.map(\.fontName))
+        names.formUnion([style.defaultFontName, spineStyle?.fontName ?? ""])
+        return names.subtracting([""])
     }
 }
 

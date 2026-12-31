@@ -382,7 +382,9 @@ public enum EditMutations {
         }
         for index in slots.indices where slots[index].text.string.isEmpty && !written.isEmpty {
             let next = slots[index].isTitle == true ? written.titleIndex ?? 0 : 0
-            slots[index].text.string = written.remove(at: next).text.string
+            let text = written.remove(at: next).text
+            slots[index].text.string = text.string
+            slots[index].text.spans = text.spans
         }
         return slots
     }
@@ -488,6 +490,16 @@ public enum EditMutations {
             follow(\.tracking)
             follow(\.isRuled)
             follow(\.hasLeadIn)
+            follow(\.hasDropCap)
+            follow(\.formatting.isBold)
+            follow(\.formatting.isItalic)
+            follow(\.formatting.isUnderlined)
+            follow(\.formatting.isStruckThrough)
+            follow(\.formatting.lineSpacing)
+            follow(\.formatting.spaceBefore)
+            follow(\.formatting.spaceAfter)
+            follow(\.formatting.indent)
+            follow(\.formatting.list)
             if fits { text.pointSizeFactor = style.pointSizeFactor }
             else if size, abs(text.pointSizeFactor - old.pointSizeFactor) < 1e-6 { text.pointSizeFactor = style.pointSizeFactor }
             return text

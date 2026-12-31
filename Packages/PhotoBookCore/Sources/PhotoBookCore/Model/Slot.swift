@@ -33,7 +33,9 @@ public enum TextAlignment: String, Codable, Sendable {
 /// names, colors are hex strings, sizes are fractions of page height so
 /// text scales across print presets.
 public struct StyledText: Codable, Equatable, Sendable {
-    public var string: String
+    public var string: String {
+        didSet { if spans != nil, string != oldValue { followString(from: oldValue) } }
+    }
     public var fontName: String            // PostScript name; "" = style default
     public var pointSizeFactor: Double     // fraction of page height (scales across presets)
     public var colorHex: String            // "#RRGGBB"
@@ -45,6 +47,12 @@ public struct StyledText: Codable, Equatable, Sendable {
     /// Words in capitals at the start ("OPPOSITE", "ABOVE") stand out in the
     /// font of the titles, spaced out. nil = no.
     public var hasLeadIn: Bool?
+    /// The first letter is three lines high. nil = no.
+    public var hasDropCap: Bool?
+    /// Bold, spacing, lists and so on, for the whole box. nil = plain.
+    public var format: TextFormat?
+    /// Words that look different from the rest, in order. nil = none.
+    public var spans: [TextSpan]?
 
     public init(
         string: String,
@@ -54,7 +62,9 @@ public struct StyledText: Codable, Equatable, Sendable {
         alignment: TextAlignment = .leading,
         tracking: Double? = nil,
         isRuled: Bool? = nil,
-        hasLeadIn: Bool? = nil
+        hasLeadIn: Bool? = nil,
+        hasDropCap: Bool? = nil,
+        format: TextFormat? = nil
     ) {
         self.string = string
         self.fontName = fontName
@@ -64,6 +74,8 @@ public struct StyledText: Codable, Equatable, Sendable {
         self.tracking = tracking
         self.isRuled = isRuled
         self.hasLeadIn = hasLeadIn
+        self.hasDropCap = hasDropCap
+        self.format = format
     }
 }
 
@@ -82,6 +94,10 @@ public struct TextStyle: Codable, Equatable, Sendable {
     /// Words in capitals at the start ("OPPOSITE", "ABOVE") stand out in the
     /// font of the titles, spaced out. nil = no.
     public var hasLeadIn: Bool?
+    /// The first letter is three lines high. nil = no.
+    public var hasDropCap: Bool?
+    /// Bold, spacing, lists and so on, for the whole box. nil = plain.
+    public var format: TextFormat?
 
     public init(
         fontName: String = "",
@@ -90,7 +106,9 @@ public struct TextStyle: Codable, Equatable, Sendable {
         alignment: TextAlignment = .leading,
         tracking: Double? = nil,
         isRuled: Bool? = nil,
-        hasLeadIn: Bool? = nil
+        hasLeadIn: Bool? = nil,
+        hasDropCap: Bool? = nil,
+        format: TextFormat? = nil
     ) {
         self.fontName = fontName
         self.pointSizeFactor = pointSizeFactor
@@ -99,6 +117,8 @@ public struct TextStyle: Codable, Equatable, Sendable {
         self.tracking = tracking
         self.isRuled = isRuled
         self.hasLeadIn = hasLeadIn
+        self.hasDropCap = hasDropCap
+        self.format = format
     }
 }
 
@@ -110,7 +130,8 @@ extension StyledText {
         self.init(string: string, fontName: style.fontName,
                   pointSizeFactor: style.pointSizeFactor,
                   colorHex: style.colorHex, alignment: style.alignment,
-                  tracking: style.tracking, isRuled: style.isRuled, hasLeadIn: style.hasLeadIn)
+                  tracking: style.tracking, isRuled: style.isRuled, hasLeadIn: style.hasLeadIn,
+                  hasDropCap: style.hasDropCap, format: style.format)
     }
 
     /// Everything but the string, as one value.
@@ -118,7 +139,8 @@ extension StyledText {
         get {
             TextStyle(fontName: fontName, pointSizeFactor: pointSizeFactor,
                       colorHex: colorHex, alignment: alignment,
-                      tracking: tracking, isRuled: isRuled, hasLeadIn: hasLeadIn)
+                      tracking: tracking, isRuled: isRuled, hasLeadIn: hasLeadIn,
+                      hasDropCap: hasDropCap, format: format)
         }
         set {
             fontName = newValue.fontName
@@ -128,6 +150,8 @@ extension StyledText {
             tracking = newValue.tracking
             isRuled = newValue.isRuled
             hasLeadIn = newValue.hasLeadIn
+            hasDropCap = newValue.hasDropCap
+            format = newValue.format
         }
     }
 }

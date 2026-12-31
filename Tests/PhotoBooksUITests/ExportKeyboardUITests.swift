@@ -157,18 +157,19 @@ final class ExportKeyboardUITests: XCTestCase {
         app.terminate()
     }
 
-    /// The text sheet is open with text typed: File > Export… is disabled,
+    /// The sheet of the book's title is open with text typed: File > Export… is disabled,
     /// so the flow cannot open behind the sheet. The text stays, Done
     /// commits it, and Export… is enabled again once the sheet is closed.
     @MainActor
     func testExportIsDisabledWhileTheTextSheetIsOpen() throws {
         let app = try launch()
         let check = app.buttons["preflight-continue"]
-        thumbnail(app, 0).click()
-        let texts = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'slot-text-'"))
-        XCTAssertTrue(texts.firstMatch.waitForExistence(timeout: 10), "The cover has no text")
-        texts.firstMatch.doubleClick()
+        XCTAssertTrue(thumbnail(app, 0).waitForExistence(timeout: 10), "No pages")
+        func openSheet() {
+            app.descendants(matching: .any).matching(identifier: "toolbar-book-menu").firstMatch.click()
+            app.menuItems["toolbar-rename-book"].click()
+        }
+        openSheet()
         var field = app.textFields["text-editor-field"]
         if !field.waitForExistence(timeout: 5) { field = app.textViews["text-editor-field"] }
         XCTAssertTrue(field.waitForExistence(timeout: 5), "The text sheet did not open")
@@ -196,9 +197,8 @@ final class ExportKeyboardUITests: XCTestCase {
 
         app.buttons["text-editor-done"].click()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Done did not close the text sheet")
-        // Done committed it: the slot's editor opens on the edited text.
-        // (The canvas draws the text, so it has no label to query.)
-        texts.firstMatch.doubleClick()
+        // Done committed it: the sheet opens on the edited title.
+        openSheet()
         XCTAssertTrue(field.waitForExistence(timeout: 5), "The text sheet did not open again")
         XCTAssertTrue((field.value as? String ?? "").hasSuffix(" Kept words"),
                       "The edited text was not committed: \(String(describing: field.value))")
@@ -213,6 +213,39 @@ final class ExportKeyboardUITests: XCTestCase {
         XCTAssertTrue(export.isEnabled, "File > Export… stays disabled after the text sheet closed")
         export.click()
         XCTAssertTrue(check.waitForExistence(timeout: 10), "The check step did not open")
+        app.typeKey(.escape, modifierFlags: [])
+        app.terminate()
+    }
+
+    /// File > Export… while typing on the page: the last words are in the
+    /// book that is exported.
+    @MainActor
+    func testExportEndsTypingAndKeepsTheText() throws {
+        let app = try launch()
+        let check = app.buttons["preflight-continue"]
+        thumbnail(app, 0).click()
+        let texts = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'slot-text-'"))
+        XCTAssertTrue(texts.firstMatch.waitForExistence(timeout: 10), "The cover has no text")
+        texts.firstMatch.doubleClick()
+        let field = app.textViews["text-editor-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Typing did not start")
+        app.typeKey(.downArrow, modifierFlags: .command)
+        field.typeText(" Kept words")
+
+        app.menuBars.menuBarItems["File"].click()
+        let export = app.menuBars.menuItems
+            .matching(NSPredicate(format: "title BEGINSWITH 'Export'")).firstMatch
+        XCTAssertTrue(export.waitForExistence(timeout: 5), "File > Export… missing")
+        export.click()
+        XCTAssertTrue(check.waitForExistence(timeout: 10), "The check step did not open")
+        XCTAssertFalse(field.exists, "Typing goes on behind the export")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(check.waitForNonExistence(timeout: 5), "Escape did not close the export flow")
+        texts.firstMatch.doubleClick()
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Typing did not start again")
+        XCTAssertTrue((field.value as? String ?? "").hasSuffix(" Kept words"),
+                      "The typed text was lost: \(String(describing: field.value))")
         app.typeKey(.escape, modifierFlags: [])
         app.terminate()
     }

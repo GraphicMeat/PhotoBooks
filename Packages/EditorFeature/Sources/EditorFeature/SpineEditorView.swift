@@ -4,12 +4,10 @@ import ModelLayer
 import PhotoBookCore
 import SwiftUI
 
-/// Zone-bound text editing: a draft `StyledText` plus the style bar
-/// (font / size in real print points / color / alignment — D13). Done
-/// commits through the editor model, which locks the slot. Presented as a
-/// sheet by the browser for the model's `textEditingContext`.
-struct TextEditorOverlay: View {
-    let context: TextEditorContext
+/// The sheet of the spine title, which is the book's title: a draft with a
+/// style bar (font, size in real print points, color, alignment). Text on the
+/// pages is typed in place instead (`PageTextEditor`).
+struct SpineEditorView: View {
     let trimHeightInches: Double
 
     @Environment(BookEditorModel.self) private var editor
@@ -18,36 +16,17 @@ struct TextEditorOverlay: View {
 
     @State private var draft: StyledText
 
-    init(context: TextEditorContext, trimHeightInches: Double) {
-        self.context = context
+    init(context: SpineEditorContext, trimHeightInches: Double) {
         self.trimHeightInches = trimHeightInches
         _draft = State(initialValue: context.text)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if context.isAutomatic {
-                Text("This list updates itself from your chapter titles.", bundle: .module)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("text-editor-automatic")
-            } else if context.isLongText {
-                TextEditor(text: $draft.string)
-                    .font(.body)
-                    #if os(macOS)
-                    .frame(minHeight: 260)
-                    #else
-                    // Low enough that Done stays above the keyboard on a phone held sideways.
-                    .frame(minHeight: 44)
-                    #endif
-                    .overlay { RoundedRectangle(cornerRadius: 6).stroke(.quaternary) }
-                    .accessibilityLabel(Text("Your text", bundle: .module))
-                    .accessibilityIdentifier("text-editor-field")
-            } else {
-                TextField(placeholder, text: $draft.string, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .lineLimit(1...4)
-                    .accessibilityIdentifier("text-editor-field")
-            }
+            TextField(String(localized: "Title", bundle: .module), text: $draft.string, axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(1...4)
+                .accessibilityIdentifier("text-editor-field")
 
             styleBar
 
@@ -57,13 +36,11 @@ struct TextEditorOverlay: View {
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("text-editor-cancel")
                 Button(String(localized: "Done", bundle: .module)) {
-                    editor.commitText(context, text: draft)
+                    editor.commitSpine(draft)
                     dismiss()
                 }
-                // Return starts a new paragraph in long text.
-                .keyboardShortcut(context.isLongText ? KeyboardShortcut(.return, modifiers: .command)
-                                                     : .defaultAction)
-                .help(doneHelp)
+                .keyboardShortcut(.defaultAction)
+                .help(Text("Save the title to the spine", bundle: .module))
                 .accessibilityIdentifier("text-editor-done")
             }
         }
@@ -71,19 +48,6 @@ struct TextEditorOverlay: View {
         #if os(macOS)
         .frame(minWidth: 460)
         #endif
-    }
-
-    /// The spine edits the BOOK title, not a caption on a frame.
-    private var placeholder: String {
-        context.target == .spine
-            ? String(localized: "Title", bundle: .module)
-            : String(localized: "Caption", bundle: .module)
-    }
-
-    private var doneHelp: Text {
-        context.target == .spine
-            ? Text("Save the title to the spine", bundle: .module)
-            : Text("Save this caption to the frame", bundle: .module)
     }
 
     /// One row where it fits. A phone is too narrow for all four controls, so
@@ -130,12 +94,7 @@ struct TextEditorOverlay: View {
         .accessibilityIdentifier("text-editor-font")
     }
 
-    /// Half a print point for body text, where 0.005 would jump 3 pt at a time.
-    private var sizeStep: Double {
-        context.isLongText ? 0.5 / (trimHeightInches * 72) : 0.005
-    }
-
-    /// `sizeStep` steps, DISPLAYED as print points on the current
+    /// Steps of 0.005, DISPLAYED as print points on the current
     /// trim height (D13: 7 in trim → 0.05 shows as 25.2 pt).
     private var sizeStepper: some View {
         Stepper {
@@ -143,9 +102,9 @@ struct TextEditorOverlay: View {
                 .formatted(.number.precision(.fractionLength(1))) + " pt")
                 .monospacedDigit()
         } onIncrement: {
-            draft.pointSizeFactor = min(0.2, draft.pointSizeFactor + sizeStep)
+            draft.pointSizeFactor = min(0.2, draft.pointSizeFactor + 0.005)
         } onDecrement: {
-            draft.pointSizeFactor = max(0.005, draft.pointSizeFactor - sizeStep)
+            draft.pointSizeFactor = max(0.005, draft.pointSizeFactor - 0.005)
         }
         .fixedSize()
         .help(Text("Adjust the text size (shown in print points)", bundle: .module))

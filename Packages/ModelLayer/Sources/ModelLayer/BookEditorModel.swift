@@ -27,41 +27,25 @@ public struct CropEditorContext: Identifiable, Equatable {
     }
 }
 
-/// What the text editor needs to open: which run is being edited and its
-/// current styled text as the draft seed. Consumed by `TextEditorOverlay`.
-/// The spine title is one of those runs — it is a `StyledText` like any
-/// caption, it just keeps its string in `Book.title`.
-public struct TextEditorContext: Identifiable, Equatable {
-    public enum Target: Equatable {
-        case slot(UUID)
-        case spine
-    }
-
-    public var target: Target
+/// What the editor sheet of the spine title needs to open. The spine is a
+/// `StyledText` like any caption, it just keeps its string in `Book.title`.
+public struct SpineEditorContext: Identifiable, Equatable {
     public var text: StyledText
-    /// Body text gets a multi-line editor; captions and titles a short field.
-    public var isLongText: Bool
-    /// The contents list writes itself; only its style can be edited.
-    public var isAutomatic: Bool
+    public let id = UUID()
+}
 
-    /// Sheet routing keys on `id`, so the spine needs one of its own: a fixed
-    /// v4 UUID no slot can ever be allocated.
-    public static let spineID = UUID(uuidString: "00000000-0000-4000-8000-00000000501E")!
-
-    public var id: UUID {
-        switch target {
-        case .slot(let id): id
-        case .spine: Self.spineID
-        }
-    }
-
-    public init(target: Target, text: StyledText, isLongText: Bool = false,
-                isAutomatic: Bool = false) {
-        self.target = target
-        self.text = text
-        self.isLongText = isLongText
-        self.isAutomatic = isAutomatic
-    }
+/// A text box while the user types in it. The book gets the text when typing
+/// pauses or ends, so all of a burst is one step to undo.
+public struct Typing {
+    public let slotID: UUID
+    public internal(set) var text: StyledText
+    /// What is selected, in UTF-16 units; empty = the cursor.
+    public internal(set) var selection: Range<Int>
+    /// The look the next letter gets, chosen with nothing selected.
+    var pending: TextFormat?
+    /// The text when typing began, and as the book has it now.
+    let original: StyledText
+    var saved: StyledText
 }
 
 /// The single mediator between editing views and the document/engine (D1):
@@ -99,7 +83,9 @@ public final class BookEditorModel {
     // MARK: Sheet routing
 
     public var cropEditingContext: CropEditorContext?
-    public var textEditingContext: TextEditorContext?
+    public var spineEditingContext: SpineEditorContext?
+    public private(set) var typing: Typing?
+    @ObservationIgnored private var typingPause: Task<Void, Never>?
 
     /// Pre-scored "try next layout" candidates for the selected page (the
     /// template strip's data). Refreshed on selection change and after
@@ -224,6 +210,7 @@ public final class BookEditorModel {
     // MARK: Selection
 
     public func selectPage(_ pageID: UUID?) {
+        if pageID != selectedPageID { endTextEditing() }
         cancelReplace()
         selectedPageID = pageID
         // A text on another page isn't selected any more. A photo is: it can
@@ -271,6 +258,7 @@ public final class BookEditorModel {
     /// a different slot MOVES selection (no implicit swap). In replace mode the
     /// next tap swaps the source slot's photo with the tapped slot, then exits.
     public func tapPhotoSlot(_ slotID: UUID) {
+        endTextEditing()
         selectedTextSlotID = nil
         if let source = replaceSourceSlotID {
             replaceSourceSlotID = nil
@@ -336,6 +324,7 @@ public final class BookEditorModel {
     }
 
     public func tapTextSlot(_ slotID: UUID) {
+        endTextEditing()
         cancelReplace()
         selectedSlotID = nil
         selectedTextSlotID = selectedTextSlotID == slotID ? nil : slotID
@@ -347,6 +336,7 @@ public final class BookEditorModel {
     }
 
     public func deselectSlots() {
+        endTextEditing()
         cancelReplace()
         selectedSlotID = nil
         selectedTextSlotID = nil
@@ -458,46 +448,191 @@ public final class BookEditorModel {
 
     // MARK: Text
 
+    /// Starts typing in a text box. The contents list writes itself.
     public func beginTextEditing(_ slotID: UUID) {
-        guard textSlot(slotID)?.isUserLocked != true else { return }
-        textEditingContext = textEditorContext(forSlot: slotID)
+        guard typing?.slotID != slotID else { return }
+        endTextEditing()
+        guard let slot = textSlot(slotID), slot.isUserLocked != true else { return }
+        if selectedTextSlotID != slotID { tapTextSlot(slotID) }
+        guard slot.isContents != true else { return }
+        let end = slot.text.string.utf16.count
+        // The first letter typed takes the place of all sample text.
+        typing = Typing(slotID: slotID, text: slot.text, selection: slot.isPlaceholder ? 0..<end : end..<end,
+                        original: slot.text, saved: slot.text)
     }
 
-    func textEditorContext(forSlot slotID: UUID) -> TextEditorContext? {
-        guard let slot = textSlot(slotID) else { return nil }
-        var text = slot.text
-        // Sample text makes room for the user's own.
-        if slot.isPlaceholder { text.string = "" }
-        return TextEditorContext(target: .slot(slotID), text: text,
-                                 isLongText: slot.isTopAligned == true && slot.isTitle != true,
-                                 isAutomatic: slot.isContents == true)
+    /// `new` was typed, pasted or deleted in place of `range`.
+    public func insertText(_ new: String, in range: Range<Int>) {
+        guard typing != nil else { return }
+        typing!.text.replace(range, with: new)
+        let written = range.lowerBound..<(range.lowerBound + new.utf16.count)
+        if let pending = typing!.pending, !new.isEmpty {
+            typing!.text.change(from: typing!.text.format(at: written.lowerBound), to: pending, in: written)
+        }
+        typing!.pending = nil
+        typing!.selection = written.upperBound..<written.upperBound
+        typingPause?.cancel()
+        typingPause = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { self?.saveTyping() }
+        }
+    }
+
+    public func selectText(_ range: Range<Int>) {
+        guard typing != nil, typing!.selection != range else { return }
+        typing!.selection = range
+        typing!.pending = nil
+    }
+
+    /// Puts what is typed so far into the book, and goes on typing.
+    public func saveTyping() {
+        typingPause?.cancel()
+        guard let typing, typing.text != typing.saved else { return }
+        self.typing!.saved = typing.text
+        apply(keepsTyping: true) { EditMutations.setText(in: &$0, slotID: typing.slotID, text: typing.text) }
+    }
+
+    public func endTextEditing() {
+        typingPause?.cancel()
+        guard let typing else { return }
+        self.typing = nil
+        guard typing.text != typing.original || typing.saved != typing.original, var slot = textSlot(typing.slotID) else { return }
+        slot.text = typing.original
+        commitText(typing.text, in: slot)
+    }
+
+    /// Ends typing and puts the text back as it was.
+    public func cancelTextEditing() {
+        typingPause?.cancel()
+        guard let typing else { return }
+        self.typing = nil
+        if typing.saved != typing.original {
+            apply { EditMutations.setText(in: &$0, slotID: typing.slotID, text: typing.original) }
+        }
+    }
+
+    /// Ends typing when the box went away or Undo changed its text.
+    public func checkTyping() {
+        if let typing, textSlot(typing.slotID)?.text != typing.saved { self.typing = nil }
+    }
+
+    private func commitText(_ text: StyledText, in slot: TextSlot) {
+        var text = text
+        // Nothing written: the sample stays.
+        if text.string.isEmpty, let sample = slot.placeholder { text.string = sample }
+        text = fittingTitle(text, in: slot)
+        let pageID = textSlotPageID(slot.id)
+        apply {
+            EditMutations.setText(in: &$0, slotID: slot.id, text: text)
+            if let pageID { self.fitText(in: &$0, pageID: pageID) }
+        }
     }
 
     /// Opens the text editor on the spine title, seeded with what the cover
     /// currently prints — the stored style, or the default look for a book
     /// that has never been restyled.
     public func beginSpineEditing() {
-        textEditingContext = TextEditorContext(
-            target: .spine, text: ExportPlan.spineText(for: document.book, preset: preset))
+        endTextEditing()
+        spineEditingContext = SpineEditorContext(text: ExportPlan.spineText(for: document.book, preset: preset))
     }
 
-    public func commitText(_ context: TextEditorContext, text: StyledText) {
-        switch context.target {
-        case .slot(let slotID):
-            let pageID = document.book.pages.first { $0.textSlots.contains { $0.id == slotID } }?.id
-            var text = text
-            if let slot = textSlot(slotID) {
-                // Nothing written: the sample stays.
-                if slot.isPlaceholder, text.string.isEmpty { text.string = slot.text.string }
-                text = fittingTitle(text, in: slot)
-            }
-            apply {
-                EditMutations.setText(in: &$0, slotID: slotID, text: text)
-                if let pageID { self.fitText(in: &$0, pageID: pageID) }
-            }
-        case .spine:
-            apply { EditMutations.setSpineText(in: &$0, text) }
+    public func commitSpine(_ text: StyledText) {
+        apply { EditMutations.setSpineText(in: &$0, text) }
+    }
+
+    // MARK: The look of the selected text
+
+    /// The text the format panel is about: as typed so far, or as in the book.
+    public var formattedText: StyledText? {
+        typing?.text ?? textSlot(selectedTextSlotID)?.text
+    }
+
+    /// How the selected letters look, or those typed next; with no cursor in
+    /// the text, the whole box. A paragraph looks like its first letter.
+    public var selectedFormat: TextFormat {
+        guard let typing else { return formattedText?.boxFormat ?? TextFormat() }
+        if let pending = typing.pending { return pending }
+        let text = typing.text, at = typing.selection.lowerBound
+        let paragraph = text.paragraphs(around: at..<at).lowerBound
+        // The cursor goes on with the letter before it.
+        var format = text.format(at: typing.selection.isEmpty && at > paragraph ? at - 1 : at)
+        let first = text.format(at: paragraph)
+        format.alignment = first.alignment
+        format.lineSpacing = first.lineSpacing
+        format.spaceBefore = first.spaceBefore
+        format.spaceAfter = first.spaceAfter
+        format.indent = first.indent
+        format.list = first.list
+        return format
+    }
+
+    /// Changes the look of the selected letters and paragraphs, of what is
+    /// typed next, or of the whole box when no cursor is in it.
+    public func changeFormat(_ change: (inout TextFormat) -> Void) {
+        let old = selectedFormat
+        var new = old
+        change(&new)
+        guard new != old, !selectedTextSlotIsLocked else { return }
+        guard let typing else {
+            guard let slot = textSlot(selectedTextSlotID) else { return }
+            var text = slot.text
+            text.change(from: old, to: new)
+            return commitText(text, in: slot)
         }
+        let range = typing.text.string.isEmpty ? nil : typing.selection
+        if typing.selection.isEmpty, range != nil {
+            // Paragraphs change at once, letters with the next one typed.
+            var paragraph = old
+            paragraph.alignment = new.alignment
+            paragraph.lineSpacing = new.lineSpacing
+            paragraph.spaceBefore = new.spaceBefore
+            paragraph.spaceAfter = new.spaceAfter
+            paragraph.indent = new.indent
+            paragraph.list = new.list
+            self.typing!.text.change(from: old, to: paragraph, in: range)
+            self.typing!.pending = paragraph == new && typing.pending == nil ? nil : new
+        } else {
+            self.typing!.text.change(from: old, to: new, in: range)
+        }
+        saveTyping()
+    }
+
+    public func setSelectedDropCap(_ isOn: Bool) {
+        changeText { $0.hasDropCap = isOn ? true : nil }
+    }
+
+    private func changeText(_ change: (inout StyledText) -> Void) {
+        guard !selectedTextSlotIsLocked else { return }
+        if typing != nil {
+            change(&typing!.text)
+            saveTyping()
+        } else if let slot = textSlot(selectedTextSlotID) {
+            var text = slot.text
+            change(&text)
+            commitText(text, in: slot)
+        }
+    }
+
+    /// True when the box looks different from the book's style it follows.
+    public var selectedTextDiffersFromRole: Bool {
+        selectedRoleStyle.map { $0 != textStyle(selectedTextRole!) } ?? false
+    }
+
+    /// The look of the selected box, for its style in the whole book. A size
+    /// that only makes the text fit its page isn't part of it.
+    private var selectedRoleStyle: TextStyle? {
+        guard let role = selectedTextRole, let slot = textSlot(selectedTextSlotID), let text = formattedText else { return nil }
+        var style = text.style
+        let page = document.book.pages.first { $0.textSlots.contains { $0.id == slot.id } }
+        if slot.isBody, page?.fitsText != false { style.pointSizeFactor = textStyle(role).pointSizeFactor }
+        return style
+    }
+
+    /// Gives all text of the book in this style the look of the selected box.
+    public func updateRoleFromSelectedText() {
+        guard let role = selectedTextRole, let style = selectedRoleStyle else { return }
+        saveTyping()
+        setTextStyle(role, style)
     }
 
     /// A new title in a template's box is set smaller until all of it shows,
@@ -655,7 +790,8 @@ public final class BookEditorModel {
 
     public func setTextStyle(_ role: TextRole, _ style: TextStyle) {
         let affected = document.book.pages.filter(\.hasBodyText).map(\.id)
-        apply {
+        saveTyping()
+        apply(keepsTyping: true) {
             EditMutations.setTextStyle(in: &$0, role: role, style)
             // Another font or size needs another amount of room.
             if role == .body || role == .title { for id in affected { self.fitText(in: &$0, pageID: id) } }
@@ -683,7 +819,8 @@ public final class BookEditorModel {
 
     public func setSelectedTextRole(_ role: TextRole) {
         guard canSetSelectedTextRole, let id = selectedTextSlotID else { return }
-        apply { EditMutations.setTextRole(in: &$0, slotID: id, role) }
+        saveTyping()
+        apply(keepsTyping: true) { EditMutations.setTextRole(in: &$0, slotID: id, role) }
     }
 
     /// Adds a small explanation to the selected page and selects it.
@@ -713,7 +850,8 @@ public final class BookEditorModel {
 
     public func toggleSelectedTextFrame() {
         guard let id = selectedTextSlotID else { return }
-        apply { EditMutations.toggleTextFrame(in: &$0, slotID: id) }
+        saveTyping()
+        apply(keepsTyping: true) { EditMutations.toggleTextFrame(in: &$0, slotID: id) }
     }
 
     /// One contents page per book, once there is a chapter to list.
@@ -1421,7 +1559,10 @@ public final class BookEditorModel {
 
     // MARK: The one mutation funnel (D1)
 
-    private func apply(_ transform: (inout Book) -> Void) {
+    /// `keepsTyping`: for changes to the text being typed. Any other change
+    /// ends typing first, or it would work on a book without the last words.
+    private func apply(keepsTyping: Bool = false, _ transform: (inout Book) -> Void) {
+        if !keepsTyping { endTextEditing() }
         let before = document.book
         document.mutate({
             transform(&$0)
@@ -1438,5 +1579,10 @@ public final class BookEditorModel {
             }
         }
         refreshAlternatives()
+        // A new style or a refit may have changed the text being typed.
+        if keepsTyping, let slot = textSlot(typing?.slotID) {
+            typing!.text = slot.text
+            typing!.saved = slot.text
+        }
     }
 }

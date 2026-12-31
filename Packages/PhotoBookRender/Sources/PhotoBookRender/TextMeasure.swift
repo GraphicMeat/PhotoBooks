@@ -22,12 +22,10 @@ public enum TextMeasure {
         let box = PDFText.textRect(of: slot, in: SlotGeometry.rect(for: slot.frame, in: page), renderHeight: page.height)
         let attributed = PDFText.attributedString(for: slot.text, style: style, renderHeight: page.height,
                                                   lineHeight: slot.lineHeight)
-        var fits = CFRange()
-        CTFramesetterSuggestFrameSizeWithConstraints(
-            CTFramesetterCreateWithAttributedString(attributed), CFRange(location: 0, length: 0), nil, box.size, &fits)
+        let fits = PDFText.fittingLength(of: attributed, in: box.size)
         // Spaces and empty lines at the end need no room.
         let text = slot.text.string as NSString
-        let rest = text.substring(from: min(fits.length, text.length))
-        return rest.allSatisfy(\.isWhitespace) ? text.length : fits.length
+        let rest = text.substring(from: min(fits, text.length))
+        return rest.allSatisfy(\.isWhitespace) ? text.length : fits
     }
 }

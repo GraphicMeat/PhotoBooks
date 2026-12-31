@@ -154,6 +154,10 @@ public struct BookBrowserView: View {
 
     @Environment(\.undoManager) private var undoManager
     @State private var showTray = false
+    /// The format panel opens with the first text selected, unless the user
+    /// closed it, and then stays, so the page doesn't move with each selection.
+    @State private var showFormat = false
+    @State private var formatClosedByUser = false
     @State private var showRelinkSheet = false
     @State private var showPresetPicker = false
     @State private var templatePageTarget: TemplatePageTarget?
@@ -168,6 +172,7 @@ public struct BookBrowserView: View {
     /// "Books and purchases": the iOS Book menu; on the Mac, the app menu
     /// reads it through the focused value below.
     @Environment(\.openProfile) private var openProfile
+    @Environment(\.scenePhase) private var scenePhase
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var zoomedPage: ZoomTarget?
@@ -197,11 +202,13 @@ public struct BookBrowserView: View {
         // next time the device folds (e.g. over the export flow).
         .onChange(of: horizontalSizeClass) { _, sizeClass in
             if sizeClass != .compact { zoomedPage = nil }
+            editor.endTextEditing()
         }
         #endif
         .environment(editor)
         .onAppear {
             editor.undoManager = undoManager
+            exportModel.willBegin = { [weak editor] in editor?.endTextEditing() }
             #if os(iOS)
             editor.selectFirstPageIfNeeded()
             #endif
@@ -212,9 +219,26 @@ public struct BookBrowserView: View {
         .onChange(of: editor.isReplacing) { _, replacing in
             if replacing { showTray = true }
         }
+        .onChange(of: editor.selectedTextSlotID) { _, selected in
+            if isCompact {
+                if selected == nil { showFormat = false }
+            } else if selected != nil, !showFormat, !formatClosedByUser {
+                // Not at once: the page would move away under a double-click.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    if editor.selectedTextSlotID != nil, !formatClosedByUser { showFormat = true }
+                }
+            }
+        }
+        // What is typed is in the book before the app may be put away.
+        .onChange(of: scenePhase) { _, phase in if phase != .active { editor.saveTyping() } }
+        .onDisappear { editor.endTextEditing() }
         .task { await editor.runMissingPhotoSweep() }
         .task { editor.runPreflightNow() }
-        .onChange(of: document.book) { editor.schedulePreflight() }
+        .onChange(of: document.book) {
+            editor.checkTyping()
+            editor.schedulePreflight()
+        }
         // With an editor sheet or "Books and purchases" open, Export… and
         // "Books and Purchases…" would open behind it (or once it closes).
         .focusedSceneValue(\.exportModel, editorSheetOpen || openProfile?.isPresented == true ? nil : exportModel)
@@ -224,9 +248,8 @@ public struct BookBrowserView: View {
             CropEditorView(context: context, imageStore: imageStore)
                 .environment(editor)
         }
-        .sheet(item: $editor.textEditingContext) { context in
-            TextEditorOverlay(context: context,
-                              trimHeightInches: editor.preset.trimSize.height)
+        .sheet(item: $editor.spineEditingContext) { context in
+            SpineEditorView(context: context, trimHeightInches: editor.preset.trimSize.height)
                 .environment(editor)
         }
         .sheet(isPresented: $showRelinkSheet) {
@@ -253,9 +276,50 @@ public struct BookBrowserView: View {
         }
     }
 
+    /// The page list of a phone, where typing and formatting have sheets.
+    private var isCompact: Bool {
+        #if os(iOS)
+        horizontalSizeClass != .regular
+        #else
+        false
+        #endif
+    }
+
+    private enum SidePanel { case format, tray }
+
+    /// What stands beside the page: a selected text brings its format panel
+    /// before the photos, replacing a photo brings the photos.
+    private var sidePanel: SidePanel? {
+        if showFormat, !editor.isReplacing, editor.selectedTextSlotID != nil || !showTray { return .format }
+        return showTray ? .tray : nil
+    }
+
+    private func toggleFormat() {
+        formatClosedByUser = sidePanel == .format
+        showFormat = !formatClosedByUser
+        if showFormat, editor.selectedTextSlotID == nil { showTray = false }
+    }
+
+    private func closeFormat() {
+        showFormat = false
+        formatClosedByUser = true
+    }
+
+    @ViewBuilder private var sidePanelView: some View {
+        if sidePanel == .tray {
+            trayView
+        } else {
+            #if os(macOS)
+            FormatPanel(document: document, editor: editor)
+            #else
+            FormatPanel(document: document, editor: editor, onClose: closeFormat)
+            #endif
+        }
+    }
+
     /// A sheet of the editor covers the window.
     private var editorSheetOpen: Bool {
-        var open = editor.cropEditingContext != nil || editor.textEditingContext != nil
+        var open = editor.cropEditingContext != nil || editor.spineEditingContext != nil || (isCompact && (editor.typing != nil || showFormat))
             || showRelinkSheet || showPresetPicker || templatePageTarget != nil || showTextStyles || showSectionName
         #if os(iOS)
         open = open || showReorderSheet
@@ -272,7 +336,7 @@ public struct BookBrowserView: View {
     // MARK: Editing interactions (wired into PageView per D3)
 
     private var editingInteractions: PageEditingInteractions {
-        PageEditingInteractions(
+        var interactions = PageEditingInteractions(
             onTapPhotoSlot: { editor.tapPhotoSlot($0) },
             onDoubleTapPhotoSlot: { editor.beginCropEditing($0) },
             onTapTextSlot: { editor.tapTextSlot($0) },
@@ -280,6 +344,13 @@ public struct BookBrowserView: View {
             onSetPhotoSlotFrame: { slotID, frame in editor.setPhotoSlotFrame(slotID, to: frame) },
             onSetTextSlotFrame: { slotID, frame in editor.setTextSlotFrame(slotID, to: frame) }
         )
+        if !isCompact {
+            interactions.typingSlotID = editor.typing?.slotID
+            interactions.textEditor = { slot, size, renderHeight in
+                AnyView(PageTextEditor(editor: editor, style: book.style, slot: slot, size: size, renderHeight: renderHeight))
+            }
+        }
+        return interactions
     }
 
     // MARK: Split layout (macOS / iPad regular)
@@ -288,9 +359,13 @@ public struct BookBrowserView: View {
         splitView
         .navigationTitle(book.title)
         #if os(macOS)
-        .inspector(isPresented: $showTray) {
-            trayView
-                .inspectorColumnWidth(min: 200, ideal: 248)
+        .inspector(isPresented: Binding(get: { sidePanel != nil }, set: { shows in
+            guard !shows else { return }
+            if sidePanel == .format { closeFormat() }
+            showTray = false
+        })) {
+            sidePanelView
+                .inspectorColumnWidth(min: 248, ideal: 264)
         }
         #else
         // Never presented (the tray is a panel in the detail on iOS), but
@@ -377,14 +452,14 @@ public struct BookBrowserView: View {
             HStack(spacing: 0) {
                 spreadDetail
                     .frame(maxWidth: .infinity)
-                if showTray && splitSettled {
+                if sidePanel != nil && splitSettled {
                     Divider()
-                    trayView
-                        .frame(width: 248)
+                    sidePanelView
+                        .frame(width: sidePanel == .format ? 290 : 248)
                         .transition(.move(edge: .trailing))
                 }
             }
-            .animation(.default, value: showTray)
+            .animation(.default, value: sidePanel)
             .toolbar(.hidden, for: .navigationBar)
         }
         // The split view picks its layout when it is built: built with the
@@ -596,7 +671,10 @@ public struct BookBrowserView: View {
         // so the photo/text actions popover + handles hide.
         .background {
             Button("") {
-                if editor.isReplacing { editor.cancelReplace() } else { editor.deselectSlots() }
+                // While typing, Escape ends that and leaves the box selected.
+                if editor.isReplacing { editor.cancelReplace() }
+                else if editor.typing != nil { editor.endTextEditing() }
+                else { editor.deselectSlots() }
             }
             .keyboardShortcut(.cancelAction)
             .opacity(0)
@@ -608,14 +686,14 @@ public struct BookBrowserView: View {
         // around the entire canvas. Selection chrome belongs on slots only.
         .focusEffectDisabled()
         .onKeyPress(.return) {
-            if let slotID = editor.selectedTextSlotID {
+            if editor.typing == nil, let slotID = editor.selectedTextSlotID {
                 editor.beginTextEditing(slotID)
                 return .handled
             }
             return .ignored
         }
         .onKeyPress(.delete) {
-            if editor.selectedTextSlotID != nil {
+            if editor.typing == nil, editor.selectedTextSlotID != nil {
                 editor.removeSelectedTextSlot()
                 return .handled
             }
@@ -636,7 +714,7 @@ public struct BookBrowserView: View {
         .modifier(PhotoActionsInlineOverlay(editor: editor,
                                             slotIsLocked: editor.selectedSlotIsLocked,
                                             pageIsLocked: editor.selectedPageIsLocked))
-        .modifier(TextActionsInlineOverlay(document: document, editor: editor))
+        .modifier(TextActionsInlineOverlay(document: document, editor: editor, onFormat: toggleFormat))
     }
 
     /// While a photo is being replaced, a stray click changes nothing.
@@ -888,8 +966,19 @@ public struct BookBrowserView: View {
             .help(Text("Settings that affect the whole book", bundle: .module))
             .accessibilityIdentifier("toolbar-book-menu")
 
+            #if os(macOS)
+            Button(action: toggleFormat) {
+                Label(String(localized: "Format", bundle: .module), systemImage: sidePanel == .format ? "paintbrush.fill" : "paintbrush")
+            }
+            .help(Text("Font, color, spacing and lists of this text", bundle: .module))
+            .accessibilityIdentifier("format-toggle")
+            #endif
+
             Button {
-                showTray.toggle()
+                // Behind the format panel the photos are out of sight.
+                let shows = isCompact ? !showTray : sidePanel != .tray
+                showTray = shows
+                if shows { showFormat = false }
             } label: {
                 Label(String(localized: "Photos", bundle: .module), systemImage: showTray ? "tray.full.fill" : "tray.full")
             }
@@ -1200,6 +1289,15 @@ public struct BookBrowserView: View {
                 ZoomablePageView(page: book.pages[target.index], book: book,
                                  preset: editor.preset, imageStore: imageStore)
             }
+            .sheet(isPresented: Binding(get: { isCompact && editor.typing != nil }, set: { if !$0 { editor.endTextEditing() } })) {
+                TypingSheet(document: document, editor: editor)
+            }
+            .sheet(isPresented: Binding(get: { isCompact && showFormat && editor.typing == nil }, set: { if !$0 { showFormat = false } })) {
+                FormatPanel(document: document, editor: editor, onClose: { showFormat = false })
+                    .presentationDetents([.medium, .large])
+                    // The page stays in view and in reach, to see what changes.
+                    .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+            }
             .sheet(isPresented: compactTrayPresented) {
                 TrayView(unplacedPhotos: editor.unplacedPhotos,
                          imageStore: imageStore,
@@ -1224,7 +1322,7 @@ public struct BookBrowserView: View {
             .modifier(PhotoActionsInlineOverlay(editor: editor,
                                                 slotIsLocked: editor.selectedSlotIsLocked,
                                                 pageIsLocked: editor.selectedPageIsLocked))
-            .modifier(TextActionsInlineOverlay(document: document, editor: editor))
+            .modifier(TextActionsInlineOverlay(document: document, editor: editor, onFormat: toggleFormat))
         }
     }
 

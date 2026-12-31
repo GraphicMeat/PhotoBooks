@@ -15,6 +15,11 @@ public struct PageEditingInteractions {
     /// Commit a manual move/resize: final frame for the given text slot.
     public var onSetTextSlotFrame: @MainActor (UUID, NormRect) -> Void
 
+    /// The text being typed on the page: `textEditor` stands in its place, in
+    /// a box of the given size on a page of the given height.
+    public var typingSlotID: UUID?
+    public var textEditor: (@MainActor (TextSlot, CGSize, Double) -> AnyView)?
+
     public init(onTapPhotoSlot: @escaping @MainActor (UUID) -> Void,
                 onDoubleTapPhotoSlot: @escaping @MainActor (UUID) -> Void,
                 onTapTextSlot: @escaping @MainActor (UUID) -> Void,

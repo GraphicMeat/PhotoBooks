@@ -167,8 +167,12 @@ public final class ExportModel {
         self.target = target
     }
 
+    /// Runs before the book is checked: the editor puts in what is being typed.
+    @ObservationIgnored public var willBegin: (() -> Void)?
+
     /// Runs preflight and opens the export flow.
     public func begin(_ target: ExportTarget) {
+        willBegin?()
         exportTask?.cancel()
         self.target = target
         renderedDocument = nil

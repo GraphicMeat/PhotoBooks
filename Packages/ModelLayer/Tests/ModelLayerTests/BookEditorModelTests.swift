@@ -138,16 +138,6 @@ import Testing
         #expect(document.book == before)
     }
 
-    @Test func commitTextWritesStyledText() {
-        let (model, document, _) = makeModel()
-        let text = StyledText(string: "Hello", fontName: "Helvetica",
-                              pointSizeFactor: 0.05, colorHex: "#112233", alignment: .center)
-        model.commitText(TextEditorContext(target: .slot(EditMutationsTests.page2TextID),
-                                           text: text), text: text)
-        #expect(document.book.pages[2].textSlots[0].text == text)
-        #expect(document.book.pages[2].textSlots[0].isLocked)
-    }
-
     // MARK: Page + slot locks, reorder
 
     @Test func togglePageLockFlipsAndIsUndoable() {
@@ -199,13 +189,6 @@ import Testing
         #expect(context.map { abs($0.slotAspect - 0.425 / 0.9) < 1e-12 } == true)
         // Empty slot has nothing to crop.
         #expect(model.cropEditorContext(forSlot: EditMutationsTests.emptySlotID) == nil)
-    }
-
-    @Test func textEditorContextReturnsCurrentText() {
-        let (model, _, _) = makeModel()
-        let context = model.textEditorContext(forSlot: EditMutationsTests.coverTextID)
-        #expect(context?.text.string == "Edit Fixture")
-        #expect(model.textEditorContext(forSlot: UUID()) == nil)
     }
 
     // MARK: Undo hygiene

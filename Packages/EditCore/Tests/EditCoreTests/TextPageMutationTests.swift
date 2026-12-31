@@ -345,4 +345,24 @@ import Testing
         for (a, b) in zip(frames.prefix(5).sorted { $0.y < $1.y }, frames.prefix(5).sorted { $0.y < $1.y }.dropFirst()) { #expect(a.maxY <= b.y) }
         #expect(Set(frames.map { "\($0.x) \($0.y)" }).count == 7)
     }
+
+    /// Bold, lists and spacing go with a style too; single words keep their own look.
+    @Test func textStylesCarryTheirFormat() {
+        var book = Book(title: "", presetID: PresetLibrary.all()[0].id, style: .standard)
+        let height = PresetLibrary.all()[0].trimSize.height
+        var text = StyledText(string: "One two", style: book.style.text(.caption, pageHeight: height)), own = text
+        text.set(\.isItalic, true, in: 0..<3)
+        own.set(\.lineSpacing, 3)
+        book.pages = [Page(origin: .template(id: "blank"), textSlots: [
+            TextSlot(frame: .full, text: text, isTopAligned: true, role: .caption),
+            TextSlot(frame: .full, text: own, isTopAligned: true, role: .caption),
+        ])]
+        var style = book.style.text(.caption, pageHeight: height)
+        style.formatting.isBold = true
+        style.formatting.lineSpacing = 1.5
+        EditMutations.setTextStyle(in: &book, role: .caption, style)
+        let slots = book.pages[0].textSlots
+        #expect(slots[0].text.format == style.format && slots[0].text.format(at: 0).isItalic == true)
+        #expect(slots[1].text.format?.isBold == true && slots[1].text.format?.lineSpacing == 3)
+    }
 }

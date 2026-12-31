@@ -20,40 +20,46 @@ enum PDFText {
                                  lineHeight: Double? = nil) -> NSAttributedString {
         let size = SlotGeometry.fontPoints(factor: text.pointSizeFactor,
                                            renderHeight: renderHeight)
-        let name = text.fontName.isEmpty ? style.defaultFontName : text.fontName
-        let font = CTFontCreateWithName(name as CFString, size, nil)
-
-        let c = ColorHex.components(text.colorHex)
-        let color = CGColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: 1)
-
-        var alignment: CTTextAlignment = switch text.alignment {
-        case .leading: .natural
-        case .center: .center
-        case .trailing: .right
-        case .justified: .justified
+        let attributed = NSMutableAttributedString(string: text.string)
+        for run in text.runs {
+            let font = font(run.format, style: style, size: size)
+            let c = ColorHex.components(run.format.colorHex ?? text.colorHex)
+            var attributes: [NSAttributedString.Key: Any] = [
+                fontKey: font,
+                colorKey: CGColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: 1),
+            ]
+            if let tracking = text.tracking { attributes[kernKey] = tracking * CTFontGetSize(font) }
+            if run.format.isUnderlined == true { attributes[underlineKey] = CTUnderlineStyle.single.rawValue }
+            if run.format.isStruckThrough == true { attributes[strikeKey] = CTUnderlineStyle.single.rawValue }
+            attributed.addAttributes(attributes, range: NSRange(run.range))
         }
-        // Added between lines, so the first one stays at the top of the box.
-        let natural = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
-        var spacing = lineHeight.map { max(0, CGFloat($0 * size) - natural) } ?? 0
-        let paragraphStyle = withUnsafeBytes(of: &alignment) { alignment in
-            withUnsafeBytes(of: &spacing) { spacing in
-                CTParagraphStyleCreate([
-                    CTParagraphStyleSetting(spec: .alignment, valueSize: alignment.count,
-                                            value: alignment.baseAddress!),
-                    CTParagraphStyleSetting(spec: .lineSpacingAdjustment, valueSize: spacing.count,
-                                            value: spacing.baseAddress!),
-                ], 2)
+        let characters = text.string as NSString, markers = text.listMarkers
+        var at = 0
+        while at < characters.length {
+            let range = characters.paragraphRange(for: NSRange(location: at, length: 0)), format = text.format(at: at)
+            let font = font(format, style: style, size: size), em = CTFontGetSize(font)
+            // Added between lines, so the first one stays at the top of the box.
+            let natural = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
+            let line = (lineHeight.map { max(natural, $0 * em) } ?? natural) * (format.lineSpacing ?? 1)
+            // All paragraphs of a list are set in, also an empty one that has no sign yet.
+            let gap = format.list.map { listGap($0) * em } ?? 0
+            attributed.addAttribute(paragraphKey, value: paragraphStyle(
+                format.alignment ?? .leading, lineSpacing: max(0, line - natural),
+                before: (format.spaceBefore ?? 0) * renderHeight, after: (format.spaceAfter ?? 0) * renderHeight,
+                indent: (format.indent ?? 0) * renderHeight + gap), range: range)
+            if let marker = markers[at] {
+                let sign = NSAttributedString(string: marker, attributes: [
+                    fontKey: font, colorKey: attributed.attribute(colorKey, at: at, effectiveRange: nil)!,
+                ])
+                attributed.addAttribute(markerKey, value: Marker(sign: sign, gap: gap), range: NSRange(location: at, length: 1))
             }
+            if at == 0, text.hasDropCap == true, format.list ?? .none == .none, characters.character(at: 0) != 10 {
+                attributed.addAttribute(dropCapKey, value: max(natural, line),
+                                        range: characters.rangeOfComposedCharacterSequence(at: 0))
+            }
+            at = NSMaxRange(range)
         }
-
-        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
-        let attributed = NSMutableAttributedString(string: text.string, attributes: [
-            fontKey: font,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
-            NSAttributedString.Key(kCTParagraphStyleAttributeName as String): paragraphStyle,
-        ])
-        let kernKey = NSAttributedString.Key(kCTKernAttributeName as String), all = NSRange(location: 0, length: attributed.length)
-        if let tracking = text.tracking { attributed.addAttribute(kernKey, value: tracking * size, range: all) }
+        let name = text.fontName.isEmpty ? style.defaultFontName : text.fontName
         let lead = text.hasLeadIn == true ? leadIn(of: text.string) : 0
         if lead > 0 {
             let title = style.textStyles?[TextRole.title.rawValue]?.fontName ?? TextRole.fontName
@@ -63,13 +69,75 @@ enum PDFText {
         // In book text an empty line between paragraphs is half as high.
         if lineHeight != nil {
             let half = CTFontCreateWithName(name as CFString, size * 0.4, nil)
-            let characters = text.string as NSString
             for i in 1..<max(1, characters.length) where characters.character(at: i) == 10
                 && characters.character(at: i - 1) == 10 {
                 attributed.addAttribute(fontKey, value: half, range: NSRange(location: i, length: 1))
             }
         }
         return attributed
+    }
+
+    static let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+    static let colorKey = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
+    static let paragraphKey = NSAttributedString.Key(kCTParagraphStyleAttributeName as String)
+    static let kernKey = NSAttributedString.Key(kCTKernAttributeName as String)
+    static let underlineKey = NSAttributedString.Key(kCTUnderlineStyleAttributeName as String)
+    /// Core Text has no line through letters; `drawExtras` draws it. The name
+    /// is AppKit's and UIKit's, whose text views know it.
+    static let strikeKey = NSAttributedString.Key("NSStrikethrough")
+    /// On the first letter of a list's paragraph: its `Marker`.
+    static let markerKey = NSAttributedString.Key("PhotoBooksMarker")
+    /// On a first letter that is three lines high: the distance of the lines.
+    static let dropCapKey = NSAttributedString.Key("PhotoBooksDropCap")
+
+    /// The sign before a paragraph of a list, `gap` left of its text.
+    struct Marker {
+        var sign: NSAttributedString
+        var gap: Double
+    }
+
+    /// Room for a list's sign, in ems.
+    private static func listGap(_ list: TextList) -> Double {
+        switch list {
+        case .none: 0
+        case .bullet, .dash: 1.2
+        case .number: 1.8
+        }
+    }
+
+    /// The font of `format`, bold or italic where the family has such a face.
+    static func font(_ format: TextFormat, style: BookStyle, size: Double) -> CTFont {
+        let name = format.fontName ?? ""
+        var font = CTFontCreateWithName((name.isEmpty ? style.defaultFontName : name) as CFString, size * (format.sizeScale ?? 1), nil)
+        for (wanted, trait) in [(format.isBold, CTFontSymbolicTraits.traitBold), (format.isItalic, .traitItalic)] {
+            guard let wanted, CTFontGetSymbolicTraits(font).contains(trait) != wanted else { continue }
+            font = CTFontCreateCopyWithSymbolicTraits(font, 0, nil, wanted ? trait : [], trait) ?? font
+        }
+        return font
+    }
+
+    private static func paragraphStyle(_ alignment: PhotoBookCore.TextAlignment, lineSpacing: Double, before: Double, after: Double,
+                                       indent: Double) -> CTParagraphStyle {
+        var alignment: CTTextAlignment = switch alignment {
+        case .leading: .natural
+        case .center: .center
+        case .trailing: .right
+        case .justified: .justified
+        }
+        let lengths: [(CTParagraphStyleSpecifier, Double)] = [
+            (.lineSpacingAdjustment, lineSpacing), (.paragraphSpacingBefore, before), (.paragraphSpacing, after),
+            (.firstLineHeadIndent, indent), (.headIndent, indent),
+        ]
+        let values = lengths.map { CGFloat($0.1) }
+        return withUnsafeBytes(of: &alignment) { alignment in
+            values.withUnsafeBufferPointer { values in
+                let settings = [CTParagraphStyleSetting(spec: .alignment, valueSize: alignment.count, value: alignment.baseAddress!)]
+                    + lengths.indices.map {
+                        CTParagraphStyleSetting(spec: lengths[$0].0, valueSize: MemoryLayout<CGFloat>.size, value: values.baseAddress! + $0)
+                    }
+                return CTParagraphStyleCreate(settings, settings.count)
+            }
+        }
     }
 
     /// UTF-16 length of the words in capitals a text starts with; 0 for a
@@ -153,9 +221,64 @@ enum PDFText {
              renderHeight: renderHeight, topAligned: slot.isTopAligned == true, lineHeight: slot.lineHeight, in: context)
     }
 
+    /// A first letter three lines high, and the corner of the box it takes.
+    private struct DropCap {
+        var line: CTLine
+        var length: Int
+        var corner: CGSize
+        /// From the top of the box down to where the letter stands.
+        var baseline: Double
+        /// The three lines, as high as they are.
+        var height: Double
+
+        init?(_ attributed: NSAttributedString) {
+            var range = NSRange()
+            guard attributed.length > 0,
+                  let pitch = attributed.attribute(dropCapKey, at: 0, effectiveRange: &range) as? Double else { return nil }
+            let font = attributed.attribute(fontKey, at: 0, effectiveRange: nil) as! CTFont, cap = CTFontGetCapHeight(font)
+            guard cap > 0 else { return nil }
+            let large = CTFontCreateCopyWithAttributes(font, CTFontGetSize(font) * (2 * pitch + cap) / cap, nil, nil)
+            line = CTLineCreateWithAttributedString(NSAttributedString(
+                string: attributed.attributedSubstring(from: range).string,
+                attributes: [fontKey: large, colorKey: attributed.attribute(colorKey, at: 0, effectiveRange: nil)!]))
+            length = range.length
+            corner = CGSize(width: CTLineGetTypographicBounds(line, nil, nil, nil) + 0.3 * CTFontGetSize(font), height: 2.5 * pitch)
+            baseline = CTFontGetAscent(font) + 2 * pitch
+            height = baseline + CTFontGetDescent(font)
+        }
+    }
+
+    /// The text set in `rect` (y pointing up), around its large first letter.
+    private static func frame(_ attributed: NSAttributedString, in rect: CGRect) -> CTFrame {
+        let framesetter = CTFramesetterCreateWithAttributedString(attributed)
+        guard let drop = DropCap(attributed) else {
+            return CTFramesetterCreateFrame(framesetter, CFRange(), CGPath(rect: rect, transform: nil), nil)
+        }
+        let path = CGMutablePath(), x = min(rect.minX + drop.corner.width, rect.maxX), y = max(rect.maxY - drop.corner.height, rect.minY)
+        path.addLines(between: [CGPoint(x: x, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.minY),
+                                CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.minX, y: y), CGPoint(x: x, y: y)])
+        path.closeSubpath()
+        return CTFramesetterCreateFrame(framesetter, CFRange(location: drop.length, length: 0), path, nil)
+    }
+
+    private static func lines(of frame: CTFrame) -> [(line: CTLine, origin: CGPoint)] {
+        let lines = CTFrameGetLines(frame) as! [CTLine], corner = CTFrameGetPath(frame).boundingBox.origin
+        var origins = [CGPoint](repeating: .zero, count: lines.count)
+        CTFrameGetLineOrigins(frame, CFRange(), &origins)
+        return zip(lines, origins).map { ($0, CGPoint(x: $1.x + corner.x, y: $1.y + corner.y)) }
+    }
+
     /// Height Core Text needs to lay the whole string out at `width`.
     static func suggestedHeight(of attributed: NSAttributedString,
                                 constrainedToWidth width: Double) -> Double {
+        if let drop = DropCap(attributed) {
+            // Core Text's own measuring knows only boxes without a corner cut out.
+            let tall = 20_000.0
+            guard let last = lines(of: frame(attributed, in: CGRect(x: 0, y: 0, width: width, height: tall))).last else { return drop.height }
+            var descent: CGFloat = 0
+            CTLineGetTypographicBounds(last.line, nil, &descent, nil)
+            return max(drop.height, (tall - last.origin.y + descent).rounded(.up) + 1)
+        }
         let framesetter = CTFramesetterCreateWithAttributedString(attributed)
         let size = CTFramesetterSuggestFrameSizeWithConstraints(
             framesetter,
@@ -164,6 +287,41 @@ enum PDFText {
             CGSize(width: width, height: .greatestFiniteMagnitude),
             nil)
         return size.height
+    }
+
+    /// How many UTF-16 units of the text a box of `size` holds.
+    static func fittingLength(of attributed: NSAttributedString, in size: CGSize) -> Int {
+        if let drop = DropCap(attributed) {
+            return drop.length + CTFrameGetVisibleStringRange(frame(attributed, in: CGRect(origin: .zero, size: size))).length
+        }
+        var fits = CFRange()
+        CTFramesetterSuggestFrameSizeWithConstraints(
+            CTFramesetterCreateWithAttributedString(attributed), CFRange(location: 0, length: 0), nil, size, &fits)
+        return fits.length
+    }
+
+    /// What Core Text leaves out: list signs, lines through letters, and the
+    /// large first letter.
+    private static func drawExtras(_ frame: CTFrame, of attributed: NSAttributedString, in rect: CGRect, context: CGContext) {
+        if let drop = DropCap(attributed) {
+            context.textPosition = CGPoint(x: rect.minX, y: rect.maxY - drop.baseline)
+            CTLineDraw(drop.line, context)
+        }
+        for (line, origin) in lines(of: frame) {
+            let range = CTLineGetStringRange(line)
+            guard range.length > 0 else { continue }
+            if let marker = attributed.attribute(markerKey, at: range.location, effectiveRange: nil) as? Marker {
+                context.textPosition = CGPoint(x: origin.x - marker.gap, y: origin.y)
+                CTLineDraw(CTLineCreateWithAttributedString(marker.sign), context)
+            }
+            attributed.enumerateAttributes(in: NSRange(location: range.location, length: range.length)) { attributes, letters, _ in
+                guard attributes[strikeKey] != nil else { return }
+                let font = attributes[fontKey] as! CTFont, thickness = max(CTFontGetUnderlineThickness(font), CTFontGetSize(font) * 0.05)
+                let start = CTLineGetOffsetForStringIndex(line, letters.location, nil), end = CTLineGetOffsetForStringIndex(line, NSMaxRange(letters), nil)
+                context.setFillColor(attributes[colorKey] as! CGColor)
+                context.fill(CGRect(x: origin.x + start, y: origin.y + (CTFontGetXHeight(font) - thickness) / 2, width: end - start, height: thickness))
+            }
+        }
     }
 
     /// Draws `text` into `slotRect` (TOP-LEFT-origin coordinates — the caller
@@ -184,8 +342,7 @@ enum PDFText {
                                           lineHeight: lineHeight)
         var slotRect = slotRect
         if topAligned {
-            let font = attributed.attribute(NSAttributedString.Key(kCTFontAttributeName as String),
-                                            at: 0, effectiveRange: nil) as! CTFont
+            let font = attributed.attribute(fontKey, at: 0, effectiveRange: nil) as! CTFont
             let above = CTFontGetAscent(font) - CTFontGetCapHeight(font)
             slotRect.origin.y -= above
             slotRect.size.height += above
@@ -203,11 +360,10 @@ enum PDFText {
         // itself with the y-axis pointing up, which is what Core Text needs.
         context.translateBy(x: 0, y: frameRect.minY + frameRect.maxY)
         context.scaleBy(x: 1, y: -1)
-        let path = CGPath(rect: frameRect, transform: nil)
-        let framesetter = CTFramesetterCreateWithAttributedString(attributed)
-        let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), path, nil)
+        let frame = frame(attributed, in: frameRect)
         context.textMatrix = .identity
         CTFrameDraw(frame, context)
+        drawExtras(frame, of: attributed, in: frameRect, context: context)
         context.restoreGState()
         if text.isRuled == true {
             let size = text.pointSizeFactor * renderHeight
