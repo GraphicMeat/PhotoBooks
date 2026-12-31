@@ -368,6 +368,7 @@ final class DuoSmokeUITests: XCTestCase {
     @MainActor
     func testTextStyleBarFitsPhoneWidth() throws {
         try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        checkpoint("45-fold-before-text", poses: "closed")
         launch(["-newBookFromFixtureFolder", fixtures])
         createDocumentFromBrowser()
         waitFor("slot-text-0", timeout: 40).doubleTap()
