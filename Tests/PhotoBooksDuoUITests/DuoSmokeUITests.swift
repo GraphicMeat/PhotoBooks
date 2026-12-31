@@ -254,6 +254,7 @@ final class DuoSmokeUITests: XCTestCase {
         XCTAssertTrue(waitFor("photo-tray").exists, "tray should stay open after folding")
         checkpoint("16-tray-unfold", poses: "flat")
         XCTAssertTrue(waitFor("photo-tray").exists, "tray should stay open after unfolding")
+        assertSpreadBesideTray("tray open while unfolding")
         // …as the inspector beside the editor, not the phone sheet over it.
         XCTAssertTrue(waitFor("tray-toggle", timeout: 5).isHittable,
                       "editor toolbar should not be covered after unfolding with the tray open")
