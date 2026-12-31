@@ -108,6 +108,34 @@ import Testing
         ])
     }
 
+    // MARK: Page list
+
+    /// cover | 1 | 2 | spread(3,4) | 5
+    private func pagesWithSpread() -> [Page] {
+        var pgs = pages(6)
+        let sid = UUID()
+        pgs[3].spreadID = sid; pgs[3].half = .left
+        pgs[4].spreadID = sid; pgs[4].half = .right
+        return pgs
+    }
+
+    @Test func aTwoPagePhotoIsOneRowInThePageList() {
+        #expect(SpreadPairing.listRows(for: pagesWithSpread()) == [1...1, 2...2, 3...4, 5...5])
+        #expect(SpreadPairing.listRows(for: Array(pagesWithSpread().dropFirst())) == [0...0, 1...1, 2...3, 4...4])
+        #expect(SpreadPairing.listRows(for: []) == [])
+    }
+
+    @Test func movingARowMovesBothPagesOfATwoPagePhoto() {
+        let rows = SpreadPairing.listRows(for: pagesWithSpread())
+        let up = SpreadPairing.pageMove(ofRows: [2], to: 0, in: rows)
+        #expect(up.source == [2, 3] && up.destination == 0)
+        // A page dropped after the photo lands after both its pages.
+        let down = SpreadPairing.pageMove(ofRows: [0], to: 3, in: rows)
+        #expect(down.source == [0] && down.destination == 4)
+        let end = SpreadPairing.pageMove(ofRows: [2], to: 4, in: rows)
+        #expect(end.source == [2, 3] && end.destination == 5)
+    }
+
     @Test func plainPagesMatchCountBasedPairing() {
         // With no spread members, the page-aware rule equals the parity rule.
         let pgs = pages(6)
