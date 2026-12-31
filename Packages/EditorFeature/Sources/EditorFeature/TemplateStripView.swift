@@ -10,6 +10,8 @@ import SwiftUI
 struct TemplateStripView: View {
     let groups: [(count: Int, candidates: [LayoutCandidate])]
     let textLayouts: [LayoutCandidate]
+    /// Text layouts stay in view, or the page would jump when a text is locked.
+    let isTextLocked: Bool
     let pageAspect: Double
     let onApply: @MainActor (Int, LayoutCandidate) -> Void
     let onApplyText: @MainActor (LayoutCandidate) -> Void
@@ -25,7 +27,7 @@ struct TemplateStripView: View {
                 HStack(alignment: .top, spacing: 18) {
                 if !textLayouts.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("With text", bundle: .module)
+                        (isTextLocked ? Text("Unlock the text to change the layout", bundle: .module) : Text("With text", bundle: .module))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
                         HStack(spacing: 10) {
@@ -43,6 +45,8 @@ struct TemplateStripView: View {
                                 .accessibilityIdentifier("template-strip-text-\(index)")
                             }
                         }
+                        .disabled(isTextLocked)
+                        .opacity(isTextLocked ? 0.4 : 1)
                     }
                 }
                 ForEach(groups, id: \.count) { group in

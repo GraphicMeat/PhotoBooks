@@ -100,6 +100,7 @@ public struct ContentView: View {
             // "This book" only while a book is open.
             ProfileView(credits: session.credits, book: route == .browser ? session.exportModel : nil)
         }
+        .focusRingsOnlyForKeyboard()
         #if os(macOS) && DEBUG
         .background(ScreenshotWindowConfigurator())
         #endif

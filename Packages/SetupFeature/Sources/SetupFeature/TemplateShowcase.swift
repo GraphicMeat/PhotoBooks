@@ -1,3 +1,4 @@
+import AppSupport
 import ModelLayer
 import PhotoBookCore
 import PhotoBookRender
@@ -130,6 +131,7 @@ struct TemplateShowcase: View {
                 .padding(4)
                 .overlay { RoundedRectangle(cornerRadius: 4).stroke(isCurrent ? Color.accentColor : .clear, lineWidth: 3) }
                 .contentShape(.rect)
+                .focusRingShape(.rect(cornerRadius: 4))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)

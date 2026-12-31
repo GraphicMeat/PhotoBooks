@@ -12,7 +12,7 @@ extension Page {
     /// Makes the title's box as tall as its lines, and moves the text under it
     /// up or down to follow. Leaves boxes the user has moved apart alone.
     public mutating func fitTitle(pageSize: SizeInches) {
-        guard let t = textSlots.firstIndex(where: { $0.isTitle == true }),
+        guard !hasUserLockedText, let t = textSlots.firstIndex(where: { $0.isTitle == true }),
               let b = textSlots.firstIndex(where: { $0.isTopAligned == true && $0.isTitle != true }) else { return }
         let title = textSlots[t].frame, body = textSlots[b].frame, gap = body.y - title.maxY
         guard abs(title.x - body.x) < 1e-6, abs(title.width - body.width) < 1e-6, gap > -1e-6, gap < 0.05 else { return }

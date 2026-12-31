@@ -133,7 +133,6 @@ struct WelcomeView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .focusEffectDisabled()
                 .accessibilityIdentifier("welcome-create")
 
                 Button(action: onCreateFromFolder) {
@@ -143,7 +142,6 @@ struct WelcomeView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
-                .focusEffectDisabled()
                 .help(Text("Pick a folder of photos and start a book from it", bundle: .module))
                 .accessibilityIdentifier("welcome-create-from-folder")
 

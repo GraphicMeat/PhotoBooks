@@ -30,29 +30,32 @@ struct CustomSizeCard: View {
     }
 }
 
-/// Width and height fields, in the units the user's region measures with.
+extension SizeUnit {
+    /// Where the user's choice is kept, and what it is before they choose.
+    static let key = "custom-size-unit"
+    static let regional: SizeUnit = Locale.current.measurementSystem == .us ? .inch : .cm
+}
+
+/// Width and height fields and the unit they are in.
 private struct CustomSizeSheet: View {
     let onUse: (PrintPreset) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(SizeUnit.key) private var unit = SizeUnit.regional
     @State private var width: Double?
     @State private var height: Double?
     @FocusState private var isWidthFocused: Bool
 
     init(current: PrintPreset?, onUse: @escaping (PrintPreset) -> Void) {
         self.onUse = onUse
-        let units = Locale.current.measurementSystem != .us ? 2.54 : 1
-        func shown(_ inches: Double) -> Double { (inches * units * 100).rounded() / 100 }
-        _width = State(initialValue: current.map { shown($0.trimSize.width) })
-        _height = State(initialValue: current.map { shown($0.trimSize.height) })
+        let unit = UserDefaults.standard.string(forKey: SizeUnit.key).flatMap(SizeUnit.init) ?? .regional
+        _width = State(initialValue: current.map { unit.value($0.trimSize.width) })
+        _height = State(initialValue: current.map { unit.value($0.trimSize.height) })
     }
-
-    private let isMetric = Locale.current.measurementSystem != .us
-    private var unitsPerInch: Double { isMetric ? 2.54 : 1 }
 
     private var preset: PrintPreset? {
         guard let width, let height else { return nil }
-        return PresetLibrary.custom(SizeInches(width: width / unitsPerInch, height: height / unitsPerInch))
+        return PresetLibrary.custom(SizeInches(width: unit.inches(width), height: unit.inches(height)))
     }
 
     var body: some View {
@@ -63,9 +66,35 @@ private struct CustomSizeSheet: View {
                     .focused($isWidthFocused)
                 Text(verbatim: "×").foregroundStyle(.secondary)
                 field(String(localized: "Height", bundle: .module), value: $height, id: "custom-size-height")
-                Text(verbatim: isMetric ? "cm" : "in").foregroundStyle(.secondary)
+                Picker(selection: $unit) {
+                    ForEach(SizeUnit.allCases, id: \.self) { Text(verbatim: $0.rawValue) }
+                } label: {
+                    Text("Unit", bundle: .module)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("custom-size-unit")
+                #if os(iOS)
+                // On iPad the segments close the keyboard, the sheet moves away
+                // under the finger and the tap is lost. Buttons keep the
+                // keyboard, so they take the taps.
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .overlay {
+                    HStack(spacing: 0) {
+                        ForEach(SizeUnit.allCases, id: \.self) { choice in
+                            Button { unit = choice } label: { Color.clear.contentShape(Rectangle()) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text(verbatim: choice.rawValue))
+                                .accessibilityAddTraits(choice == unit ? .isSelected : [])
+                                .accessibilityIdentifier("custom-size-unit-\(choice.rawValue)")
+                        }
+                    }
+                }
+                #endif
             }
-            Text("Each side from \(limit(PresetLibrary.customSides.lowerBound)) to \(limit(PresetLibrary.customSides.upperBound)). Check that your print shop offers this size.", bundle: .module)
+            Text("Each side from \(limit(unit.limits.lowerBound)) to \(limit(unit.limits.upperBound)). Check that your print shop offers this size.", bundle: .module)
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Text("Removing the sponsor pages from a custom size uses \(BookPrice.customSize.credits) credits, also with Lifetime.", bundle: .module)
@@ -94,19 +123,19 @@ private struct CustomSizeSheet: View {
         .presentationDetents([.medium, .large])
         #endif
         .onAppear { isWidthFocused = true }
+        // The book stays as big as it is; only the numbers change.
+        .onChange(of: unit) { old, new in
+            width = width.map { new.value(old.inches($0)) }
+            height = height.map { new.value(old.inches($0)) }
+        }
     }
 
-    private func limit(_ inches: Double) -> String {
-        let value = inches * unitsPerInch
-        // Inward, so the shown limit is never refused.
-        let shown = inches == PresetLibrary.customSides.lowerBound ? (value * 10).rounded(.up) / 10 : (value * 10).rounded(.down) / 10
-        return shown.formatted() + (isMetric ? " cm" : " in")
-    }
+    private func limit(_ value: Double) -> String { "\(value.formatted()) \(unit.rawValue)" }
 
     private func field(_ title: String, value: Binding<Double?>, id: String) -> some View {
-        TextField(title, value: value, format: .number)
+        TextField(title, value: value, format: unit.fieldFormat)
             .textFieldStyle(.roundedBorder)
-            .frame(width: 100)
+            .frame(minWidth: 60, maxWidth: 100)
             #if os(iOS)
             .keyboardType(.decimalPad)
             #endif

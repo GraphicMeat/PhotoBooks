@@ -32,6 +32,8 @@ public struct Page: Codable, Equatable, Sendable, Identifiable {
     public var photoSlots: [PhotoSlot]
     public var textSlots: [TextSlot]
     public var isLocked: Bool              // page-level lock (slot locks are separate)
+    /// True when the user locked a text on the page, which then stays where it is.
+    public var hasUserLockedText: Bool { textSlots.contains { $0.isUserLocked == true } }
     /// Per-page edge-style override. `nil` = inherit from `book.style.edgeStyle`.
     public var edgeStyleOverride: EdgeStyle?
     /// When this page is one half of a first-class spread, the owning spread's

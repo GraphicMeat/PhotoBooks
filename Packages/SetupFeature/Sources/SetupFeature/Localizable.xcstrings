@@ -117,6 +117,64 @@
         }
       }
     },
+    "Unit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einheit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unidad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unité"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unità"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "単位"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단위"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unidade"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单位"
+          }
+        }
+      }
+    },
     "Next": {
       "localizations": {
         "de": {
@@ -5860,7 +5918,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle nun die physische Größe deines %@"
+            "value": "Wähle nun die physische Größe deines %@s"
           }
         },
         "en": {
@@ -5908,7 +5966,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "现在为你的 %@ 选择实际尺寸"
+            "value": "现在为你的%@选择实际尺寸"
           }
         }
       }

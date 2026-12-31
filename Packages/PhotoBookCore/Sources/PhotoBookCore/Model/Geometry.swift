@@ -92,3 +92,46 @@ public extension SizeInches {
         Int((inches * centimetersPerInch).rounded())
     }
 }
+
+/// The units a user can type a book size in.
+public enum SizeUnit: String, CaseIterable, Sendable {
+    case cm, mm, inch = "in"
+
+    private var perInch: Double {
+        switch self {
+        case .cm: 2.54
+        case .mm: 25.4
+        case .inch: 1
+        }
+    }
+
+    public func inches(_ value: Double) -> Double { value / perInch }
+
+    /// Fine enough that changing the unit and back gives the same number.
+    public func value(_ inches: Double) -> Double {
+        (inches * perInch * 1_000_000).rounded() / 1_000_000
+    }
+
+    /// Numbers to a tenth of a millimetre or finer, without rounding noise.
+    public var fieldFormat: FloatingPointFormatStyle<Double> {
+        let decimals = switch self {
+        case .mm: 1
+        case .cm: 2
+        case .inch: 3
+        }
+        return .number.precision(.fractionLength(0...decimals))
+    }
+
+    /// Shortest and longest side, rounded inward so neither is refused.
+    public var limits: ClosedRange<Double> {
+        let steps = self == .mm ? 1.0 : 10
+        let sides = PresetLibrary.customSides
+        return (value(sides.lowerBound) * steps).rounded(.up) / steps ... (value(sides.upperBound) * steps).rounded(.down) / steps
+    }
+
+    /// e.g. `"23 × 27 cm"`
+    public func label(_ size: SizeInches, locale: Locale = .current) -> String {
+        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2)).locale(locale)
+        return "\(value(size.width).formatted(format)) × \(value(size.height).formatted(format)) \(rawValue)"
+    }
+}
