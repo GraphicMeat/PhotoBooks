@@ -337,9 +337,12 @@ import Testing
 
     @Test func newTextBoxesNeverHideEachOther() {
         var book = Fixture.fixtureBook()
-        for _ in 0..<4 { EditMutations.addTextSlot(in: &book, pageID: Fixture.page1ID) }
+        for _ in 0..<7 { EditMutations.addTextSlot(in: &book, pageID: Fixture.page1ID) }
         let frames = page(Fixture.page1ID, in: book).textSlots.map(\.frame)
-        #expect(Set(frames.map { "\($0.x) \($0.y)" }).count == 4)
-        #expect(frames.allSatisfy { $0.maxX <= 1 && $0.maxY <= 1 })
+        #expect(frames.allSatisfy { $0.y >= 0 && $0.maxX <= 1 && $0.maxY <= 1 })
+        // Free places first; on a full page a little off the others.
+        #expect(Set(frames.prefix(5).map { Int($0.y * 100) }).count == 5)
+        for (a, b) in zip(frames.prefix(5).sorted { $0.y < $1.y }, frames.prefix(5).sorted { $0.y < $1.y }.dropFirst()) { #expect(a.maxY <= b.y) }
+        #expect(Set(frames.map { "\($0.x) \($0.y)" }).count == 7)
     }
 }

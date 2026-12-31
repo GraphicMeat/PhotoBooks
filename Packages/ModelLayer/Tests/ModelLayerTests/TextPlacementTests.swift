@@ -50,6 +50,16 @@ import Testing
         #expect(!Preflight.textOverflows(slot, trimSize: model.preset.trimSize, style: document.book.style))
     }
 
+    /// The layouts and page actions shown belong to the page of the selected text.
+    @Test func selectingATextSelectsItsPageAndAnotherPageDropsIt() {
+        let (model, _) = makeModel()
+        model.selectPage(EditMutationsTests.page1ID)
+        model.tapTextSlot(EditMutationsTests.page2TextID)
+        #expect(model.selectedPageID == EditMutationsTests.page2ID)
+        model.selectPage(EditMutationsTests.page1ID)
+        #expect(model.selectedTextSlotID == nil)
+    }
+
     @Test func addTextIsUndoable() {
         let (model, undo) = makeModel()
         model.addTextSlot(toPageID: EditMutationsTests.page1ID)

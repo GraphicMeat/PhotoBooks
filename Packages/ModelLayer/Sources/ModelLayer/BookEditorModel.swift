@@ -226,6 +226,9 @@ public final class BookEditorModel {
     public func selectPage(_ pageID: UUID?) {
         cancelReplace()
         selectedPageID = pageID
+        // What is selected on another page isn't any more.
+        if let id = selectedTextSlotID, textSlotPageID(id) != pageID { selectedTextSlotID = nil }
+        if let id = selectedSlotID, photoSlotPageID(id) != pageID { selectedSlotID = nil }
         // Opening a page acknowledges its review flag (the flag is a
         // prompt to look at the page, cleared once the user does).
         if let pageID { reviewSet.remove(pageID) }
@@ -294,6 +297,10 @@ public final class BookEditorModel {
         }
     }
 
+    private func textSlotPageID(_ slotID: UUID) -> UUID? {
+        EditMutations.locateTextSlot(slotID, in: document.book).flatMap { document.book.page(at: $0.page)?.id }
+    }
+
     /// Id of the page a photo slot lives on (interior page or back cover).
     private func photoSlotPageID(_ slotID: UUID) -> UUID? {
         guard let loc = EditMutations.locatePhotoSlot(slotID, in: document.book) else { return nil }
@@ -332,6 +339,11 @@ public final class BookEditorModel {
         cancelReplace()
         selectedSlotID = nil
         selectedTextSlotID = selectedTextSlotID == slotID ? nil : slotID
+        // The page comes along, as for a photo.
+        if selectedTextSlotID != nil, let pageID = textSlotPageID(slotID), pageID != selectedPageID {
+            selectedPageID = pageID
+            refreshAlternatives()
+        }
     }
 
     public func deselectSlots() {

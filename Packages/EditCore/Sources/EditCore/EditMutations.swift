@@ -217,8 +217,13 @@ public enum EditMutations {
     /// caller so it can select + open the editor on the new box.
     public static func addTextSlot(in book: inout Book, pageID: UUID, id: UUID = UUID()) {
         guard let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return }
-        // A little off the last one, or the new box would hide it.
-        var frame = NormRect(x: 0.25, y: 0.42, width: 0.50, height: 0.16)
+        // Where no text is yet; on a full page a little off the others.
+        let places = [0.42, 0.60, 0.78, 0.24, 0.06].map { NormRect(x: 0.25, y: $0, width: 0.50, height: 0.16) }
+        var frame = places.first { place in
+            !book.pages[index].textSlots.map(\.frame).contains {
+                $0.x < place.maxX && place.x < $0.maxX && $0.y < place.maxY - 1e-9 && place.y < $0.maxY - 1e-9
+            }
+        } ?? places[0]
         while frame.maxY < 0.95, book.pages[index].textSlots.contains(where: { abs($0.frame.x - frame.x) + abs($0.frame.y - frame.y) < 0.02 }) {
             frame.x += 0.03
             frame.y += 0.06
