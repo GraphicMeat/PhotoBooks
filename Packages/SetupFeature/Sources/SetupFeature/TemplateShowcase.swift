@@ -86,6 +86,7 @@ struct TemplateShowcase: View {
         return HStack {
             Button { turn(by: -1) } label: { Label(String(localized: "Back", bundle: .module), systemImage: "chevron.backward") }
                 .keyboardShortcut(.leftArrow, modifiers: [])
+                .fixedSize()      // the word stays whole on a narrow phone
                 .disabled(index == 0)
                 .accessibilityIdentifier("setup-design-back")
             Spacer()
@@ -97,9 +98,11 @@ struct TemplateShowcase: View {
                 Label(String(localized: "Next", bundle: .module), systemImage: "chevron.forward")
             }
             .keyboardShortcut(.rightArrow, modifiers: [])
+            .fixedSize()
             .disabled(index + 1 >= count)
             .accessibilityIdentifier("setup-design-next")
         }
+        .lineLimit(1)
         .buttonStyle(.bordered)
         .controlSize(.large)
     }
