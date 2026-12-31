@@ -66,7 +66,7 @@ import Testing
         let page = model.book.pages[1]
         #expect(page.hasTextLayout && page.textSlots.count == 1 && page.photoSlots.count == 2)
         #expect(model.selectedPageID == page.id && model.selectedSlotID == nil)
-        #expect(model.selectedTextSlotID == page.textSlots[0].id && model.textEditingContext == nil)
+        #expect(model.selectedTextSlotID == page.textSlots[0].id && model.typing == nil)
         undo.undo()
         #expect(model.book == Fixture.fixtureBook())
     }

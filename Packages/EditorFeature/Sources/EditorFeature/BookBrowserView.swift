@@ -664,6 +664,7 @@ public struct BookBrowserView: View {
                             && !(editor.layoutOptionsByCount.isEmpty && editor.textLayoutOptions.isEmpty) {
                     TemplateStripView(groups: editor.layoutOptionsByCount,
                                       textLayouts: editor.textLayoutOptions,
+                                      isTextLocked: editor.selectedPageHasLockedText,
                                       pageAspect: editor.preset.trimSize.aspectRatio,
                                       onApply: { count, candidate in
                                           editor.applyLayoutOption(count: count, candidate: candidate)

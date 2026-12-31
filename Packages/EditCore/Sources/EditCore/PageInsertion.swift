@@ -105,7 +105,8 @@ extension EditMutations {
     @discardableResult
     private static func layOutAgain(in book: inout Book, pageID: UUID, usesTextLayout: Bool, engine: BookEngine, preset: PrintPreset,
                                     height: TextHeight? = nil, pick: ([LayoutCandidate]) -> LayoutCandidate?) -> Bool {
-        guard let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return false }
+        guard let index = book.pages.firstIndex(where: { $0.id == pageID }),
+              !(usesTextLayout && book.pages[index].hasUserLockedText) else { return false }
         var draft = book, places: [PhotoID: UUID] = [:]
         for s in draft.pages[index].photoSlots.indices where draft.pages[index].photoSlots[s].photoID == nil {
             let standIn = PhotoID(rawValue: "place-\(draft.pages[index].photoSlots[s].id)")
@@ -206,6 +207,10 @@ extension Page {
     /// Interior pages take another photo; a two-page photo has its own layouts.
     public var canTakePhotoPlace: Bool { role == .standard && spreadID == nil && !isLocked }
 
-    /// Something to lay out, and no lock on the page.
-    public var canShuffleLayout: Bool { role == .standard && !isLocked && !(photoSlots.isEmpty && textSlots.isEmpty) }
+    /// Something to lay out, and no lock on the page. A locked text stays
+    /// put, so a layout that gives texts their place is out.
+    public var canShuffleLayout: Bool {
+        role == .standard && !isLocked && !(photoSlots.isEmpty && textSlots.isEmpty)
+            && !(hasUserLockedText && spreadID == nil && (hasTextLayout || photoSlots.isEmpty))
+    }
 }
