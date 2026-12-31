@@ -16,6 +16,7 @@ import Testing
     }
 
     @Test func ringsShowAfterTabAndGoAwayOnClick() throws {
+        _ = NSApplication.shared
         let rings = FocusRingVisibility()
         #expect(!rings.isVisible)
         try rings.update(for: key(0, "a"))
@@ -44,7 +45,8 @@ import Testing
         try FocusRingVisibility.shared.update(for: click())
         try await seen.wait(for: ["window": false, "sheet": false])
         try FocusRingVisibility.shared.update(for: key(48, "\t"))
-        try await seen.wait(for: ["window": true, "sheet": true])
+        // At once: the same Tab press moves focus right after this.
+        #expect(seen.rings == ["window": true, "sheet": true])
         try FocusRingVisibility.shared.update(for: click())
         try await seen.wait(for: ["window": false, "sheet": false])
     }
