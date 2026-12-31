@@ -429,6 +429,7 @@ public struct NewBookSetupView: View {
     @State private var pageColorHex = BookStyle.standard.backgroundColorHex
     /// The pages of the design just picked, over the grid of designs.
     @State private var showsDesignPages = false
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var showsAutomaticOptions = false
 
     private var bookShapeStep: some View {
@@ -541,7 +542,9 @@ public struct NewBookSetupView: View {
             if showsDesignPages, let template, let selectedPreset {
                 VStack(alignment: .leading, spacing: 16) {
                     setupHeader(step: 5, title: template.name,
-                                subtitle: String(localized: "Your photos, with sample text you can change later.", bundle: .module)) {
+                                // A phone needs the room for the pages.
+                                subtitle: horizontalSizeClass == .compact ? ""
+                                    : String(localized: "Your photos, with sample text you can change later.", bundle: .module)) {
                         showsDesignPages = false
                     }
                     TemplateShowcase(template: template, title: bookTitle,
@@ -834,8 +837,10 @@ public struct NewBookSetupView: View {
                 .font(font)
                 .fixedSize(horizontal: !wraps, vertical: true)
                 .accessibilityIdentifier("setup-title")
-            Text(subtitle).font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if !subtitle.isEmpty {
+                Text(subtitle).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

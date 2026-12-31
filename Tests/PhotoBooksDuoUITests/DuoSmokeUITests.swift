@@ -171,6 +171,26 @@ final class DuoSmokeUITests: XCTestCase {
         waitForExpectations(timeout: 40)
     }
 
+    @MainActor
+    private func turn(to orientation: UIDeviceOrientation) {
+        XCUIDevice.shared.orientation = orientation
+        let turned = expectation(for: NSPredicate { [app] _, _ in
+            let frame = app!.windows.firstMatch.frame
+            return (frame.width > frame.height) == orientation.isLandscape
+        }, evaluatedWith: nil)
+        wait(for: [turned], timeout: 10)
+        Thread.sleep(forTimeInterval: 1.5)      // a wrong page shows only after the turn
+    }
+
+    /// The large page is the one that the text below it names.
+    @MainActor
+    private func assertShowsDesignPage(_ number: Int, file: StaticString = #filePath, line: UInt = #line) {
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(waitFor("setup-design-all").label.hasPrefix("\(number) "), "page \(number) is named", file: file, line: line)
+        let pages = waitFor("setup-design-pages").frame, opening = waitFor("setup-design-opening-\(number - 1)").frame
+        XCTAssertEqual(opening.midX, pages.midX, accuracy: pages.width / 4, "page \(number) shows", file: file, line: line)
+    }
+
     /// A picked design opens as a full view: small pages and an overview jump
     /// to any page, Back returns to the designs, and the book starts from there.
     @MainActor
@@ -187,7 +207,16 @@ final class DuoSmokeUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH 'preset-' AND identifier != 'preset-custom'")).firstMatch.tap()
         tap("setup-format-continue")
 
-        tap("setup-design-showground")
+        // A design with a font notice, so a phone has to scroll to all of it.
+        let card = "setup-design-gala"
+        for _ in 0..<30 where !element(card).exists || element(card).frame.midY > element("setup-design-picker").frame.maxY - 20 {
+            let grid = element("setup-design-picker")
+            grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.05, thenDragTo: grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        let place = element(card).frame.midY
+        tap(card)
         tap("setup-design-page-1")
         XCTAssertTrue(waitFor("setup-design-all").label.hasPrefix("2 "), "a small page opens that page")
         tap("setup-design-all")
@@ -198,10 +227,26 @@ final class DuoSmokeUITests: XCTestCase {
         XCTAssertTrue(waitFor("setup-design-all").label.hasPrefix("5 "))
 
         tap("setup-back")
-        XCTAssertTrue(waitFor("setup-design-showground").isHittable, "Back returns to the designs")
-        tap("setup-design-showground")
+        XCTAssertEqual(waitFor(card).frame.midY, place, accuracy: 2, "Back returns to the same place in the designs")
+        tap(card)
+
+        // Turning the device keeps the page, also from the overview's last one.
+        tap("setup-design-all")
+        let small = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'setup-design-page-'"))
+        element("setup-design-overview").swipeUp()
+        small.element(boundBy: small.count - 1).tap()
+        let last = Int(waitFor("setup-design-all").label.prefix { $0.isNumber }) ?? 0
+        turn(to: .landscapeLeft)
+        assertShowsDesignPage(last)
+        tap("setup-design-back")
+        assertShowsDesignPage(last - 1)
+        turn(to: .portrait)
+        assertShowsDesignPage(last - 1)
+
         tap("setup-create-book")
-        _ = waitFor("toolbar-book-menu", timeout: 60)
+        // A phone keeps the Book menu under More.
+        let editor = NSPredicate(format: "identifier IN {'toolbar-book-menu', 'reorder-toggle'}")
+        XCTAssertTrue(app.descendants(matching: .any).matching(editor).firstMatch.waitForExistence(timeout: 60), "the book opens")
     }
 
     /// Walks welcome → setup → editor → cover → export, pausing at each

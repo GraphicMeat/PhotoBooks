@@ -19,11 +19,19 @@ struct TemplateShowcase: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
-        // A low window gives up the small pages first, then scrolls.
         ViewThatFits(in: .vertical) {
-            content(showsThumbnails: true)
-            content(showsThumbnails: false)
-            ScrollView { content(showsThumbnails: false) }
+            VStack(spacing: 12) {
+                viewer
+                fontNotice
+            }
+            // Too low for all of it: the pages take the height, and the notice
+            // about the fonts shows its top and scrolls up.
+            ScrollView {
+                VStack(spacing: 12) {
+                    viewer.containerRelativeFrame(.vertical) { height, _ in max(height - 40, 260) }
+                    fontNotice
+                }
+            }
         }
         .frame(maxHeight: .infinity)
         .task {
@@ -36,11 +44,15 @@ struct TemplateShowcase: View {
         }
     }
 
-    private func content(showsThumbnails: Bool) -> some View {
+    private var fontNotice: some View {
+        FontNotice(fonts: template.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8))
+    }
+
+    private var viewer: some View {
         let isCompact = horizontalSizeClass == .compact
         return VStack(spacing: 12) {
             HStack(spacing: 16) {
-                if showsThumbnails, !isCompact, !showsAll {
+                if !isCompact, !showsAll {
                     // Its full length must not count as the height needed.
                     thumbnails(.vertical).frame(minHeight: 0, idealHeight: 0, maxHeight: .infinity).frame(width: 148)
                 }
@@ -50,15 +62,16 @@ struct TemplateShowcase: View {
                         .opacity(showsAll ? 0 : 1)
                         .accessibilityHidden(showsAll)
                         .overlay { if showsAll { overview } }
-                        .frame(minHeight: 180, idealHeight: 180, maxHeight: .infinity)
+                        // The overview needs as much as the pages with the row below
+                        // them, or opening it would lay out the view anew.
+                        .frame(minHeight: 0, idealHeight: isCompact && showsAll ? 288 : 220, maxHeight: .infinity)
                     ViewThatFits(in: .horizontal) {
                         controls
                         controls.labelStyle(.iconOnly)
                     }
                 }
             }
-            if showsThumbnails, isCompact, !showsAll { thumbnails(.horizontal).frame(height: 64) }
-            FontNotice(fonts: template.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8))
+            if isCompact, !showsAll { thumbnails(.horizontal).frame(height: 56) }
         }
     }
 
@@ -67,6 +80,8 @@ struct TemplateShowcase: View {
             LazyHStack(spacing: 0) {
                 ForEach(indices, id: \.self) { index in
                     opening(index)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("setup-design-opening-\(index)")
                         // Behind the pages, or each text and photo casts a shadow of its own.
                         .background { Rectangle().fill(.white).shadow(color: .black.opacity(0.25), radius: 6, y: 2) }
                         .padding(12)
@@ -75,7 +90,8 @@ struct TemplateShowcase: View {
             }
             .scrollTargetLayout()
         }
-        .scrollTargetBehavior(.paging)
+        // Not .paging: turning a phone would leave it on the page beside this one.
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
         .scrollPosition(id: $current)
         .scrollIndicators(.never)
         .accessibilityIdentifier("setup-design-pages")
@@ -106,13 +122,14 @@ struct TemplateShowcase: View {
                     .padding(4)
             }
             .onChange(of: current, initial: true) { _, index in withAnimation { scroll.scrollTo(index) } }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in scroll.scrollTo(current) }
         }
         .accessibilityIdentifier("setup-design-thumbnails")
     }
 
     private var overview: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 240), spacing: 14)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: horizontalSizeClass == .compact ? 130 : 200, maximum: 300), spacing: 14)], spacing: 14) {
                 ForEach(indices, id: \.self) { thumbnail($0) }
             }
             .padding(4)
