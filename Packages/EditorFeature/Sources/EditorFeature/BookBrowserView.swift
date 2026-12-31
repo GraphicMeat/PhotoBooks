@@ -705,6 +705,16 @@ public struct BookBrowserView: View {
             .opacity(0)
             .accessibilityHidden(true)
         }
+        // The zoom menu's own keys work only once the menu was opened.
+        .background {
+            Group {
+                Button("") { zoomIn() }.keyboardShortcut("+", modifiers: .command)
+                Button("") { zoomOut() }.keyboardShortcut("-", modifiers: .command)
+                Button("") { zoomMode = .fitSpread }.keyboardShortcut("0", modifiers: .command)
+            }
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
         .focusable()
         // The detail must remain focusable for Return/Delete shortcuts, but a
         // macOS resize can promote it to key focus and draw a giant blue ring

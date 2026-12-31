@@ -71,6 +71,18 @@ final class EditingGoldenPathTests: XCTestCase {
         waitForExpectations(timeout: 15)
         let initialThumbnailCount = thumbnails.count
 
+        // The zoom keys work although the zoom menu was never open.
+        let cover = app.descendants(matching: .any).matching(identifier: "cover-sheet").firstMatch
+        XCTAssertTrue(cover.waitForExistence(timeout: 10), "The cover is not on screen")
+        let fitting = cover.frame.width
+        app.typeKey("+", modifierFlags: .command)
+        app.typeKey("+", modifierFlags: .command)
+        expectation(for: NSPredicate { _, _ in cover.frame.width > fitting * 1.1 }, evaluatedWith: nil)
+        waitForExpectations(timeout: 5)
+        app.typeKey("0", modifierFlags: .command)
+        expectation(for: NSPredicate { _, _ in abs(cover.frame.width - fitting) < 2 }, evaluatedWith: nil)
+        waitForExpectations(timeout: 5)
+
         // 3. SWAP: select the first interior page, click two photo slots.
         thumbnails.element(boundBy: 1).click()
         let photoSlots = app.descendants(matching: .any)
