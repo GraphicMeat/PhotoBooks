@@ -60,6 +60,7 @@ public struct NewBookSetupView: View {
     @State private var activeProvider: (any PhotoProvider)?
     @State private var analysisDone = 0
     @State private var analysisTotal = 0
+    @AppStorage(SizeUnit.key) private var sizeUnit = SizeUnit.regional
     @State private var selectedPreset: PrintPreset?
     @State private var selectedAspectClass: AspectClass?
     @State private var subfolderModel: SubfolderSelectionModel?
@@ -473,6 +474,11 @@ public struct NewBookSetupView: View {
         .padding(28)
     }
 
+    /// A size the user typed reads in the unit they typed it in.
+    private func name(of preset: PrintPreset) -> String {
+        preset.isCustom ? sizeUnit.label(preset.trimSize) : preset.displayName
+    }
+
     private var bookFormatStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             setupHeader(step: 4, title: String(localized: "Choose a book size", bundle: .module),
@@ -509,7 +515,7 @@ public struct NewBookSetupView: View {
             .roomForFocusRing()
             HStack {
                 if let selectedPreset {
-                    Text("\(selectedPreset.displayName) selected", bundle: .module)
+                    Text("\(name(of: selectedPreset)) selected", bundle: .module)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -539,7 +545,7 @@ public struct NewBookSetupView: View {
             TemplatePicker(selection: $template, automaticColorHex: pageColorHex, photoOrder: $photoOrder) { showsDesign = true }
             HStack {
                 if let selectedPreset {
-                    Text("\(selectedPreset.displayName) · \(template?.name ?? edgeStyleDefault.title)", bundle: .module)
+                    Text("\(name(of: selectedPreset)) · \(template?.name ?? edgeStyleDefault.title)", bundle: .module)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }

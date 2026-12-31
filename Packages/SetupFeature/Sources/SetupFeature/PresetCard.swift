@@ -8,6 +8,7 @@ struct PresetCard: View {
     let preset: PrintPreset?
     var isCurrent: Bool = false
 
+    @AppStorage(SizeUnit.key) private var unit = SizeUnit.regional
     @State private var turnProgress = 0.0
     @State private var isHovered = false
     @State private var animationTask: Task<Void, Never>?
@@ -21,7 +22,9 @@ struct PresetCard: View {
                 .font(.subheadline.weight(.semibold))
                 .multilineTextAlignment(.center)
             HStack(spacing: 5) {
-                if let preset {
+                if let preset, preset.isCustom {
+                    Text(verbatim: unit.label(preset.trimSize))
+                } else if let preset {
                     Text(preset.trimSize.inchLabel)
                     Text(verbatim: "·")
                     Text(preset.trimSize.centimeterLabel)
@@ -125,6 +128,8 @@ struct AnimatedBookPreview: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .shadow(color: .black.opacity(0.13), radius: 5, y: 3)
+            // Closed, the book is only the right half of the spread.
+            .offset(x: -pageWidth / 2 * (1 - min(1, turnProgress)))
         }
     }
 
