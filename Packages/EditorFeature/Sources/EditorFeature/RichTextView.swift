@@ -219,9 +219,9 @@ final class TypingHost: PlatformView {
         sharpen(text)
     }
 
-    /// Enlarged letters are drawn anew, not stretched.
+    /// Letters are drawn for their size on screen, not stretched or shrunk to it.
     private func sharpen(_ view: UIView) {
-        view.contentScaleFactor = traitCollection.displayScale * max(1, scale)
+        view.contentScaleFactor = traitCollection.displayScale * scale
         view.subviews.forEach(sharpen)
     }
     #endif
