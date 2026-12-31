@@ -91,7 +91,6 @@ struct TemplateShowcase: View {
             }
             .scrollTargetLayout()
         }
-        // Not .paging: turning a phone would leave it on the page beside this one.
         .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
         .scrollPosition(id: $current)
         .scrollIndicators(.never)
