@@ -335,6 +335,39 @@ import Testing
         }
     }
 
+    /// A caption and a long text, in both orders: whichever layout is picked,
+    /// each text gets a box it fits in.
+    @Test(arguments: [true, false], [TextRole.caption, .heading, nil]) func everyLayoutShowsTheWholeText(noteFirst: Bool, role: TextRole?) {
+        let preset = PresetLibrary.preset(id: "blurb-standard-landscape")!, size = preset.trimSize
+        var base = Fixture.fixtureBook()
+        base.presetID = preset.id
+        let id = Fixture.page1ID, photo = base.photoLibrary[0].id
+        let body = TextSlot(frame: .full, text: StyledText(string: String(repeating: "On a straight road you see. ", count: 35),
+                                                           style: base.style.text(.body, pageHeight: size.height)), isLocked: true, isTopAligned: true)
+        let note = TextSlot(frame: .full, text: StyledText(string: "A note about the road", pointSizeFactor: 0.015), isLocked: true,
+                            isTopAligned: role == nil ? nil : true, role: role)
+        base.pages[1].photoSlots = [PhotoSlot(frame: .full, photoID: photo)]
+        base.pages[1].textSlots = noteFirst ? [note, body] : [body, note]
+        /// Letters half as wide as high, lines 1.4 apart.
+        func height(_ slot: TextSlot, _ width: Double) -> Double {
+            let points = slot.text.pointSizeFactor * size.height * 72
+            let perLine = max(1, (width * size.width * 72 / (points * 0.5)).rounded(.down))
+            return (Double(slot.text.string.count) / perLine).rounded(.up) * points * 1.4 / (size.height * 72)
+        }
+        let layouts = engine.textLayouts(for: id, in: base, preset: preset, height: height)
+        #expect(layouts.count >= 3)
+        for layout in layouts {
+            var book = base
+            EditMutations.applyAlternative(in: &book, candidate: layout, pageID: id, pageSize: size)
+            EditMutations.fitText(in: &book, pageID: id, engine: engine, preset: preset, movesPhotos: false, height: height)
+            let slots = page(id, in: book).textSlots
+            #expect(Set(slots.map(\.text.string)).isSuperset(of: [note.text.string, body.text.string]))
+            for slot in slots where slot.isBody {
+                #expect(height(slot, slot.frame.width) <= slot.frame.height + 1e-9, "\(layout.textRoles) \(layout.textSlotFrames)")
+            }
+        }
+    }
+
     @Test func newTextBoxesNeverHideEachOther() {
         var book = Fixture.fixtureBook()
         for _ in 0..<7 { EditMutations.addTextSlot(in: &book, pageID: Fixture.page1ID) }

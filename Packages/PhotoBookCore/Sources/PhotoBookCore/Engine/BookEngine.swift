@@ -751,7 +751,33 @@ public struct BookEngine: Sendable {
         }
         var titleFirst = texts
         if let title = texts.titleIndex { titleFirst.insert(titleFirst.remove(at: title), at: 0) }
-        func layouts(_ room: TextRoom?) -> [LayoutCandidate] {
+        // What each text takes in a box for text, at a width.
+        let normal = book.style.bodyPoints(pageHeight: preset.trimSize.height)
+        var measured: [[Int]: Double] = [:]
+        func need(_ text: Int, _ width: Double, small: Bool = false) -> Double {
+            // Many layouts share a width or nearly so: measure in steps of 1%.
+            let step = Int(width * 100 + 1e-6), key = [text, step, small ? 1 : 0]
+            if let known = measured[key] { return known }
+            var slot = texts[text]
+            if !slot.isBody, slot.isContents != true {
+                slot.text.style = book.style.text(.body, pageHeight: preset.trimSize.height)
+                (slot.isTopAligned, slot.isTitle, slot.role) = (true, nil, nil)
+            }
+            if small { slot.text.pointSizeFactor = max(5, normal - 2) / (preset.trimSize.height * 72) }
+            let result = height?(slot, Double(step) / 100) ?? 0
+            measured[key] = result
+            return result
+        }
+        /// Does every box for text hold the text that goes into it?
+        func holdsTexts(_ layout: LayoutCandidate) -> Bool {
+            // A text alone may be set smaller; several keep one size.
+            let small = page.fitsText != false && layout.textRoles.count { $0 == .body } == 1
+            return zip(layout.placement(of: texts), zip(layout.textRoles, layout.textSlotFrames)).allSatisfy { text, box in
+                guard let text, box.0 == .body else { return true }
+                return need(text, box.1.width, small: small) <= box.1.height + 1e-9
+            }
+        }
+        func layouts(_ room: TextRoom?, fitting: Bool) -> [LayoutCandidate] {
             let base = TextLayouts.candidates(
                 aspects: page.photoSlots.compactMap { slot in
                     slot.photoID.map { library[$0]?.ref.aspectRatio ?? 1 }
@@ -759,8 +785,12 @@ public struct BookEngine: Sendable {
                 pageSize: preset.trimSize, style: book.style, seed: Self.stableSeed(for: pageID),
                 texts: written, room: room)
             let several = written < 2 ? [] : base.flatMap { layout in
-                TextLayouts.several(layout, letters: (layout.textRoles.contains(.title) ? titleFirst : texts).map(\.text.string.count),
-                                    pageSize: preset.trimSize, style: book.style, seed: Self.stableSeed(for: pageID))
+                let order = layout.textRoles.contains(.title) ? titleFirst : texts
+                return TextLayouts.several(layout, letters: order.map(\.text.string.count),
+                                           pageSize: preset.trimSize, style: book.style, seed: Self.stableSeed(for: pageID),
+                                           need: height == nil ? nil : { place, width in
+                                               need(texts.firstIndex { $0.id == order[place].id } ?? place, width)
+                                           })
             }
             let usable = (base + several).filter { layout in
                 layout.textSlotFrames.count >= written
@@ -768,6 +798,7 @@ public struct BookEngine: Sendable {
                     && (!layout.textRoles.contains(.caption) || needed.allSatisfy(layout.textRoles.contains)
                         && needed.count <= layout.textRoles.count { $0 != .caption })
             }
+            .filter { !fitting || holdsTexts($0) }
             guard written > 1 else { return usable }
             return usable.filter { layout in
                 layout.textRoles.contains(.title) == hasTitle || !usable.contains {
@@ -775,10 +806,16 @@ public struct BookEngine: Sendable {
                 }
             }
         }
-        let room = height.flatMap { page.textRoom(pageSize: preset.trimSize, style: book.style, keepsBoxes: false, height: $0) }
-        let fitting = layouts(room)
+        let main = texts.firstIndex(where: \.isBody), gap = book.style.gutter * 2 * min(1, preset.trimSize.aspectRatio)
+        let others = texts.indices.filter { $0 != main && texts[$0].isTitle != true && texts[$0].isContents != true }
+        let room = height.flatMap {
+            page.textRoom(pageSize: preset.trimSize, style: book.style, keepsBoxes: false, height: $0) { width in
+                others.reduce(0) { $0 + max(need($1, width), 0.42 / preset.trimSize.height) + gap }
+            }
+        }
+        let fitting = layouts(room, fitting: height != nil && written > 1)
         // Text too long for any layout: offer them all, and the page warns.
-        return fitting.isEmpty ? layouts(nil) : fitting
+        return fitting.isEmpty ? layouts(nil, fitting: false) : fitting
     }
 
     // MARK: - convert / revert spreads
