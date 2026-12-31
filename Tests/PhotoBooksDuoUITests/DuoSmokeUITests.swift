@@ -204,6 +204,7 @@ final class DuoSmokeUITests: XCTestCase {
     @MainActor
     func testDesignPagesOpenAsAView() throws {
         try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        XCUIDevice.shared.orientation = .portrait      // a failed run can leave it turned
         launch(["-ScreenshotSetupFixtureFolder", fixtures])
         createDocumentFromBrowser()
         _ = waitFor("curation-use-all", timeout: 40)
