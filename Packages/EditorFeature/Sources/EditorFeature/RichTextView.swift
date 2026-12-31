@@ -94,11 +94,11 @@ typealias PlatformView = UIView
             defer { isShowing = false }
             let (text, markers) = TextTyping.content(of: slot, style: parent.style, renderHeight: parent.renderHeight)
             let storage = view.storage
+            // Undo, or the model had it differently.
+            let isOther = storage.string != text.string
             storage.beginEditing()
-            if storage.string != text.string {
-                // Undo, or the model had it differently.
+            if isOther {
                 storage.setAttributedString(text)
-                view.selection = NSRange(parent.selection)
             } else {
                 text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
                     storage.setAttributes(attributes, range: range)
@@ -106,7 +106,8 @@ typealias PlatformView = UIView
             }
             storage.endEditing()
             (view.markerLayout)?.markers = markers
-            if isFirst {
+            // Only now: a text view can't tell where the cursor is while its text changes.
+            if isFirst || isOther {
                 view.selection = NSRange(parent.selection)
             }
             // The look of the cursor, and of the first letter in an empty box.
