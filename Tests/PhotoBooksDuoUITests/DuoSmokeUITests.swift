@@ -82,6 +82,13 @@ final class DuoSmokeUITests: XCTestCase {
         }
     }
 
+    /// Kept even when the test passes.
+    private func attachScreen() {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
@@ -178,8 +185,11 @@ final class DuoSmokeUITests: XCTestCase {
         checkpoint("50-fold-before-launch", poses: "closed")
         launch(["-newBookFromFixtureFolder", fixtures])
         createDocumentFromBrowser()
-        _ = waitFor("toolbar-book-menu", timeout: 40)
-        try XCTSkipIf(isRegularLayout, "the page list is for narrow displays")
+        let list = element("select-page-0")
+        guard list.waitForExistence(timeout: 40) else {
+            XCTAssertTrue(isRegularLayout, "the editor did not open")
+            throw XCTSkip("the page list is for narrow displays")
+        }
         let first = element("select-page-1")
         for _ in 0..<6 where !(first.exists && first.isHittable) { app.swipeUp(velocity: .slow) }
         first.tap()
@@ -190,10 +200,10 @@ final class DuoSmokeUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Page 1–2"].waitForExistence(timeout: 10), "both pages share a row")
         XCTAssertFalse(element("select-page-2").exists, "the right page has no row of its own")
-        add(XCTAttachment(screenshot: app.screenshot()))
+        attachScreen()
         element("zoom-page-1").tap()
         _ = waitFor("zoom-close")
-        add(XCTAttachment(screenshot: app.screenshot()))
+        attachScreen()
     }
 
     /// Walks welcome → setup → editor → cover → export, pausing at each
