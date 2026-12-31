@@ -584,6 +584,7 @@ public struct NewBookSetupView: View {
             .navigationTitle(Text("Automatic", bundle: .module))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden()  // Done closes the sheet; the document adds a "<" that looks like leaving the book
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

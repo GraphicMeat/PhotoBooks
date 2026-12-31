@@ -19,6 +19,14 @@ import Testing
         #expect(slot.frame.width > 0 && slot.frame.height > 0)
     }
 
+    @Test(arguments: ["#FFFFFF": "#000000", "#000000": "#FFFFFF"])
+    func newTextReadsOnThePageBackground(background: String, ink: String) {
+        var book = EditMutationsTests.fixtureBook()
+        book.pages[1].backgroundColorHex = background
+        EditMutations.addTextSlot(in: &book, pageID: EditMutationsTests.page1ID)
+        #expect(book.pages[1].textSlots.last?.text.colorHex == ink)
+    }
+
     @Test func addTextSlotNoOpForUnknownPage() {
         var book = EditMutationsTests.fixtureBook()
         let copy = book
