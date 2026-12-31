@@ -80,4 +80,41 @@ final class NewBookSmokeTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(thumbnails.count, 3,
                                     "Expected at least 3 page thumbnails (cover + interior)")
     }
+
+    /// A book made in the setup flow: ⌘Z with no edits left stays in the book.
+    @MainActor
+    func testUndoInANewBookStaysInTheBook() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PhotoBooksUndoUITests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for index in 0..<6 {
+            try writeFixtureImage(at: folder.appendingPathComponent("fixture-\(index).png"),
+                                  width: 320, height: 240, red: CGFloat(index) / 6, green: 0.4, blue: 0.6)
+        }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-ScreenshotSetupFixtureFolder", folder.path,
+                               "-ApplePersistenceIgnoreState", "YES", "-AppleLanguages", "(en)"]
+        app.launch()
+        if !app.windows.firstMatch.waitForExistence(timeout: 10) {
+            app.typeKey("n", modifierFlags: .command)
+        }
+        func click(_ predicate: String) {
+            let found = app.descendants(matching: .any).matching(NSPredicate(format: predicate)).firstMatch
+            XCTAssertTrue(found.waitForExistence(timeout: 40), "\(predicate) did not appear")
+            found.click()
+        }
+        click("identifier == 'curation-use-all'")
+        click("identifier == 'setup-shape-square'")
+        click("identifier == 'setup-shape-continue'")
+        click("identifier BEGINSWITH 'preset-' AND identifier != 'preset-custom'")
+        click("identifier == 'setup-format-continue'")
+        click("identifier == 'setup-create-book'")
+
+        let cover = app.descendants(matching: .any).matching(identifier: "page-thumbnail-0").firstMatch
+        XCTAssertTrue(cover.waitForExistence(timeout: 60), "The book did not open")
+        for _ in 0..<3 { app.typeKey("z", modifierFlags: .command) }
+        XCTAssertFalse(cover.waitForNonExistence(timeout: 3), "Undo left the book")
+    }
 }

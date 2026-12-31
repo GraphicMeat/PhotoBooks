@@ -4,6 +4,11 @@ import PhotoBookCore
 import Synchronization
 import Testing
 @testable import ModelLayer
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 @Suite struct BookDocumentTests {
 
@@ -571,6 +576,50 @@ import Testing
         undoManager.groupsByEvent = false
         addUnlockOutsideGroup(record("r"), to: document, undoManager: undoManager)
         #expect(document.unlocks.records == [record("r")])
+        #expect(!undoManager.canUndo)
+    }
+
+    // MARK: Creating the book
+
+    /// The setup flow's result is the book's starting point: undo inside the
+    /// book must never empty it, which would show the choose photos page.
+    @MainActor
+    @Test func undoStopsAtTheCreatedBook() async throws {
+        let document = BookDocument()
+        let undoManager = UndoManager()
+        let created = sampleBook(title: "Created")
+        document.create(created, undoManager: undoManager)
+        try await waitForEventGroupToClose(undoManager)
+        #expect(document.book == created)
+        #expect(!undoManager.canUndo)
+
+        document.mutate({ $0.title = "Edited" }, undoManager: undoManager)
+        try await waitForEventGroupToClose(undoManager)
+        undoManager.undo()
+        #expect(document.book == created)
+        #expect(!undoManager.canUndo)
+        undoManager.redo()
+        #expect(document.book.title == "Edited")
+    }
+
+    /// Without an undo step the new book must still count as unsaved.
+    @MainActor
+    @Test func creatingTheBookMarksTheSystemDocumentAsChanged() async throws {
+        #if os(macOS)
+        let system = NSDocument()
+        #else
+        let system = UIDocument(fileURL: FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(UUID().uuidString).photobook"))
+        #endif
+        let undoManager = try #require(system.undoManager as UndoManager?)
+        let document = BookDocument()
+        document.create(sampleBook(), undoManager: undoManager)
+        try await waitForEventGroupToClose(undoManager)
+        #if os(macOS)
+        #expect(system.isDocumentEdited)
+        #else
+        #expect(system.hasUnsavedChanges)
+        #endif
         #expect(!undoManager.canUndo)
     }
 }

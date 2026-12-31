@@ -46,24 +46,40 @@ final class PageMenuUITests: XCTestCase {
         // An empty page from the page list, with its choices on it.
         element("page-thumbnail-1").rightClick()
         keep("menu")
+        app.menuItems["page-insert"].firstMatch.hover()
+        app.menuItems["page-insert-empty"].firstMatch.hover()
+        keep("insert menu")
         app.menuItems["page-insert-before"].firstMatch.click()
         expectation(for: NSPredicate(format: "count == \(count + 1)"), evaluatedWith: thumbnails)
         waitForExpectations(timeout: 5)
-        XCTAssertTrue(element("empty-page-photo-text").waitForExistence(timeout: 5))
-        XCTAssertTrue(element("empty-page-text").exists && element("empty-page-photo").exists)
+        XCTAssertTrue(element("page-add-photo-text").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("page-add-text").exists && element("page-add-photo").exists)
         keep("empty page")
 
         // Photo and text: the tray opens, and its first photo lands on the page.
-        element("empty-page-photo-text").click()
+        element("page-add-photo-text").click()
         let photo = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'tray-item-0'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 10))
         photo.click()
         XCTAssertTrue(element("slot-text-0").waitForExistence(timeout: 5))
-        XCTAssertFalse(element("empty-page-text").exists)
+        XCTAssertFalse(element("page-add-text").exists, "The buttons are for empty pages only")
         keep("photo and text")
+
+        // One more place beside them, and another layout.
+        element("slot-photo-0").rightClick()
+        app.menuItems["page-add-photo"].firstMatch.click()
+        XCTAssertTrue(element("slot-photo-1").waitForExistence(timeout: 5))
+        keep("place for a photo")
+        let place = element("slot-photo-1").frame
+        element("slot-photo-0").rightClick()
+        app.menuItems["page-shuffle"].firstMatch.click()
+        for _ in 0..<20 where element("slot-photo-1").frame == place { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertNotEqual(element("slot-photo-1").frame, place, "Shuffle changed nothing")
+        keep("shuffled")
 
         // A page of a design, from the editor.
         element("slot-photo-0").rightClick()
+        app.menuItems["page-insert"].firstMatch.hover()
         app.menuItems["page-insert-template"].firstMatch.hover()
         app.menuItems["page-template-after"].firstMatch.click()
         let design = element("setup-design-salon")
