@@ -434,7 +434,8 @@ final class DuoSmokeUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, before, "the second Undo is about all words")
         field.typeKey("z", modifierFlags: [.command, .shift])
         XCTAssertEqual(field.value as? String, "Dear all")
-        // UI tests can't send Escape on iOS; the system takes Cmd+period for it.
+        // UI tests can't send Escape on iOS. An iPad takes Cmd+period for it, an iPhone doesn't.
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
         field.typeKey(".", modifierFlags: .command)
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Escape should end typing")
     }
