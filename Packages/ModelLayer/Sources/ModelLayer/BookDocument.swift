@@ -133,10 +133,20 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
         }
     }
 
+    /// Sets the setup flow's finished book. Marks the document as changed
+    /// but leaves no Undo step: undoing it would empty the book and send the
+    /// user back to the choose photos page.
+    @MainActor
+    public func create(_ newBook: Book, undoManager: UndoManager?) {
+        book = newBook
+        markChangedWithoutUndoStep(undoManager)
+    }
+
     // MARK: - Unlock receipts
 
-    /// Never handed to callers: `addUnlock` registers its undo action on
-    /// this token only to mark the document as changed, then removes it.
+    /// Never handed to callers: `markChangedWithoutUndoStep` registers its
+    /// undo action on this token only to mark the document as changed, then
+    /// removes it.
     private final class UnlockChangeToken: Sendable {}
     private let unlockChangeToken = UnlockChangeToken()
 
@@ -170,7 +180,13 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
     /// A book opened with a newer `unlock.json` keeps that file unchanged,
     /// so a receipt added here is not written into the book; the
     /// Application Support archive holds it.
-    ///
+    @MainActor
+    public func addUnlock(_ record: UnlockRecord, undoManager: UndoManager?) {
+        guard !unlocks.records.contains(record) else { return }
+        unlocks.records.append(record)
+        markChangedWithoutUndoStep(undoManager)
+    }
+
     /// A no-op action is registered on a private token, which marks the
     /// change when its undo group closes, and is removed after that close.
     /// Removed while its group is still open, it would leave an empty
@@ -180,9 +196,7 @@ public final class BookDocument: ReferenceFileDocument, @unchecked Sendable {
     /// - Otherwise: the action gets a group of its own when none is open,
     ///   and is removed right after that group closes.
     @MainActor
-    public func addUnlock(_ record: UnlockRecord, undoManager: UndoManager?) {
-        guard !unlocks.records.contains(record) else { return }
-        unlocks.records.append(record)
+    private func markChangedWithoutUndoStep(_ undoManager: UndoManager?) {
         guard let undoManager else { return }
         if undoManager.groupsByEvent {
             undoManager.registerUndo(withTarget: unlockChangeToken) { _ in }
