@@ -279,8 +279,17 @@ final class DuoSmokeUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Page 1–2"].waitForExistence(timeout: 10), "both pages share a row")
         XCTAssertFalse(element("select-page-2").exists, "the right page has no row of its own")
+        // On the short folded display the merge leaves the button under the
+        // status bar, where a tap scrolls the list to its top instead.
+        let zoom = element("zoom-page-1"), window = windowFrame
+        for _ in 0..<4 where abs(zoom.frame.midY - window.midY) > window.height / 4 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let distance = max(-window.height / 3, min(window.height / 3, window.midY - zoom.frame.midY))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)),
+                        withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
         attachScreen()
-        element("zoom-page-1").tap()
+        zoom.tap()
         _ = waitFor("zoom-close")
         attachScreen()
     }
