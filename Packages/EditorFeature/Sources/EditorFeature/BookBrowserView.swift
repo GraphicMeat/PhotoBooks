@@ -266,7 +266,9 @@ public struct BookBrowserView: View {
     // MARK: Selection binding (sidebar/list selection lives on the model)
 
     private var pageSelection: Binding<UUID?> {
-        Binding(get: { editor.selectedPageID }, set: { editor.selectPage($0) })
+        // A two-page photo has one row, tagged with its left page.
+        Binding(get: { pairedPages(of: editor.selectedPageID).first?.id ?? editor.selectedPageID },
+                set: { editor.selectPage($0) })
     }
 
     // MARK: Editing interactions (wired into PageView per D3)
@@ -338,19 +340,16 @@ public struct BookBrowserView: View {
         List(selection: pageSelection) {
             if let cover = book.pages.first, cover.role == .cover {
                 Section(String(localized: "Cover", bundle: .module)) {
-                    sidebarRow(index: 0, page: cover)
+                    sidebarRow(0...0)
                         .tag(cover.id)
                 }
             }
             Section(String(localized: "Pages", bundle: .module)) {
-                ForEach(standardPages) { page in
-                    let index = book.pages.firstIndex(where: { $0.id == page.id }) ?? 0
-                    sidebarRow(index: index, page: page)
-                        .tag(page.id)
+                ForEach(pageRows, id: \.id) { row in
+                    sidebarRow(row.pages)
+                        .tag(row.id)
                 }
-                .onMove { source, destination in
-                    editor.movePages(fromStandardOffsets: source, toStandardOffset: destination)
-                }
+                .onMove(perform: moveRows)
             }
         }
         .listStyle(.sidebar)
@@ -405,6 +404,27 @@ public struct BookBrowserView: View {
         #endif
     }
 
+    /// The page list after the cover: a two-page photo is one row.
+    private var pageRows: [(id: UUID, pages: ClosedRange<Int>)] {
+        SpreadPairing.listRows(for: book.pages).map { (book.pages[$0.lowerBound].id, $0) }
+    }
+
+    private func moveRows(from source: IndexSet, to destination: Int) {
+        let move = SpreadPairing.pageMove(ofRows: source, to: destination, in: SpreadPairing.listRows(for: book.pages))
+        editor.movePages(fromStandardOffsets: move.source, toStandardOffset: move.destination)
+    }
+
+    private func rowTitle(_ pages: ClosedRange<Int>) -> Text {
+        pages.count == 1 ? Text("Page \(pages.lowerBound)", bundle: .module)
+            : Text("Page \(pages.lowerBound)–\(pages.upperBound)", bundle: .module)
+    }
+
+    /// Both pages of the two-page photo a page belongs to; empty for any other page.
+    private func pairedPages(of pageID: UUID?) -> [Page] {
+        guard let spreadID = book.pages.first(where: { $0.id == pageID })?.spreadID else { return [] }
+        return book.pages.filter { $0.spreadID == spreadID }
+    }
+
     private var standardPages: [Page] {
         let coverCount = (book.pages.first?.role == .cover) ? 1 : 0
         return Array(book.pages.dropFirst(coverCount))
@@ -415,9 +435,7 @@ public struct BookBrowserView: View {
     /// reads as a two-page spread; standalone pages render as a single page.
     @ViewBuilder
     private func pageThumbnail(_ page: Page) -> some View {
-        let pair = page.spreadID.map { id in
-            book.pages.filter { $0.spreadID == id }
-        } ?? []
+        let pair = pairedPages(of: page.id)
         if pair.count == 2 {
             HStack(spacing: 0) {
                 ForEach(pair) { half in
@@ -434,14 +452,15 @@ public struct BookBrowserView: View {
         }
     }
 
-    private func sidebarRow(index: Int, page: Page) -> some View {
-        HStack(spacing: 10) {
+    private func sidebarRow(_ indexes: ClosedRange<Int>) -> some View {
+        let index = indexes.lowerBound, page = book.pages[index], pages = book.pages[indexes]
+        return HStack(spacing: 10) {
             pageThumbnail(page)
                 .frame(height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(.separator, lineWidth: 0.5))
                 .overlay(alignment: .topLeading) {
-                    if page.isLocked {
+                    if pages.contains(where: \.isLocked) {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 9))
                             .foregroundStyle(.white)
@@ -451,7 +470,7 @@ public struct BookBrowserView: View {
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if editor.pagesNeedingReview.contains(page.id) {
+                    if pages.contains(where: { editor.pagesNeedingReview.contains($0.id) }) {
                         Image(systemName: "exclamationmark.circle.fill")
                             .font(.system(size: 11))
                             .symbolRenderingMode(.palette)
@@ -467,16 +486,16 @@ public struct BookBrowserView: View {
                         .padding(.vertical, 2)
                         .background(Color.accentColor.opacity(0.2), in: Capsule())
                 } else {
-                    Text("Page \(index)", bundle: .module)
+                    rowTitle(indexes)
                         .font(.body.weight(.medium))
                 }
-                if book.missingPhotoCount(on: page) > 0 {
+                if pages.contains(where: { book.missingPhotoCount(on: $0) > 0 }) {
                     Label(String(localized: "Missing", bundle: .module), systemImage: "exclamationmark.triangle")
                         .font(.caption2)
                         .foregroundStyle(.orange)
                         .labelStyle(.titleAndIcon)
                 }
-                if editor.pageIndexesWithWarnings.contains(index) {
+                if !editor.pageIndexesWithWarnings.isDisjoint(with: indexes) {
                     Label(String(localized: "Warning", bundle: .module), systemImage: "exclamationmark.triangle.fill")
                         .font(.caption2)
                         .foregroundStyle(.yellow)
@@ -492,7 +511,7 @@ public struct BookBrowserView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text(verbatim: "\(page.photoSlots.count)"))
-        .accessibilityAddTraits(editor.selectedPageID == page.id ? .isSelected : [])
+        .accessibilityAddTraits(pages.contains { $0.id == editor.selectedPageID } ? .isSelected : [])
         .accessibilityIdentifier("page-thumbnail-\(index)")
     }
 
@@ -1239,13 +1258,8 @@ public struct BookBrowserView: View {
                     }
                 }
                 Section(String(localized: "Pages", bundle: .module)) {
-                    ForEach(standardPages) { page in
-                        let index = book.pages.firstIndex(where: { $0.id == page.id }) ?? 0
-                        Text("Page \(index)", bundle: .module)
-                    }
-                    .onMove { source, destination in
-                        editor.movePages(fromStandardOffsets: source, toStandardOffset: destination)
-                    }
+                    ForEach(pageRows, id: \.id) { rowTitle($0.pages) }
+                        .onMove(perform: moveRows)
                 }
             }
             .environment(\.editMode, .constant(.active))
