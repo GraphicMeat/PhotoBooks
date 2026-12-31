@@ -175,6 +175,18 @@ import Testing
         let before = page
         page.fitTextSize(pageSize: preset.trimSize, style: .standard, height: height)
         #expect(page == before)
+
+        // A longer title doesn't push a locked text down.
+        page.textSlots[0].frame = NormRect(x: 0.1, y: 0.2, width: 0.8, height: 0.7)
+        page.textSlots.insert(TextSlot(frame: NormRect(x: 0.1, y: 0.1, width: 0.8, height: 0.09),
+                                       text: StyledText(string: "A title much too long for only one line", pointSizeFactor: 0.08),
+                                       isTopAligned: true, isTitle: true), at: 0)
+        let titled = page
+        page.fitTitle(pageSize: preset.trimSize)
+        #expect(page == titled)
+        page.textSlots[1].isUserLocked = nil
+        page.fitTitle(pageSize: preset.trimSize)
+        #expect(page.textSlots[1].frame.y > 0.2)
     }
 
     @Test func fitsTextSurvivesSavingAndOldBooksHaveIt() throws {
