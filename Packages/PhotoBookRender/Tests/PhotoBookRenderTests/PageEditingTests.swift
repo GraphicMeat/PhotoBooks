@@ -112,6 +112,29 @@ import Testing
             == rgbaPixels(of: plain.editing(noopInteractions), width: 300, height: 300))
     }
 
+    @Test func aPhotoAcrossTheFoldGetsOneOutline() throws {
+        let preset = PresetLibrary.preset(id: "blurb-small-square")!
+        let spread = Spread(origin: .template(id: "test"), photoSlots: [
+            SpreadPhotoSlot(frame: NormRect(x: 0.1, y: 0.25, width: 0.8, height: 0.5))])
+        let halves = spread.slice()
+        let left = Page(origin: spread.origin, photoSlots: halves.left.photoSlots, spreadID: spread.id, half: .left)
+        let right = Page(origin: spread.origin, photoSlots: halves.right.photoSlots, spreadID: spread.id, half: .right)
+        var book = Book(title: "T", presetID: preset.id, style: .standard)
+        (book.pages, book.spreads) = ([left, right], [spread])
+        // The left page, with the right half tapped.
+        func pixels(_ selected: UUID?) throws -> Data {
+            try rgbaPixels(of: PageView(page: left, book: book, preset: preset, imageStore: EmptyStore(),
+                                        highlightedSlotID: selected).editing(noopInteractions), width: 300, height: 300)
+        }
+        let plain = try pixels(nil), outlined = try pixels(right.photoSlots[0].id)
+        func changes(_ x: Int, _ y: Int) -> Bool { rgba(at: x, y, in: plain, width: 300) != rgba(at: x, y, in: outlined, width: 300) }
+        #expect(changes(60, 150))
+        #expect(changes(200, 75))
+        #expect(!changes(299, 150), "a line down the fold")
+        // Tapped on this page: still no corner handles, which would move one half alone.
+        #expect(try pixels(left.photoSlots[0].id) == outlined)
+    }
+
     // MARK: CroppedPhotoView
 
     @Test func croppedPhotoViewShowsOnlyTheCropRegion() throws {

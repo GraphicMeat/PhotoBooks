@@ -258,13 +258,7 @@ public struct BookEngine: Sendable {
         for (index, frame) in template.photoFrames.enumerated() {
             let photoID = photoIDs[index]
             let ref = photoID.flatMap { analyzedByID[$0]?.ref }
-            // Cut to the frame's shape before slicing: each half would else be
-            // cropped by itself, and a strip go missing at the fold.
-            let crop = ref.map {
-                GutterSafeCrop.crop(slotFrame: frame, photoAspect: $0.aspectRatio,
-                                    spreadAspect: spreadAspect, salientCenter: $0.salientCenter)
-                    ?? GutterSafeCrop.centered(photoAspect: $0.aspectRatio, slotAspect: spreadAspect * frame.width / frame.height)
-            } ?? .full
+            let crop = ref.map { GutterSafeCrop.filling(frame, with: $0, spreadAspect: spreadAspect) } ?? .full
             photoSlots.append(SpreadPhotoSlot(frame: frame, photoID: photoID, crop: crop))
         }
         var slotIDs = Spread.slotIDGenerator(for: spreadID)
