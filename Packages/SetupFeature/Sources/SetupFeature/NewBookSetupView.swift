@@ -495,6 +495,8 @@ public struct NewBookSetupView: View {
                     CustomSizeCard(current: selectedPreset?.isCustom == true ? selectedPreset : nil) {
                         selectedPreset = $0
                         selectedAspectClass = $0.aspectClass
+                        // The sheet's button already said yes to the size.
+                        step = .style
                     }
                     ForEach(PresetLibrary.all().filter { $0.aspectClass == selectedAspectClass }) { preset in
                         Button {
