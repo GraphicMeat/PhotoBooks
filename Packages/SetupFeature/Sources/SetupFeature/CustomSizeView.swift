@@ -75,6 +75,24 @@ private struct CustomSizeSheet: View {
                 .labelsHidden()
                 .fixedSize()
                 .accessibilityIdentifier("custom-size-unit")
+                #if os(iOS)
+                // On iPad the segments close the keyboard, the sheet moves away
+                // under the finger and the tap is lost. Buttons keep the
+                // keyboard, so they take the taps.
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .overlay {
+                    HStack(spacing: 0) {
+                        ForEach(SizeUnit.allCases, id: \.self) { choice in
+                            Button { unit = choice } label: { Color.clear.contentShape(Rectangle()) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text(verbatim: choice.rawValue))
+                                .accessibilityAddTraits(choice == unit ? .isSelected : [])
+                                .accessibilityIdentifier("custom-size-unit-\(choice.rawValue)")
+                        }
+                    }
+                }
+                #endif
             }
             Text("Each side from \(limit(unit.limits.lowerBound)) to \(limit(unit.limits.upperBound)). Check that your print shop offers this size.", bundle: .module)
                 .font(.callout)
