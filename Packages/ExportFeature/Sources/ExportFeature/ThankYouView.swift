@@ -84,6 +84,7 @@ struct ThankYouView: View {
                 .scaledToFit()
                 .frame(width: side, height: side)
                 .clipShape(RoundedRectangle(cornerRadius: 28))
+                .focusRingShape(.rect(cornerRadius: 28))
                 .scaleEffect(revealed || reduceMotion ? 1 : 0.45)
                 .rotationEffect(.degrees(revealed || reduceMotion ? 0 : -18))
         }
@@ -199,6 +200,7 @@ struct ThankYouView: View {
                     } label: {
                         Image(systemName: backgroundPaused ? "play.circle" : "pause.circle")
                             .frame(width: 44, height: 44)
+                            .focusRingShape(.circle)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.primary.opacity(0.85))
