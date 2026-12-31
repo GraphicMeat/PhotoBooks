@@ -5,89 +5,70 @@
 <h1 align="center">PhotoBooks</h1>
 
 <p align="center">
-  <b>Your photos deserve more than a folder.</b><br>
-  Turn albums into beautifully arranged, print-ready photo books — native for macOS and iOS.
+  <b>Turn an album into a photo book.</b><br>
+  Choose your photos, fine-tune the spreads and export a print-ready PDF on Mac, iPhone or iPad.
 </p>
 
 <p align="center">
-  macOS 15+ · iOS 18+ · No sign-up · Local files · SwiftUI<br>
-  <a href="https://graphicmeat.com/photobooks">graphicmeat.com/photobooks</a>
+  <a href="https://apps.apple.com/app/photobooks-by-graphicmeat/id6786722053?platform=mac"><img src=".github/images/mac-app-store-en-us.svg" height="40" alt="Download on the Mac App Store"></a>
+  <a href="https://apps.apple.com/app/photobooks-by-graphicmeat/id6786722053"><img src=".github/images/app-store-en-us.svg" height="40" alt="Download on the App Store for iPhone and iPad"></a>
 </p>
 
----
+<p align="center">
+  <a href="https://graphicmeat.com/photobooks">Website</a> ·
+  <a href="https://graphicmeat.com/photobooks/docs">User guide</a> ·
+  <a href="https://github.com/GraphicMeat/PhotoBooks/releases">Mac releases</a>
+</p>
 
-![PhotoBooks editor](.github/images/app-workspace.webp)
+![PhotoBooks on Mac showing a beach album with a two-page spread, page thumbnails and layout choices](.github/images/album-mac-designed.webp)
 
-PhotoBooks turns albums from Apple Photos or folders on your Mac into finished photo books. A smart layout engine builds a polished first draft in moments, so you begin with a book, not a blank canvas. Your books are ordinary document files that live wherever you keep them, and your photos never leave your device.
+PhotoBooks builds a first draft from an Apple Photos album or a folder on your Mac. It groups moments, varies the page layouts and gives standout photos more space. You can edit every spread before you print or share it.
 
-## Features
+No account is required. Photo selection and layout happen on your device, and your books are saved as local documents.
 
-### A book, not a grid
+## Choose the photos
 
-![Smart layout](.github/images/04-smart-layout.webp)
+Review a suggested selection that filters out duplicates and draws from across the album. Add a favorite or remove a near miss before PhotoBooks lays out the pages.
 
-- **Balanced pages, automatically** — a hybrid layout engine (templates + generative partitioning, unified by a scorer) creates varied, harmonious spreads from your photos.
-- **Zero-crop layouts** — justified, masonry, and grid styles that respect every photo's framing; two-page spreads with gutter-safe cropping.
-- **Photos that matter get more room** — faces, saliency, and sharpness (via Vision, on device) give standout shots larger slots.
-- **Rebuild any time** — change the book size or format and the layout reflows intelligently.
+![Reviewing selected beach photos and adding or removing shots on Mac](.github/images/album-mac-curate.webp)
 
-### Start from a curated selection
+## Edit the spreads
 
-![Refine the selection](.github/images/03-refine-selection.webp)
+<p align="center">
+  <img src=".github/images/album-ipad-emphasize.webp" width="56%" alt="Editing a spread with the page sidebar and layout choices on iPad">
+  <img src=".github/images/album-iphone-emphasize.webp" width="34%" alt="Emphasizing a photo in the same album on iPhone">
+</p>
 
-Point PhotoBooks at an Apple Photos album or a folder and it proposes a balanced selection — scored for aesthetics, with duplicates removed and moments spread across time. Review and adjust before the book is built.
+- **Layout** — Choose a grid, fit photos without cropping or stretch a single image across two pages.
+- **Photo tools** — Give a favorite more space, swap in an unused shot from the tray or adjust the crop with the gutter and trim in view.
+- **Page design** — Move and resize photos with snapping guides, add text boxes and choose framed, tiled or borderless edges.
 
-### Make it yours
+## Design the cover
 
-![Photo tools](.github/images/05-photo-tools.webp)
+Edit the title and spine, then pick a different front or back photo from the tray. Reordering the pages keeps the cover in place.
 
-- **Emphasize, replace, add, or remove** — per-photo weight reflows the whole book.
-- **Direct manipulation** — drag to move, drag corners to resize, with snapping to margins and neighbors.
-- **Freeform text** — add text boxes anywhere on the page.
-- **Three edge styles** — framed, tiled, or borderless; per-page background colors; trim / bleed / safe-area guides.
+![Choosing a replacement cover photo from the tray for Summer by the Sea](.github/images/08-cover-tray.webp)
 
-### Perfect every crop
+## Choose a format and export
 
-![Crop with zoom and positioning](.github/images/06-crop.webp)
+Try square, portrait or landscape sizes in centimeters or inches. Changing the format reflows the book around the new dimensions.
 
-Precise zoom and positioning inside each slot, with the gutter and trim always visible — what you frame is what prints.
+![Choosing a book size in PhotoBooks on Mac](.github/images/album-mac-format.webp)
 
-### Nothing gets lost
+- **Blurb** — Separate cover and interior PDFs for PDF-to-Book printing.
+- **Other printers** — A print-ready PDF with bleed.
+- **Sharing** — A smaller PDF for reading on screen.
 
-![Photo tray](.github/images/07-photo-tray.webp)
+**Exporting is free.** Free PDFs include sponsor pages. Pay once per book to remove them from future exports. A standard book costs one credit, a book over 2,000 words costs two and a custom size costs four. Lifetime covers standard sizes up to 2,000 words.
 
-Unused photos wait in the photo tray, ready to swap in. Reorder pages freely — the cover stays put.
-
-### A real cover
-
-![Wraparound cover](.github/images/08-cover.webp)
-
-Wraparound cover with an editable title and spine text. The back cover picks its own best photo — override it if you disagree.
-
-### Any format
-
-![Book formats](.github/images/09-format.webp)
-
-Square, portrait, and landscape presets with sizes in centimeters and inches. Switch late in the process — the book rebuilds around the new dimensions.
-
-### Ready for print or sharing
-
-![Export](.github/images/10-export.webp)
-
-- **Blurb-ready** cover and interior PDFs for PDF-to-Book printing.
-- **Print-ready PDF with bleed** for any other print service.
-- **Digital PDF** — lightweight, for sharing and on-device viewing.
-- **WYSIWYG** — screen and PDF renderers share the same layout math, so the print matches the preview.
-- **Free to export, pay once per book**: every export is free, in every format, and includes sponsor pages. Paying once for a book removes them from all its exports. Buy 1, 3 or 10 books, or lifetime for every photo book in a standard size. A book with more than 2,000 words uses 2 credits, a custom size 4, also with lifetime.
-
-### Localized
+## Languages
 
 English, Deutsch, Français, Español, Italiano, 日本語, 한국어, 简体中文, Português (Brasil).
 
 ## Requirements
 
-- macOS 15 Sequoia or later, or iOS 18 or later
-- Distribution: notarized direct download with Sparkle auto-updates — grab the DMG from [graphicmeat.com/photobooks](https://graphicmeat.com/photobooks) or [Releases](https://github.com/GraphicMeat/PhotoBooks/releases) — and also on the App Store, for Mac and iOS
+- **Mac** — macOS 15 Sequoia or later. Get PhotoBooks from the [Mac App Store](https://apps.apple.com/app/photobooks-by-graphicmeat/id6786722053?platform=mac) or download the notarized DMG from [Graphic Meat](https://graphicmeat.com/photobooks) or [GitHub Releases](https://github.com/GraphicMeat/PhotoBooks/releases). The direct download uses Sparkle for automatic updates.
+- **iPhone and iPad** — iOS 18 or iPadOS 18 or later. Get PhotoBooks from the [App Store](https://apps.apple.com/app/photobooks-by-graphicmeat/id6786722053).
 
 ## Building
 
