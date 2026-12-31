@@ -45,7 +45,6 @@ struct TextActionsPopover: View {
         }
         .padding(6)
         .labelStyle(.iconOnly)
-        .focusEffectDisabled()
     }
 
     @ViewBuilder

@@ -1,3 +1,4 @@
+import AppSupport
 import CoreGraphics
 import EditCore
 import ModelLayer
@@ -109,6 +110,7 @@ struct TrayView: View {
         } label: {
             TrayThumbnail(photoID: photo.id, imageStore: imageStore)
                 .opacity(hasSelectedSlot ? 1 : 0.6)
+                .focusRingShape(.rect(cornerRadius: 8))
         }
         .buttonStyle(.plain)
         .disabled(!hasSelectedSlot)
