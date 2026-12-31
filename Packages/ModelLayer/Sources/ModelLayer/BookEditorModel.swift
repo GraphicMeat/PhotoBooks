@@ -281,7 +281,7 @@ public final class BookEditorModel {
             selectedSlotID = nil
             return
         }
-        if selectedSlotID == slotID {
+        if let selected = selectedSlotID, document.book.photoSlotIDs(with: selected).contains(slotID) {
             selectedSlotID = nil
         } else {
             selectedSlotID = slotID
@@ -447,6 +447,14 @@ public final class BookEditorModel {
               let ref = document.book.photoLibrary.first(where: { $0.id == photoID }),
               !ref.isMissing
         else { return nil }
+        // A photo across the fold is cropped whole, over both pages.
+        if let place = document.book.spreadPhoto(ofSlot: slotID), place.pageSlotIDs.count == 2 {
+            let whole = document.book.spreads[place.spread].photoSlots[place.slot]
+            return CropEditorContext(
+                slotID: slotID, photoID: photoID, baseCrop: whole.crop,
+                photoAspect: ref.aspectRatio,
+                slotAspect: 2 * trueSlotAspect(of: whole.frame, pageSize: pageSize))
+        }
         return CropEditorContext(
             slotID: slotID, photoID: photoID, baseCrop: slot.crop,
             photoAspect: ref.aspectRatio,
