@@ -454,7 +454,8 @@ public struct PageView: View {
                     slotID: slot.id, kind: .photo,
                     index: page.photoSlots.firstIndex(where: { $0.id == slot.id }) ?? 0,
                     identifierPrefix: slotIdentifierPrefix,
-                    isLocked: slot.isLocked,
+                    // An empty place shows its photo symbol; the lock there says nothing.
+                    isLocked: slot.isLocked && slot.photoID != nil,
                     isHighlighted: slot.id == highlightedSlotID,
                     interactions: interactions))
                 .anchorPreference(key: SelectedSlotBoundsKey.self, value: .bounds) {
