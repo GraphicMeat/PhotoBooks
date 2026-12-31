@@ -152,6 +152,10 @@ extension RichTextView.Coordinator: NSTextViewDelegate {
 extension RichTextView: UIViewRepresentable {
     func makeUIView(context: Context) -> TypingTextView { makeView(context.coordinator) }
     func updateUIView(_ view: TypingTextView, context: Context) { update(view, context.coordinator) }
+    /// The box's size: by itself a text view that doesn't scroll is as wide as its longest line.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TypingTextView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
 }
 
 extension RichTextView.Coordinator: UITextViewDelegate {

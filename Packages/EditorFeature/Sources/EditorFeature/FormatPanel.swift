@@ -307,8 +307,8 @@ struct TypingSheet: View {
                     RichTextView(slot: slot.typed(typing.text), style: document.book.style, renderHeight: size / max(factor, 0.001),
                                  editor: editor, selection: typing.selection, scrolls: true, onBegin: { showsFormat = false })
                         .padding()
-                        // White letters need the dark page they stand on.
-                        .background(Color(hex: slot.isBoxed == true ? "#FFFFFF" : document.book.backgroundHex(of: page)))
+                        .background(Color(hex: BookStyle.typingBackgroundHex(
+                            page: slot.isBoxed == true ? "#FFFFFF" : document.book.backgroundHex(of: page), text: typing.text.colorHex)))
                 }
                 if showsFormat {
                     Divider()
@@ -316,6 +316,7 @@ struct TypingSheet: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden()  // the document adds a "<" that looks like leaving the book
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(String(localized: "Cancel", bundle: .module)) { editor.cancelTextEditing() }

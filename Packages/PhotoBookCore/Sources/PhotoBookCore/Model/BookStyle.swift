@@ -60,6 +60,13 @@ public struct BookStyle: Equatable, Sendable {
         return 0.2126 * linearized(16) + 0.7152 * linearized(8) + 0.0722 * linearized(0) > 0.179 ? "#000000" : "#FFFFFF"
     }
 
+    /// What letters are typed on away from their page: the page's color, or
+    /// black or white where they would vanish, as white letters of a photo do.
+    public static func typingBackgroundHex(page: String, text: String) -> String {
+        let readable = contrastingColorHex(on: text)
+        return contrastingColorHex(on: page) == readable ? readable : page
+    }
+
     func bodyPoints(pageHeight: Double) -> Double {
         text(.body, pageHeight: pageHeight).pointSizeFactor * pageHeight * 72
     }

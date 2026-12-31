@@ -26,6 +26,14 @@ import PhotoBookCore
         #expect(BookStyle.contrastingColorHex(on: "#FFD60A") == "#000000")
     }
 
+    @Test func aBackgroundForTypingIsThePagesUnlessTheLettersVanishOnIt() {
+        #expect(BookStyle.typingBackgroundHex(page: "#FFFFFF", text: "#000000") == "#FFFFFF")
+        #expect(BookStyle.typingBackgroundHex(page: "#102040", text: "#FFFFFF") == "#102040")
+        // White letters on a photo, on a white page.
+        #expect(BookStyle.typingBackgroundHex(page: "#FFFFFF", text: "#FFFFFF") == "#000000")
+        #expect(BookStyle.typingBackgroundHex(page: "#000000", text: "#102040") == "#FFFFFF")
+    }
+
     @Test func codableRoundTrip() throws {
         let original = BookStyle(pageMargin: 0.08, gutter: 0.03, cornerRadius: 0.01,
                                  backgroundColorHex: "#FAFAF0", defaultFontName: "Georgia")

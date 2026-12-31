@@ -392,6 +392,22 @@ final class DuoSmokeUITests: XCTestCase {
         }
     }
 
+    /// Typing on the page, where the display is wide: a long line wraps in
+    /// its box instead of running over the pages.
+    @MainActor
+    func testTypedLineWrapsInItsBox() throws {
+        try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        launch(["-newBookFromFixtureFolder", fixtures])
+        createDocumentFromBrowser()
+        waitFor("slot-text-0", timeout: 40).doubleTap()
+        let field = waitFor("text-editor-field")
+        _ = waitFor("format-panel")
+        field.typeText(" and the whole crowd stood up to sing at noon")
+        let spread = waitFor("cover-sheet").frame
+        XCTAssertLessThanOrEqual(field.frame.width, spread.width / 2,
+                                 "the text \(field.frame) is wider than its page on \(spread)")
+    }
+
     /// Unfolded, the photo tray opens beside the spread, which stays whole
     /// and editable: no column overlays or clips it. Covers the tray opened
     /// on the inner display and the tray carried over from the outer one.
