@@ -295,11 +295,13 @@ struct TypingSheet: View {
     @ObservedObject var document: BookDocument
     let editor: BookEditorModel
     @State private var showsFormat = false
+    /// Still shown while the sheet closes, when typing has ended.
+    @State private var last: Typing?
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if let typing = editor.typing, let page = document.book.pages.first(where: { $0.textSlots.contains { $0.id == typing.slotID } }),
+                if let typing = editor.typing ?? last, let page = document.book.pages.first(where: { $0.textSlots.contains { $0.id == typing.slotID } }),
                    let slot = page.textSlots.first(where: { $0.id == typing.slotID }) {
                     let factor = typing.text.pointSizeFactor
                     // Easy to read, whatever its size on the page.
@@ -338,6 +340,7 @@ struct TypingSheet: View {
             }
         }
         .interactiveDismissDisabled()
+        .onChange(of: editor.typing?.text, initial: true) { if let typing = editor.typing { last = typing } }
     }
 }
 #endif

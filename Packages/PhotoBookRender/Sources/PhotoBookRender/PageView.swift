@@ -477,7 +477,8 @@ public struct PageView: View {
                     // Its frame, if any, with the text view on top.
                     TextSlotContent(slot: slot.emptied, book: book, size: rect.size, renderHeight: Double(proxy.size.height))
                         .accessibilityHidden(true)
-                        .overlay { Rectangle().stroke(Color.accentColor, lineWidth: 1).allowsHitTesting(false) }
+                        // Outside the box, whose top edge touches the capitals.
+                        .overlay { Rectangle().stroke(Color.accentColor, lineWidth: 1).padding(-4).allowsHitTesting(false) }
                         .overlay(alignment: .topLeading) { textEditor(slot, rect.size, Double(proxy.size.height)) }
                 } else {
                 TextSlotContent(slot: slot,
