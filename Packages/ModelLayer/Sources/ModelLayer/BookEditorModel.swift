@@ -610,6 +610,16 @@ public final class BookEditorModel {
         beginReplaceSelectedPhoto()
     }
 
+    /// Adds a text box to a page and selects it; photos make room for it.
+    public func addTextPlace(toPageID pageID: UUID) {
+        let newID = UUID(), preset = preset
+        apply { EditMutations.addTextPlace(in: &$0, pageID: pageID, id: newID, engine: self.engine, preset: preset) }
+        guard textSlot(newID) != nil else { return }
+        selectPage(pageID)
+        selectedSlotID = nil
+        selectedTextSlotID = newID
+    }
+
     /// True when the selected page's text is longer than its box.
     public var canContinueSelectedPageText: Bool {
         guard let page = document.book.pages.first(where: { $0.id == selectedPageID }), !page.isLocked,

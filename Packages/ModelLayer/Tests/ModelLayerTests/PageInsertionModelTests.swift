@@ -60,6 +60,17 @@ import Testing
         #expect(model.book == Fixture.fixtureBook())
     }
 
+    @Test func photosMakeRoomForTextFromTheMenu() {
+        let (model, undo) = makeModel()
+        model.addTextPlace(toPageID: Fixture.page1ID)
+        let page = model.book.pages[1]
+        #expect(page.hasTextLayout && page.textSlots.count == 1 && page.photoSlots.count == 2)
+        #expect(model.selectedPageID == page.id && model.selectedSlotID == nil)
+        #expect(model.selectedTextSlotID == page.textSlots[0].id && model.textEditingContext == nil)
+        undo.undo()
+        #expect(model.book == Fixture.fixtureBook())
+    }
+
     /// From the menu: the page is shown, and one undo brings its layout back.
     @Test func shuffleShowsThePageAndChangesIt() {
         let (model, undo) = makeModel()

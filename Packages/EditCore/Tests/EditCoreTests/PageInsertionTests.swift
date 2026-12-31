@@ -121,6 +121,61 @@ import Testing
         #expect(book.pages[1].photoSlots.count == 4 && book.pages[1].textSlots.count == 2)
     }
 
+    /// Text on a page with photos never lands on a photo, however often it is asked for.
+    @Test func photosMakeRoomForText() {
+        for start in [[], ["Our story"]] {
+            var book = Fixture.fixtureBook()
+            for text in start {
+                EditMutations.addTextSlot(in: &book, pageID: Fixture.page1ID)
+                book.pages[1].textSlots[0].text.string = text
+            }
+            for count in 1...3 {
+                let textID = UUID()
+                EditMutations.addTextPlace(in: &book, pageID: Fixture.page1ID, id: textID, engine: engine, preset: preset)
+                let page = book.pages[1]
+                #expect(page.textSlots.count == start.count + count && page.photoSlots.count == 2)
+                #expect(page.textSlots.contains { $0.id == textID && $0.text.string.isEmpty })
+                #expect(page.textSlots.map(\.text.string).filter { !$0.isEmpty } == start)
+                #expect(!overlap(page.photoSlots.map(\.frame) + page.textSlots.map(\.frame)))
+            }
+            _ = addPlace(&book, Fixture.page1ID, withText: true)
+            for _ in 0..<3 {
+                #expect(book.pages[1].photoSlots.count == 3 && book.pages[1].textSlots.count == start.count + 4)
+                #expect(!overlap(book.pages[1].photoSlots.map(\.frame) + book.pages[1].textSlots.map(\.frame)))
+                shuffle(&book)
+            }
+        }
+    }
+
+    /// Nothing to move on these: the box goes on top, as from the toolbar.
+    @Test func textOnPagesThatKeepTheirLayout() {
+        var book = spreadBook()
+        _ = insertBlank(&book, beside: Fixture.page2ID, before: false)
+        for pageID in [Fixture.page1ID, id] {
+            var expected = book
+            let textID = UUID()
+            EditMutations.addTextSlot(in: &expected, pageID: pageID, id: textID)
+            EditMutations.addTextPlace(in: &book, pageID: pageID, id: textID, engine: engine, preset: preset)
+            #expect(book == expected)
+        }
+    }
+
+    @Test func shuffleOffersNoTinyPhotos() {
+        for n in 2...6 {
+            var book = Fixture.fixtureBook()
+            let photos = (0..<n).map { PhotoRef(id: PhotoID(rawValue: "w\($0)"), source: .file(bookmark: Data()), pixelWidth: $0 % 2 == 0 ? 3000 : 2000, pixelHeight: $0 % 2 == 0 ? 2000 : 3000) }
+            book.photoLibrary += photos
+            book.pages[1].photoSlots = photos.map { PhotoSlot(frame: .full, photoID: $0.id) }
+            var areas: [Double] = []
+            for _ in 0..<8 {
+                shuffle(&book)
+                areas.append(book.pages[1].photoSlots.reduce(0) { $0 + $1.frame.width * $1.frame.height })
+            }
+            #expect(areas.min()! >= areas.max()! / 2, "\(n) photos")
+            #expect(Set(areas).count > 2, "\(n) photos")
+        }
+    }
+
     @Test func aPhotoGoesBesideATextNotUnderIt() {
         var book = Fixture.fixtureBook()
         _ = insertBlank(&book, beside: Fixture.page1ID, before: false)

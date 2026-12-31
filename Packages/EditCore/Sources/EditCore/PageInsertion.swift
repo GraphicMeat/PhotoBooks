@@ -28,12 +28,33 @@ extension EditMutations {
                                      engine: BookEngine, preset: PrintPreset) {
         guard let index = book.pages.firstIndex(where: { $0.id == pageID }), book.pages[index].canTakePhotoPlace else { return }
         let old = book.pages[index]
-        let usesTextLayout = old.hasTextLayout || (old.textSlots.isEmpty ? withText : old.photoSlots.isEmpty)
         // Locked, or a rebuild would swallow it.
         book.pages[index].photoSlots.append(PhotoSlot(id: slotID, frame: NormRect(x: 0.3, y: 0.3, width: 0.4, height: 0.4), isLocked: true))
-        layOutAgain(in: &book, pageID: pageID, usesTextLayout: usesTextLayout, engine: engine, preset: preset) { $0.first }
-        if withText, !old.textSlots.isEmpty || book.pages[index].textSlots.isEmpty { addTextSlot(in: &book, pageID: pageID) }
+        if withText {
+            addTextPlace(in: &book, pageID: pageID, id: UUID(), engine: engine, preset: preset)
+        } else {
+            layOutAgain(in: &book, pageID: pageID, usesTextLayout: old.hasTextLayout || (old.photoSlots.isEmpty && !old.textSlots.isEmpty),
+                        engine: engine, preset: preset) { $0.first }
+        }
         book.pages[index].origin = photoPlace
+    }
+
+    /// Adds a text box. Photos make room for it; on a page without any, or
+    /// where no layout has room, it goes where `addTextSlot` puts it.
+    public static func addTextPlace(in book: inout Book, pageID: UUID, id: UUID, engine: BookEngine, preset: PrintPreset) {
+        guard let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return }
+        if book.pages[index].canTakePhotoPlace, !book.pages[index].photoSlots.isEmpty {
+            var draft = book
+            // An empty box of a text layout shows "Your text" on screen and prints nothing.
+            draft.pages[index].textSlots.append(TextSlot(id: id, frame: .full, text: StyledText(string: "", pointSizeFactor: 0.02),
+                                                         isLocked: true, isTopAligned: true,
+                                                         role: draft.pages[index].textSlots.isEmpty ? nil : .caption))
+            if layOutAgain(in: &draft, pageID: pageID, usesTextLayout: true, engine: engine, preset: preset, pick: { $0.first }) {
+                book = draft
+                return
+            }
+        }
+        addTextSlot(in: &book, pageID: pageID, id: id)
     }
 
     /// Lays a page from `addPhotoPlace` out for the shape of a place's first photo.
@@ -67,7 +88,10 @@ extension EditMutations {
             func looksLike(_ a: LayoutCandidate, _ frames: [NormRect], _ roles: [TextRole]) -> Bool {
                 a.photoSlotFrames == frames && (!usesTextLayout || a.textRoles == roles)
             }
-            let distinct = layouts.reduce(into: [LayoutCandidate]()) { result, layout in
+            // Without text, no thin row of tiny photos on an empty page.
+            func area(_ layout: LayoutCandidate) -> Double { layout.photoSlotFrames.reduce(0) { $0 + $1.width * $1.height } }
+            let largest = layouts.map(area).max() ?? 0
+            let distinct = layouts.filter { usesTextLayout || area($0) >= largest / 2 }.reduce(into: [LayoutCandidate]()) { result, layout in
                 if !result.contains(where: { looksLike($0, layout.photoSlotFrames, layout.textRoles) }) { result.append(layout) }
             }
             let current = distinct.firstIndex { looksLike($0, page.photoSlots.map(\.frame), roles) }
@@ -77,9 +101,10 @@ extension EditMutations {
 
     /// Applies the layout `pick` chooses. Empty places count as square photos
     /// and stay, and so do text boxes placed by hand, unless the layout is one for text.
+    @discardableResult
     private static func layOutAgain(in book: inout Book, pageID: UUID, usesTextLayout: Bool, engine: BookEngine, preset: PrintPreset,
-                                    height: TextHeight? = nil, pick: ([LayoutCandidate]) -> LayoutCandidate?) {
-        guard let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return }
+                                    height: TextHeight? = nil, pick: ([LayoutCandidate]) -> LayoutCandidate?) -> Bool {
+        guard let index = book.pages.firstIndex(where: { $0.id == pageID }) else { return false }
         var draft = book, places: [PhotoID: UUID] = [:]
         for s in draft.pages[index].photoSlots.indices where draft.pages[index].photoSlots[s].photoID == nil {
             let standIn = PhotoID(rawValue: "place-\(draft.pages[index].photoSlots[s].id)")
@@ -90,11 +115,23 @@ extension EditMutations {
         let texts = draft.pages[index].textSlots
         let keepsTexts = !usesTextLayout && texts.contains { $0.isLocked }
         if keepsTexts { draft.pages[index].textSlots = [] }
-        let layouts = (usesTextLayout ? engine.textLayouts(for: pageID, in: draft, preset: preset, height: height)
+        // Empty boxes count as texts too, or the engine makes no room for them.
+        var boxes: [String: UUID] = [:]
+        if usesTextLayout {
+            for t in draft.pages[index].textSlots.indices where draft.pages[index].textSlots[t].text.string.isEmpty && draft.pages[index].textSlots[t].isContents != true {
+                let slotID = draft.pages[index].textSlots[t].id
+                boxes[slotID.uuidString] = slotID
+                draft.pages[index].textSlots[t].text.string = slotID.uuidString
+            }
+        }
+        var layouts = (usesTextLayout ? engine.textLayouts(for: pageID, in: draft, preset: preset, height: height)
             : engine.alternatives(for: pageID, in: draft, preset: preset, limit: 8))
             .filter { $0.photoSlotFrames.count == draft.pages[index].photoSlots.count
                 && $0.textSlotFrames.count >= draft.pages[index].textSlots.count }
-        guard let layout = pick(layouts) else { return }
+        // No boxes nobody asked for, where there is a choice.
+        let exact = layouts.filter { $0.textSlotFrames.count == draft.pages[index].textSlots.count }
+        if usesTextLayout, !exact.isEmpty { layouts = exact }
+        guard let layout = pick(layouts) else { return false }
         applyAlternative(in: &draft, candidate: layout, pageID: pageID, pageSize: preset.trimSize)
         if keepsTexts { draft.pages[index].textSlots = texts }
         for s in draft.pages[index].photoSlots.indices {
@@ -103,7 +140,13 @@ extension EditMutations {
             draft.pages[index].photoSlots[s].photoID = nil
             draft.pages[index].photoSlots[s].crop = .full
         }
+        for t in draft.pages[index].textSlots.indices {
+            guard let slotID = boxes[draft.pages[index].textSlots[t].text.string] else { continue }
+            draft.pages[index].textSlots[t].id = slotID
+            draft.pages[index].textSlots[t].text.string = ""
+        }
         book.pages[index] = draft.pages[index]
+        return true
     }
 
     // MARK: Pages of a book design

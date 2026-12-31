@@ -72,7 +72,7 @@ private struct AddToPageButtons: View {
 
     var body: some View {
         Button(String(localized: "Add Text", bundle: .module), systemImage: "textbox") {
-            editor.addTextSlot(toPageID: page.id)
+            editor.addTextPlace(toPageID: page.id)
         }
         .disabled(page.isLocked)
         .accessibilityIdentifier("page-add-text")
