@@ -454,12 +454,12 @@ public struct BookBrowserView: View {
                     .frame(maxWidth: .infinity)
                 if sidePanel != nil && splitSettled {
                     Divider()
+                    // Without animation: the page would change its size with
+                    // the panel, and the halves of the cover come apart.
                     sidePanelView
                         .frame(width: sidePanel == .format ? 290 : 248)
-                        .transition(.move(edge: .trailing))
                 }
             }
-            .animation(.default, value: sidePanel)
             .toolbar(.hidden, for: .navigationBar)
         }
         // The split view picks its layout when it is built: built with the
