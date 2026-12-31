@@ -1056,9 +1056,13 @@ public final class BookEditorModel {
 
     /// Whether the selected page can go to another layout. Covers, locked and
     /// empty pages report false instead of exposing an action that does nothing.
-    public var canTryAnotherSelectedLayout: Bool {
-        guard let page = document.book.pages.first(where: { $0.id == selectedPageID }), page.canShuffleLayout else { return false }
-        return page.spreadID == nil || spreadTemplateOptions.contains { .template(id: $0.id) != page.origin }
+    public var canTryAnotherSelectedLayout: Bool { selectedPageID.map(canShuffleLayout(of:)) ?? false }
+
+    /// The same for any page. Two-page layouts exist for a few photo counts only.
+    public func canShuffleLayout(of pageID: UUID) -> Bool {
+        guard let page = document.book.pages.first(where: { $0.id == pageID }), page.canShuffleLayout else { return false }
+        guard let spreadID = page.spreadID else { return true }
+        return engine.spreadLayoutOptions(for: spreadID, in: document.book, preset: preset).contains { .template(id: $0.id) != page.origin }
     }
 
     /// Applies the next visibly different layout. Unlike a random reshuffle

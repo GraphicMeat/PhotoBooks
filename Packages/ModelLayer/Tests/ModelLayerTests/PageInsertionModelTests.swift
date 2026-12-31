@@ -84,4 +84,22 @@ import Testing
         model.selectPage(Fixture.coverPageID)
         #expect(!model.canTryAnotherSelectedLayout)
     }
+
+    /// Two-page layouts exist for 1, 2, 3 and 5 photos: with 4 the menu entry would do nothing.
+    @Test func shuffleOfATwoPagePhotoNeedsAnotherLayout() {
+        for (count, canShuffle) in [(3, true), (4, false)] {
+            var book = Fixture.fixtureBook()
+            let spread = PhotoBookCore.Spread(origin: .template(id: "none"), photoSlots: (0..<count).map { _ in
+                SpreadPhotoSlot(frame: .full, photoID: PhotoID(rawValue: "p2"), crop: .full)
+            })
+            book.spreads = [spread]
+            for (index, half) in [(1, SpreadHalf.left), (2, .right)] {
+                book.pages[index].spreadID = spread.id
+                book.pages[index].half = half
+            }
+            let model = BookEditorModel(document: BookDocument(book: book), photoKitProvider: PhotoKitProvider())
+            #expect(model.canShuffleLayout(of: Fixture.page1ID) == canShuffle)
+            #expect(!model.canShuffleLayout(of: Fixture.coverPageID))
+        }
+    }
 }

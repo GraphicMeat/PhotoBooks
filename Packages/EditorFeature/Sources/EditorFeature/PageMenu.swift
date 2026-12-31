@@ -25,7 +25,7 @@ struct PageMenu: View {
             Button(String(localized: "Shuffle Layout", bundle: .module), systemImage: "shuffle") {
                 editor.shuffleLayout(of: page.id)
             }
-            .disabled(!page.canShuffleLayout)
+            .disabled(!editor.canShuffleLayout(of: page.id))
             .accessibilityIdentifier("page-shuffle")
             Divider()
         }
