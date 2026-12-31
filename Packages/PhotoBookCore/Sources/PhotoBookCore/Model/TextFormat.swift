@@ -227,7 +227,7 @@ extension StyledText {
         var markers: [Int: String] = [:], at = 0, number = 0
         for paragraph in string.components(separatedBy: "\n") {
             if !paragraph.isEmpty {
-                let list = format(at: at).list ?? .none
+                let list = format(at: at).list ?? TextList.none
                 number = list == .number ? number + 1 : 0
                 switch list {
                 case .none: break
