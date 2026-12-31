@@ -19,7 +19,7 @@ import Testing
     }
 
     /// A text of ten lines being typed on a small page, and what a print point is on it.
-    private func typing(_ font: String, isTopAligned: Bool) throws -> (window: NSWindow, view: TypingTextView, slot: TextSlot, print: Double, editor: BookEditorModel) {
+    private func typing(_ font: String, isTopAligned: Bool, pageSide: Double = 170) throws -> (window: NSWindow, view: TypingTextView, slot: TextSlot, print: Double, editor: BookEditorModel) {
         let preset = PresetLibrary.all()[0], print = preset.trimSize.height * 72
         var book = Book(title: "", presetID: preset.id, style: .standard)
         let slot = TextSlot(frame: .full, text: StyledText(string: (0..<10).map { "Line \($0) of ten" }.joined(separator: "\n"),
@@ -74,6 +74,13 @@ import Testing
         let content = try #require(window.contentView)
         #expect(content.hitTest(content.superview!.convert(point, from: nil)) === view)
         #expect(view.characterIndexForInsertion(at: view.convert(point, from: nil)) == letter)
+        editor.endTextEditing()
+    }
+
+    /// A page has no size for a moment while the iPad's keyboard comes or goes.
+    @Test func aPageWithoutSizeIsNoTrouble() throws {
+        let (_, view, _, _, editor) = try typing("Georgia", isTopAligned: true, pageSide: 0)
+        #expect(view.frame.width.isFinite && view.frame.height.isFinite)
         editor.endTextEditing()
     }
 }

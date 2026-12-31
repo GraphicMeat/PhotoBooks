@@ -295,7 +295,7 @@ final class TypingTextView: PlatformTextView {
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        [#selector(toggleBoldface(_:)), #selector(toggleItalics(_:)), #selector(toggleUnderline(_:)), #selector(escapePressed)].contains(action)
+        [#selector(toggleBoldface(_:)), #selector(toggleItalics(_:)), #selector(toggleUnderline(_:))].contains(action)
             || super.canPerformAction(action, withSender: sender)
     }
 
@@ -351,7 +351,9 @@ struct PageTextEditor: View {
         if let typing = editor.typing {
             let slot = slot.typed(typing.text)
             // Set as in print, like the page itself.
-            let printHeight = editor.preset.trimSize.height * 72, scale = renderHeight / printHeight
+            let printHeight = editor.preset.trimSize.height * 72
+            // Never 0: a page has no size for a moment while the keyboard comes or goes.
+            let scale = max(renderHeight / printHeight, 0.001)
             let frame = TextTyping.frame(of: slot, in: CGSize(width: size.width / scale, height: size.height / scale), style: style,
                                          renderHeight: printHeight)
             RichTextView(slot: slot, style: style, renderHeight: printHeight, editor: editor, typing: typing, scale: scale)
