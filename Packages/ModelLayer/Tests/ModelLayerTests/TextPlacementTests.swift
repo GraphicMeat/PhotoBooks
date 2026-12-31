@@ -39,6 +39,11 @@ import Testing
         #expect(!model.canSetSelectedTextRole)
         model.beginTextEditing(id)
         #expect(model.typing == nil)
+        // Still shown, so the page doesn't jump, but they do nothing.
+        let locked = model.book
+        #expect(model.selectedPageHasLockedText)
+        model.applyTextLayout(try #require(model.textLayoutOptions.first))
+        #expect(model.book == locked)
         model.removeSelectedTextSlot()
         #expect(model.selectedTextSlotID == id)
         #expect(model.book.pages[1].textSlots.contains { $0.id == id })

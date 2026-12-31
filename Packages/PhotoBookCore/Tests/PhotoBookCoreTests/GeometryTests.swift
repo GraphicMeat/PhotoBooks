@@ -61,6 +61,17 @@ import PhotoBookCore
         #expect(SizeUnit.inch.value(SizeUnit.cm.inches(23)) == 9.055118)
     }
 
+    /// A saved size has its inches rounded; the fields still show what was typed.
+    @Test func aSavedSizeReadsAsTyped() throws {
+        let trim = try #require(PresetLibrary.custom(SizeInches(width: 23 / 2.54, height: 27 / 2.54))).trimSize
+        func shown(_ unit: SizeUnit) -> [String] {
+            [trim.width, trim.height].map { unit.value($0).formatted(unit.fieldFormat.locale(Locale(identifier: "en_US"))) }
+        }
+        #expect(shown(.cm) == ["23", "27"])
+        #expect(shown(.mm) == ["230", "270"])
+        #expect(shown(.inch) == ["9.055", "10.63"])
+    }
+
     /// The limits as shown are sizes the app takes, in every unit.
     @Test func shownSizeLimitsAreAccepted() {
         #expect(SizeUnit.cm.limits == 10.2...50.8)

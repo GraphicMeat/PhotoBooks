@@ -115,7 +115,7 @@ private struct CustomSizeSheet: View {
     private func limit(_ value: Double) -> String { "\(value.formatted()) \(unit.rawValue)" }
 
     private func field(_ title: String, value: Binding<Double?>, id: String) -> some View {
-        TextField(title, value: value, format: .number)
+        TextField(title, value: value, format: unit.fieldFormat)
             .textFieldStyle(.roundedBorder)
             .frame(minWidth: 60, maxWidth: 100)
             #if os(iOS)

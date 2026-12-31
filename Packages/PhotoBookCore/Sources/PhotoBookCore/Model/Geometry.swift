@@ -112,6 +112,16 @@ public enum SizeUnit: String, CaseIterable, Sendable {
         (inches * perInch * 1_000_000).rounded() / 1_000_000
     }
 
+    /// Numbers to a tenth of a millimetre or finer, without rounding noise.
+    public var fieldFormat: FloatingPointFormatStyle<Double> {
+        let decimals = switch self {
+        case .mm: 1
+        case .cm: 2
+        case .inch: 3
+        }
+        return .number.precision(.fractionLength(0...decimals))
+    }
+
     /// Shortest and longest side, rounded inward so neither is refused.
     public var limits: ClosedRange<Double> {
         let steps = self == .mm ? 1.0 : 10
