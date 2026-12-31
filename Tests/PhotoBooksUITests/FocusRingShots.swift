@@ -25,8 +25,9 @@ final class FocusRingShots: XCTestCase {
         }
 
         let app = XCUIApplication()
-        app.launchArguments = ["-ScreenshotSetupFixtureFolder", folder.path, "-ApplePersistenceIgnoreState", "YES",
-                               "-AppleKeyboardUIMode", "2", "-debugAppearance", "Dark", "-creditsFakeServer", "YES"]
+        app.launchArguments = ["-ScreenshotSetupFixtureFolder", folder.path, "-ScreenshotReview", "YES",
+                               "-ApplePersistenceIgnoreState", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+                               "-debugAppearance", "Dark", "-creditsFakeServer", "YES"]
         app.launch()
         if !app.windows.firstMatch.waitForExistence(timeout: 10) { app.typeKey("n", modifierFlags: .command) }
 
