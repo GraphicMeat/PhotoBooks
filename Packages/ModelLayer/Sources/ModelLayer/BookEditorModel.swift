@@ -226,9 +226,9 @@ public final class BookEditorModel {
     public func selectPage(_ pageID: UUID?) {
         cancelReplace()
         selectedPageID = pageID
-        // What is selected on another page isn't any more.
+        // A text on another page isn't selected any more. A photo is: it can
+        // be swapped with one there.
         if let id = selectedTextSlotID, textSlotPageID(id) != pageID { selectedTextSlotID = nil }
-        if let id = selectedSlotID, photoSlotPageID(id) != pageID { selectedSlotID = nil }
         // Opening a page acknowledges its review flag (the flag is a
         // prompt to look at the page, cleared once the user does).
         if let pageID { reviewSet.remove(pageID) }
