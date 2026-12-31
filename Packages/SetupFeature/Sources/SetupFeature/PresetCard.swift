@@ -190,11 +190,10 @@ private struct TurningLeaf<Front: View, Back: View>: View {
 }
 
 extension View {
-    /// Lets a scroll view reach a little past its content, so its edge doesn't
-    /// cut the focus ring around a field or card. The content stays in place.
-    /// Not with `contentMargins`: the content would then run under a scrollbar
-    /// that is always shown.
+    /// Lets a scroll view draw a little past its edge, which would cut the
+    /// focus ring around a field or card. Not with `contentMargins` or
+    /// `safeAreaPadding`: cards then run under a scrollbar that is always shown.
     func roomForFocusRing() -> some View {
-        safeAreaPadding(6).padding(-6)
+        scrollClipDisabled().clipShape(Rectangle().inset(by: -6))
     }
 }
