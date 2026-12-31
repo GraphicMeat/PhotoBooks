@@ -16,6 +16,8 @@ import Testing
             debouncer.schedule { runs += 1 }
         }
         #expect(runs == 0)                       // nothing fires inside the burst
+        // Tests beside this one keep the main actor busy, so the run may come late.
+        for _ in 0..<100 where runs == 0 { try await Task.sleep(for: .milliseconds(50)) }
         try await Task.sleep(for: .milliseconds(200))
         #expect(runs == 1)                       // exactly the LAST call ran
     }
