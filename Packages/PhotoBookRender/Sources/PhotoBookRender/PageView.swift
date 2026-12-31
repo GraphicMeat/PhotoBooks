@@ -318,8 +318,7 @@ struct SlotEditingModifier: ViewModifier {
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    // Text locks by itself once written; its action row shows the lock.
-                    if isLocked, kind == .photo {
+                    if isLocked {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 11))
                             .foregroundStyle(.white)
@@ -445,7 +444,7 @@ public struct PageView: View {
                         slotID: slot.id, kind: .text,
                         index: page.textSlots.firstIndex(where: { $0.id == slot.id }) ?? 0,
                         identifierPrefix: slotIdentifierPrefix,
-                        isLocked: slot.isLocked,
+                        isLocked: slot.isUserLocked == true,
                         isHighlighted: slot.id == highlightedSlotID,
                         interactions: interactions))
                     // The modifier makes a new element, which drops the text's own label.
@@ -505,6 +504,7 @@ public struct PageView: View {
                         pageInsetX: insetX,
                         pageInsetY: insetY,
                         neighbors: neighbors,
+                        isLocked: slot.isUserLocked == true,
                         onPreview: { newFrame in
                             if let newFrame { previewFrame = (slot.id, newFrame) }
                             else { previewFrame = nil }

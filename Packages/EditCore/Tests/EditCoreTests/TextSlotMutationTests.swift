@@ -52,6 +52,36 @@ import Testing
         #expect(book == copy)
     }
 
+    /// Rokas, 2026-12-31: a locked text can't be changed or moved.
+    @Test func aLockedTextStaysAsItIs() throws {
+        let preset = PresetLibrary.all()[0], engine = BookEngine()
+        var book = EditMutationsTests.fixtureBook()
+        let pageID = EditMutationsTests.page1ID, id = UUID()
+        EditMutations.addTextSlot(in: &book, pageID: pageID, id: id)
+        let layout = try #require(engine.textLayouts(for: pageID, in: book, preset: preset).first)
+        #expect(book.pages[1].textSlots.last?.isUserLocked == nil)   // new text can be edited at once
+        EditMutations.toggleTextSlotLock(in: &book, slotID: id)
+        #expect(book.pages[1].textSlots.last?.isUserLocked == true)
+
+        let locked = book
+        let other = StyledText(string: "Other", pointSizeFactor: 0.05)
+        EditMutations.setText(in: &book, slotID: id, text: other)
+        EditMutations.setTextFrame(in: &book, slotID: id, frame: .full)
+        EditMutations.setTextRole(in: &book, slotID: id, .title)
+        EditMutations.toggleTextFrame(in: &book, slotID: id)
+        EditMutations.removeTextSlot(in: &book, slotID: id)
+        #expect(book == locked)
+        #expect(engine.textLayouts(for: pageID, in: book, preset: preset).isEmpty)
+        EditMutations.applyAlternative(in: &book, candidate: layout, pageID: pageID, pageSize: preset.trimSize)
+        #expect(book.pages[1].textSlots == locked.pages[1].textSlots)
+
+        EditMutations.toggleTextSlotLock(in: &book, slotID: id)
+        #expect(book.pages[1].textSlots.last?.isUserLocked == nil)
+        #expect(book.pages[1].textSlots.last?.isLocked == true)      // a rebuild still leaves it alone
+        EditMutations.setText(in: &book, slotID: id, text: other)
+        #expect(book.pages[1].textSlots.last?.text.string == "Other")
+    }
+
     @Test func removeTextSlotDeletesIt() {
         var book = EditMutationsTests.fixtureBook()
         #expect(EditMutations.locateTextSlot(EditMutationsTests.page2TextID, in: book) != nil)

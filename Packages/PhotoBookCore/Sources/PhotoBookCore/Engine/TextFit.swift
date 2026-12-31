@@ -54,7 +54,7 @@ extension Page {
     /// The text that photos and text size follow, if they do.
     private var fittedText: Int? {
         // Several texts keep one size, so they look alike.
-        guard fitsText != false, !isLocked, textSlots.count(where: \.isBody) == 1 else { return nil }
+        guard fitsText != false, !isLocked, !hasUserLockedText, textSlots.count(where: \.isBody) == 1 else { return nil }
         return textSlots.firstIndex { $0.isBody && !$0.text.string.isEmpty }
     }
 
@@ -108,7 +108,7 @@ extension BookEngine {
     public func refitLayout(for pageID: UUID, in book: Book, preset: PrintPreset,
                             height: @escaping TextHeight) -> LayoutCandidate? {
         guard let page = book.pages.first(where: { $0.id == pageID }),
-              page.role == .standard, page.spreadID == nil, !page.isLocked, page.fitsText != false,
+              page.role == .standard, page.spreadID == nil, !page.isLocked, !page.hasUserLockedText, page.fitsText != false,
               !page.photoSlots.isEmpty, page.photoSlots.allSatisfy({ $0.photoID != nil && !$0.isLocked }),
               let body = page.textSlots.first(where: \.isBody)?.frame,
               let room = page.textRoom(pageSize: preset.trimSize, style: book.style, keepsBoxes: true, height: height)

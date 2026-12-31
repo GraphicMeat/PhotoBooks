@@ -7419,60 +7419,60 @@
         }
       }
     },
-    "Lock this text box in place" : {
+    "Lock this text box: it can't be changed or moved" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieses Textfeld an seinem Platz sperren"
+            "value" : "Dieses Textfeld sperren: Es kann dann nicht geändert oder verschoben werden"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lock this text box in place"
+            "value" : "Lock this text box: it can't be changed or moved"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloquear este cuadro de texto en su lugar"
+            "value" : "Bloquear este cuadro de texto: no se podrá cambiar ni mover"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verrouiller cette zone de texte en place"
+            "value" : "Verrouiller cette zone de texte : elle ne pourra être ni modifiée ni déplacée"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blocca questa casella di testo in posizione"
+            "value" : "Blocca questa casella di testo: non potrà essere modificata o spostata"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このテキストボックスを現在の位置にロック"
+            "value" : "このテキストボックスをロック：変更も移動もできなくなります"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 텍스트 상자를 현재 위치에 고정"
+            "value" : "이 텍스트 상자 잠그기: 변경하거나 옮길 수 없게 됩니다"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloquear esta caixa de texto no lugar"
+            "value" : "Bloquear esta caixa de texto: ela não poderá ser alterada nem movida"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将此文本框锁定在原位"
+            "value" : "锁定此文本框：无法更改或移动"
           }
         }
       }

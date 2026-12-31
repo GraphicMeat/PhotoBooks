@@ -165,7 +165,7 @@ public enum EditMutations {
 
     /// Commits a text editor result; the slot locks (manual edit).
     public static func setText(in book: inout Book, slotID: UUID, text: StyledText) {
-        guard let location = locateTextSlot(slotID, in: book) else { return }
+        guard let location = locateEditableTextSlot(slotID, in: book) else { return }
         let pageSize = PresetLibrary.preset(id: book.presetID)?.trimSize
         book.updatePage(at: location.page) {
             let old = $0.textSlots[location.slotIndex]
@@ -242,7 +242,7 @@ public enum EditMutations {
     /// Commits a manual text-box move/resize; keeps the slot locked so the
     /// engine leaves it put (mirror of `setFrame` for photo slots).
     public static func setTextFrame(in book: inout Book, slotID: UUID, frame: NormRect) {
-        guard let location = locateTextSlot(slotID, in: book) else { return }
+        guard let location = locateEditableTextSlot(slotID, in: book) else { return }
         book.updatePage(at: location.page) {
             $0.textSlots[location.slotIndex].frame = frame
             $0.textSlots[location.slotIndex].isLocked = true
@@ -252,7 +252,7 @@ public enum EditMutations {
 
     /// Deletes a text box from its page.
     public static func removeTextSlot(in book: inout Book, slotID: UUID) {
-        guard let location = locateTextSlot(slotID, in: book) else { return }
+        guard let location = locateEditableTextSlot(slotID, in: book) else { return }
         book.updatePage(at: location.page) { $0.textSlots.remove(at: location.slotIndex) }
     }
 
@@ -278,10 +278,21 @@ public enum EditMutations {
         book.updatePage(at: location.page) { $0.photoSlots[location.slotIndex].isLocked = isLocked }
     }
 
-    /// Mirror of `togglePhotoSlotLock` for a text box.
+    /// The user's lock on a text box: until it is off again, nothing about
+    /// the box can be changed.
     public static func toggleTextSlotLock(in book: inout Book, slotID: UUID) {
         guard let location = locateTextSlot(slotID, in: book) else { return }
-        book.updatePage(at: location.page) { $0.textSlots[location.slotIndex].isLocked.toggle() }
+        book.updatePage(at: location.page) {
+            let isLocked = $0.textSlots[location.slotIndex].isUserLocked == true
+            $0.textSlots[location.slotIndex].isUserLocked = isLocked ? nil : true
+            $0.textSlots[location.slotIndex].isLocked = true
+        }
+    }
+
+    private static func locateEditableTextSlot(_ slotID: UUID, in book: Book) -> (page: PageAddress, slotIndex: Int)? {
+        locateTextSlot(slotID, in: book).flatMap {
+            book.page(at: $0.page)?.textSlots[$0.slotIndex].isUserLocked == true ? nil : $0
+        }
     }
 
     /// Pages a `.book`-scope reshuffle leaves untouched: the cover (the
@@ -346,7 +357,7 @@ public enum EditMutations {
         }
 
         page.photoSlots = newPhotoSlots
-        page.textSlots = newTextSlots
+        if !page.hasUserLockedText { page.textSlots = newTextSlots }
         page.fitTitle(pageSize: pageSize)
         page.origin = candidate.origin
         book.pages[pageIndex] = page
@@ -497,7 +508,7 @@ public enum EditMutations {
     public static func setTextRole(in book: inout Book, slotID: UUID, _ role: TextRole) {
         let style = book.style.text(role, pageHeight: pageHeight(of: book))
         book.updateTextSlot(slotID) {
-            guard $0.isContents != true else { return }
+            guard $0.isContents != true, $0.isUserLocked != true else { return }
             $0.isTitle = role == .title ? true : nil
             $0.role = role == .title ? nil : role
             $0.text.style = style
@@ -527,7 +538,10 @@ public enum EditMutations {
 
     /// Puts a white framed box around a text box, or takes it away.
     public static func toggleTextFrame(in book: inout Book, slotID: UUID) {
-        book.updateTextSlot(slotID) { $0.isBoxed = $0.isBoxed == true ? nil : true }
+        book.updateTextSlot(slotID) {
+            guard $0.isUserLocked != true else { return }
+            $0.isBoxed = $0.isBoxed == true ? nil : true
+        }
     }
 
     /// Deletes an interior page; its photos return to the tray. Covers and

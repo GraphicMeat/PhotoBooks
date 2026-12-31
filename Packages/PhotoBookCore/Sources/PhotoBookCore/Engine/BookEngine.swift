@@ -743,7 +743,7 @@ public struct BookEngine: Sendable {
     public func textLayouts(for pageID: UUID, in book: Book, preset: PrintPreset,
                             height: TextHeight? = nil) -> [LayoutCandidate] {
         guard let page = book.pages.first(where: { $0.id == pageID }),
-              page.role == .standard, page.spreadID == nil, !page.isLocked else { return [] }
+              page.role == .standard, page.spreadID == nil, !page.isLocked, !page.hasUserLockedText else { return [] }
         let library = analyzedLibrary(of: book)
         let texts = page.textSlots.filter { !$0.text.string.isEmpty }, written = texts.count
         // A title or a long text never ends up in a box for a small note.

@@ -165,6 +165,18 @@ import Testing
         #expect(points(page) == points(before))
     }
 
+    @Test func nothingFollowsTheTextOfAPageWithALockedText() throws {
+        var page = Page(origin: .template(id: "x"), textSlots: [
+            TextSlot(frame: .full, text: StyledText(string: "A few words", pointSizeFactor: 0.09), isTopAligned: true)])
+        let json = String(decoding: try JSONEncoder().encode(page), as: UTF8.self)
+        #expect(!json.contains("isUserLocked"))
+        page.textSlots[0].isUserLocked = true
+        #expect(try JSONDecoder().decode(Page.self, from: JSONEncoder().encode(page)) == page)
+        let before = page
+        page.fitTextSize(pageSize: preset.trimSize, style: .standard, height: height)
+        #expect(page == before)
+    }
+
     @Test func fitsTextSurvivesSavingAndOldBooksHaveIt() throws {
         var page = Page(origin: .template(id: "x"))
         #expect(!String(decoding: try JSONEncoder().encode(page), as: UTF8.self).contains("fitsText"))
