@@ -760,7 +760,7 @@ public struct NewBookSetupView: View {
                 generated.photoLibrary.append(contentsOf: unselected)
                 return generated
             }.value
-            document.mutate({ $0 = book }, undoManager: undoManager)
+            document.create(book, undoManager: undoManager)
             // ContentView observes the document: pages are no longer empty,
             // so the setup flow is dismissed in favor of the browser.
         }

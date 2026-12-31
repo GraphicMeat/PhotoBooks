@@ -22,6 +22,9 @@ public struct SpreadPhotoSlot: Codable, Equatable, Sendable, Identifiable {
         self.photoID = photoID
         self.crop = crop
     }
+
+    /// Whether the photo runs across the fold.
+    public var straddles: Bool { frame.x < Spread.gutter - 1e-12 && frame.maxX > Spread.gutter + 1e-12 }
 }
 
 /// A text zone on the spread canvas. Routed by `slice()` to whichever half
@@ -92,7 +95,7 @@ public struct Spread: Codable, Equatable, Sendable, Identifiable {
             let cx = slot.crop.x, cy = slot.crop.y
             let cw = slot.crop.width, ch = slot.crop.height
 
-            let straddles = fx < g - 1e-12 && fx + fw > g + 1e-12
+            let straddles = slot.straddles
 
             // LEFT intersection = frame ∩ [x:0, w:0.5] — non-empty when fx < g.
             // ID is consumed FIRST (left) for every photo slot — even when the
@@ -170,6 +173,36 @@ public struct Spread: Codable, Equatable, Sendable, Identifiable {
             seed = (seed << 8) | UInt64(byte)
         }
         return seed
+    }
+}
+
+extension Book {
+    /// Where the photo of a page's slot sits in `spreads`, and the page slots
+    /// that show it: left, then right. `nil` for a page that is no spread's half.
+    public func spreadPhoto(ofSlot slotID: UUID) -> (spread: Int, slot: Int, pageSlotIDs: [UUID])? {
+        for (s, spread) in spreads.enumerated() {
+            // The ids `slice()` gives out, in its order.
+            var ids = DeterministicIDGenerator(seed: Spread.stableSeed(for: spread.id))
+            for (i, slot) in spread.photoSlots.enumerated() {
+                let left = ids.next(), right = ids.next()
+                if slotID == left || slotID == right { return (s, i, slot.straddles ? [left, right] : [slotID]) }
+            }
+        }
+        return nil
+    }
+
+    /// Puts a photo, or none, in a spread's slot, cut to fill it.
+    public mutating func setSpreadPhoto(_ photoID: PhotoID?, spread: Int, slot: Int, pageSize: SizeInches) {
+        let frame = spreads[spread].photoSlots[slot].frame
+        spreads[spread].photoSlots[slot].photoID = photoID
+        spreads[spread].photoSlots[slot].crop = photoLibrary.first { $0.id == photoID }
+            .map { GutterSafeCrop.filling(frame, with: $0, spreadAspect: 2 * pageSize.aspectRatio) } ?? .full
+    }
+
+    /// The slots that show the same photo as this one: both halves when it
+    /// runs across the fold, else the slot alone.
+    public func photoSlotIDs(with slotID: UUID) -> [UUID] {
+        spreadPhoto(ofSlot: slotID)?.pageSlotIDs ?? [slotID]
     }
 }
 

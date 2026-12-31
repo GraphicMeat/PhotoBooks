@@ -58,7 +58,8 @@ public enum EditMutations {
     /// may be empty — that moves the photo). Both crops reset to the centered
     /// aspect-fill crop for their new occupant; both slots lock (D12).
     public static func swapPhotos(in book: inout Book, slotA: UUID, slotB: UUID, pageSize: SizeInches) {
-        guard slotA != slotB,
+        // The two halves of a photo across the fold are one photo.
+        guard !book.photoSlotIDs(with: slotA).contains(slotB),
               let a = locatePhotoSlot(slotA, in: book),
               let b = locatePhotoSlot(slotB, in: book) else { return }
         let photoA = book.page(at: a.page)?.photoSlots[a.slotIndex].photoID
@@ -70,10 +71,28 @@ public enum EditMutations {
     private static func setSlot(in book: inout Book, at location: (page: PageAddress, slotIndex: Int),
                                 photoID: PhotoID?, pageSize: SizeInches) {
         guard var slot = book.page(at: location.page)?.photoSlots[location.slotIndex] else { return }
+        // Layout changes read the photos from the spread.
+        if let photo = book.spreadPhoto(ofSlot: slot.id) {
+            book.setSpreadPhoto(photoID, spread: photo.spread, slot: photo.slot, pageSize: pageSize)
+            if showSpreadPhoto(in: &book, slotID: slot.id, isLocked: photoID != nil) { return }
+        }
         slot.photoID = photoID
         slot.crop = recomputedCrop(photoID: photoID, frame: slot.frame, in: book, pageSize: pageSize)
         slot.isLocked = (photoID != nil)
         book.updatePage(at: location.page) { $0.photoSlots[location.slotIndex] = slot }
+    }
+
+    /// Draws a photo across the fold on both its pages again, from its spread.
+    /// `false` for any other photo.
+    private static func showSpreadPhoto(in book: inout Book, slotID: UUID, isLocked: Bool) -> Bool {
+        guard let photo = book.spreadPhoto(ofSlot: slotID), photo.pageSlotIDs.count == 2 else { return false }
+        let halves = book.spreads[photo.spread].slice()
+        for var half in halves.left.photoSlots + halves.right.photoSlots where photo.pageSlotIDs.contains(half.id) {
+            guard let location = locatePhotoSlot(half.id, in: book) else { continue }
+            half.isLocked = isLocked
+            book.updatePage(at: location.page) { $0.photoSlots[location.slotIndex] = half }
+        }
+        return true
     }
 
     // MARK: Tray assign / remove
@@ -93,6 +112,11 @@ public enum EditMutations {
         guard let location = locatePhotoSlot(slotID, in: book),
               var slot = book.page(at: location.page)?.photoSlots[location.slotIndex],
               slot.photoID != nil else { return }
+        if let photo = book.spreadPhoto(ofSlot: slotID) {
+            book.spreads[photo.spread].photoSlots[photo.slot].photoID = nil
+            book.spreads[photo.spread].photoSlots[photo.slot].crop = .full
+            if showSpreadPhoto(in: &book, slotID: slotID, isLocked: false) { return }
+        }
         slot.photoID = nil
         slot.crop = .full
         slot.isLocked = false
@@ -110,25 +134,10 @@ public enum EditMutations {
                                              engine: BookEngine, preset: PrintPreset) {
         guard let location = locatePhotoSlot(slotID, in: book),
               let page = book.page(at: location.page),
-              let photoID = page.photoSlots[location.slotIndex].photoID else { return }
-
-        if let spreadID = page.spreadID {
-            // A photo across the gutter is one slot on each member page.
-            let halves = book.pages.filter { $0.spreadID == spreadID }
-                .flatMap(\.photoSlots).filter { $0.photoID == photoID }
-            for half in halves { removePhoto(in: &book, fromSlot: half.id) }
-            // The spread is what templates re-slice from: clear it there too.
-            if let s = book.spreads.firstIndex(where: { $0.id == spreadID }) {
-                for i in book.spreads[s].photoSlots.indices
-                where book.spreads[s].photoSlots[i].photoID == photoID {
-                    book.spreads[s].photoSlots[i].photoID = nil
-                    book.spreads[s].photoSlots[i].crop = .full
-                }
-            }
-            return
-        }
+              page.photoSlots[location.slotIndex].photoID != nil else { return }
 
         removePhoto(in: &book, fromSlot: slotID)
+        guard page.spreadID == nil else { return }
         let others = page.photoSlots.filter { $0.id != slotID }
         guard page.role == .standard, others.contains(where: { $0.photoID != nil }) else { return }
 
@@ -145,9 +154,14 @@ public enum EditMutations {
 
     // MARK: Crop / text commits
 
-    /// Commits a crop editor result; the slot locks (manual edit).
+    /// Commits a crop editor result; the slot locks (manual edit). For a photo
+    /// across the fold it is the crop of the whole photo.
     public static func setCrop(in book: inout Book, slotID: UUID, crop: NormRect) {
         guard let location = locatePhotoSlot(slotID, in: book) else { return }
+        if let photo = book.spreadPhoto(ofSlot: slotID) {
+            book.spreads[photo.spread].photoSlots[photo.slot].crop = crop
+            if showSpreadPhoto(in: &book, slotID: slotID, isLocked: true) { return }
+        }
         book.updatePage(at: location.page) {
             $0.photoSlots[location.slotIndex].crop = crop
             $0.photoSlots[location.slotIndex].isLocked = true
@@ -155,8 +169,10 @@ public enum EditMutations {
     }
 
     /// Commits a manual move/resize; the slot locks so the engine leaves it put.
+    /// Half of a photo across the fold stays: alone it would tear the photo.
     public static func setFrame(in book: inout Book, slotID: UUID, frame: NormRect) {
-        guard let location = locatePhotoSlot(slotID, in: book) else { return }
+        guard book.photoSlotIDs(with: slotID).count == 1,
+              let location = locatePhotoSlot(slotID, in: book) else { return }
         book.updatePage(at: location.page) {
             $0.photoSlots[location.slotIndex].frame = frame
             $0.photoSlots[location.slotIndex].isLocked = true
@@ -267,15 +283,18 @@ public enum EditMutations {
     /// content to the engine's pool (spec lock model: lock state visible,
     /// undoable, and reversible).
     public static func togglePhotoSlotLock(in book: inout Book, slotID: UUID) {
-        guard let location = locatePhotoSlot(slotID, in: book) else { return }
-        book.updatePage(at: location.page) { $0.photoSlots[location.slotIndex].isLocked.toggle() }
+        guard let location = locatePhotoSlot(slotID, in: book),
+              let slot = book.page(at: location.page)?.photoSlots[location.slotIndex] else { return }
+        setPhotoSlotLock(in: &book, slotID: slotID, isLocked: !slot.isLocked)
     }
 
     /// Sets a photo slot's lock outright (the "return this photo to automatic
     /// layout" path needs an unlock, not a toggle).
     public static func setPhotoSlotLock(in book: inout Book, slotID: UUID, isLocked: Bool) {
-        guard let location = locatePhotoSlot(slotID, in: book) else { return }
-        book.updatePage(at: location.page) { $0.photoSlots[location.slotIndex].isLocked = isLocked }
+        for id in book.photoSlotIDs(with: slotID) {
+            guard let location = locatePhotoSlot(id, in: book) else { continue }
+            book.updatePage(at: location.page) { $0.photoSlots[location.slotIndex].isLocked = isLocked }
+        }
     }
 
     /// The user's lock on a text box: until it is off again, nothing about
@@ -669,6 +688,12 @@ public enum EditMutations {
                     page.photoSlots[slotIndex].crop = .full
                     page.photoSlots[slotIndex].isLocked = false
                 }
+            }
+        }
+        for s in book.spreads.indices {
+            for i in book.spreads[s].photoSlots.indices where book.spreads[s].photoSlots[i].photoID == photoID {
+                book.spreads[s].photoSlots[i].photoID = nil
+                book.spreads[s].photoSlots[i].crop = .full
             }
         }
         book.photoLibrary.removeAll { $0.id == photoID }

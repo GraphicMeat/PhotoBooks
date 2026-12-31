@@ -71,6 +71,30 @@ public enum SpreadPairing {
         return rows
     }
 
+    /// The rows of a page list after the cover, as indices into `pages`: both
+    /// halves of a two-page photo share one, every other page has its own.
+    public static func listRows(for pages: [PhotoBookCore.Page]) -> [ClosedRange<Int>] {
+        var rows: [ClosedRange<Int>] = []
+        var i = pages.first?.role == .cover ? 1 : 0
+        while i < pages.count {
+            let isPair = pages[i].half == .left && pages[i].spreadID != nil
+                && i + 1 < pages.count && pages[i + 1].spreadID == pages[i].spreadID
+            rows.append(i...(isPair ? i + 1 : i))
+            i += rows.last!.count
+        }
+        return rows
+    }
+
+    /// A move of `listRows` (as `onMove` reports it) in offsets of the pages
+    /// after the cover, so both halves of a two-page photo go together.
+    public static func pageMove(ofRows source: IndexSet, to destination: Int,
+                                in rows: [ClosedRange<Int>]) -> (source: IndexSet, destination: Int) {
+        guard let first = rows.first?.lowerBound, let last = rows.last?.upperBound else { return ([], 0) }
+        let pages = source.reduce(into: IndexSet()) { $0.insert(integersIn: rows[$1]) }
+        let target = destination < rows.count ? rows[destination].lowerBound : last + 1
+        return (IndexSet(pages.map { $0 - first }), target - first)
+    }
+
     /// The row containing `pageIndex` under the parity rule (no spreads).
     static func spreadIndex(forPageIndex pageIndex: Int) -> Int {
         guard pageIndex > 0 else { return 0 }
