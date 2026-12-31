@@ -425,6 +425,10 @@ public struct NewBookSetupView: View {
     @State private var edgeStyleDefault: EdgeStyle = .framed
     @State private var photoOrder: PhotoOrder = .oldestFirst
     @State private var template: StarterTemplate?
+    /// Page color of a book without a design, which has its own.
+    @State private var pageColorHex = BookStyle.standard.backgroundColorHex
+    /// The sheet of the card just picked: a design's pages, or what Automatic offers.
+    @State private var showsDesign = false
 
     private var bookShapeStep: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -528,35 +532,11 @@ public struct NewBookSetupView: View {
 
     private var styleStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            setupHeader(step: 5, title: String(localized: "Make it yours", bundle: .module),
-                        subtitle: String(localized: "Choose how your photos should feel on the page", bundle: .module)) {
+            setupHeader(step: 5, title: String(localized: "Choose a book design", bundle: .module),
+                        subtitle: String(localized: "Let your photos shape the pages, or start from a finished design with sample text.", bundle: .module)) {
                 step = .bookFormat
             }
-            ScrollViewReader { scroll in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        TemplatePicker(selection: $template)
-                        // A design brings its own pages.
-                        if let template, let selectedPreset {
-                            TemplateShowcase(template: template, title: bookTitle,
-                                             photos: availablePhotos.filter { selectedPhotoIDs.contains($0.id) },
-                                             preset: selectedPreset, photoOrder: photoOrder, providers: providers)
-                                .id("design-pages")
-                            FontNotice(fonts: template.fonts, alwaysShowsLicense: true).clipShape(.rect(cornerRadius: 8))
-                        } else {
-                            standoutSpacingPicker
-                            edgeStylePicker
-                                .help(Text("Framed: photos sit inside a page margin with gaps. Tiled: photos fill to the page edge but keep gaps between them. Borderless: photos tile edge-to-edge with no gaps.", bundle: .module))
-                                .accessibilityIdentifier("setup-edge-style-picker")
-                        }
-                        photoOrderPicker
-                    }
-                    .padding(.bottom, 8)
-                }
-                .roomForFocusRing()
-                // On a phone the pages are below the cards: bring them into view.
-                .onChange(of: template?.id) { withAnimation { scroll.scrollTo("design-pages") } }
-            }
+            TemplatePicker(selection: $template, automaticColorHex: pageColorHex, photoOrder: $photoOrder) { showsDesign = true }
             HStack {
                 if let selectedPreset {
                     Text("\(selectedPreset.displayName) · \(template?.name ?? edgeStyleDefault.title)", bundle: .module)
@@ -578,6 +558,77 @@ public struct NewBookSetupView: View {
             }
         }
         .padding(28)
+        .sheet(isPresented: $showsDesign) {
+            if let template, let selectedPreset {
+                TemplateShowcase(template: template, title: bookTitle,
+                                 photos: availablePhotos.filter { selectedPhotoIDs.contains($0.id) },
+                                 preset: selectedPreset, photoOrder: photoOrder, providers: providers)
+            } else {
+                automaticOptions
+            }
+        }
+    }
+
+    private var automaticOptions: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    pageColorPicker
+                    standoutSpacingPicker
+                    edgeStylePicker
+                        .help(Text("Framed: photos sit inside a page margin with gaps. Tiled: photos fill to the page edge but keep gaps between them. Borderless: photos tile edge-to-edge with no gaps.", bundle: .module))
+                        .accessibilityIdentifier("setup-edge-style-picker")
+                }
+                .padding()
+            }
+            .navigationTitle(Text("Automatic", bundle: .module))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden()  // Done closes the sheet; the document adds a "<" that looks like leaving the book
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "Done", bundle: .module)) { showsDesign = false }
+                        .accessibilityIdentifier("setup-automatic-done")
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 480, idealWidth: 760, minHeight: 420, idealHeight: 660)
+        #endif
+    }
+
+    private var pageColorPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Page Background", bundle: .module).font(.headline)
+            HStack(spacing: 12) {
+                pageColorButton(Text("White", bundle: .module), hex: "#FFFFFF")
+                pageColorButton(Text("Black", bundle: .module), hex: "#000000")
+            }
+            ColorPicker(String(localized: "Custom color", bundle: .module), selection: Binding(
+                get: { Color(hex: pageColorHex) },
+                set: { pageColorHex = $0.rgbHexString }
+            ), supportsOpacity: false)
+            .fixedSize()
+            .accessibilityIdentifier("setup-page-color-custom")
+        }
+    }
+
+    private func pageColorButton(_ name: Text, hex: String) -> some View {
+        let isSelected = pageColorHex == hex
+        return Button { pageColorHex = hex } label: {
+            HStack {
+                Circle().fill(Color(hex: hex)).stroke(.gray, lineWidth: 1).frame(width: 22, height: 22)
+                name
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .contentShape(.capsule)
+            .overlay { Capsule().stroke(isSelected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: isSelected ? 2 : 1) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("setup-page-color-\(hex.dropFirst())")
     }
 
     /// Book-wide edge style shown as miniature pages, so the spacing choice is
@@ -602,22 +653,6 @@ public struct NewBookSetupView: View {
                                         : Text("Not selected", bundle: .module))
                 }
             }
-        }
-    }
-
-    private var photoOrderPicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Photo order", bundle: .module).font(.headline)
-            Text("Sorted by when each photo was taken.", bundle: .module)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Picker(String(localized: "Photo order", bundle: .module), selection: $photoOrder) {
-                Text("Oldest first", bundle: .module).tag(PhotoOrder.oldestFirst)
-                Text("Newest first", bundle: .module).tag(PhotoOrder.newestFirst)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .accessibilityIdentifier("setup-photo-order-picker")
         }
     }
 
@@ -671,6 +706,7 @@ public struct NewBookSetupView: View {
         var style = BookStyle.standard
         style.edgeStyle = edgeStyleDefault
         style.photoOrder = photoOrder
+        style.backgroundColorHex = pageColorHex
         let chosenStyle = style
         // The curation step already ran this same Vision pre-pass (its refs
         // come back importance-stamped); re-running it here would double the

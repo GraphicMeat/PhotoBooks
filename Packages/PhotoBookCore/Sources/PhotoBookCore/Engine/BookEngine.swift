@@ -1026,12 +1026,12 @@ public struct BookEngine: Sendable {
             // always emits); guards a custom zero-provider engine.
             ?? LayoutCandidate(origin: .generated(GeneratedLayoutParams(seed: seed, boxes: [.full])),
                                photoSlotFrames: [.full], textSlotFrames: [])
-        return makePage(from: best, photos: photos, ids: &ids)
+        return makePage(from: best, photos: photos, ink: style.inkColorHex, ids: &ids)
     }
 
     /// ID consumption order is fixed (page, then photo slots, then text
     /// slots) — part of the byte-stability contract.
-    private func makePage(from candidate: LayoutCandidate, photos: [AnalyzedPhoto],
+    private func makePage(from candidate: LayoutCandidate, photos: [AnalyzedPhoto], ink: String,
                           ids: inout DeterministicIDGenerator) -> Page {
         let pageID = ids.next()
         var photoSlots: [PhotoSlot] = []
@@ -1045,7 +1045,7 @@ public struct BookEngine: Sendable {
             textSlots.append(TextSlot(id: ids.next(), frame: frame,
                                       text: StyledText(string: "", fontName: "",
                                                        pointSizeFactor: 0.04,
-                                                       colorHex: "#000000", alignment: .center),
+                                                       colorHex: ink, alignment: .center),
                                       isLocked: false))
         }
         return Page(id: pageID, role: .standard, origin: candidate.origin,
