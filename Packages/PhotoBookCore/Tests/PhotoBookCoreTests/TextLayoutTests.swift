@@ -265,4 +265,30 @@ import Testing
             }
         }
     }
+
+    /// The first of two texts as a title, or not: the pages look the same, so
+    /// only the kind that suits the texts is offered.
+    @Test(arguments: [TextRole.caption, .heading, .title, nil]) func noLayoutComesTwice(role: TextRole?) {
+        var first = TextSlot(frame: .full, text: StyledText(string: "A note about the road", pointSizeFactor: 0.015),
+                             isLocked: true, isTopAligned: role == nil ? nil : true)
+        if role == .title { first.isTitle = true } else { first.role = role }
+        let long = body(String(repeating: "On a straight road you can see your own future. ", count: 20))
+        /// Photos, and where the texts are as a whole.
+        func looks(_ layout: LayoutCandidate) -> [Double] {
+            let all = layout.textSlotFrames
+            return (layout.photoSlotFrames.flatMap { [$0.x, $0.y, $0.width, $0.height] } + all.map(\.x)
+                + [all.map(\.y).min()!, all.map(\.maxY).max()!]).map { ($0 * 100).rounded() }
+        }
+        for count in 0...3 {
+            let options = layouts(book(photos: count, texts: [first, long]))
+            #expect(options.count >= (count == 0 ? 1 : 3))
+            #expect(Set(options.map(looks)).count == options.count)
+            if role == .caption, count == 1 { #expect(options.contains { $0.textRoles == [.body, .body] }) }
+        }
+        // A larger text without a style reads as a title.
+        first.role = nil
+        first.isTopAligned = nil
+        first.text.pointSizeFactor = 0.05
+        #expect(layouts(book(photos: 1, texts: [first, long])).allSatisfy { $0.textRoles != [.body, .body] })
+    }
 }

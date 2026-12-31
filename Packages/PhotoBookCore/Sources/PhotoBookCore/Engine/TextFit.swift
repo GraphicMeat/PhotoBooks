@@ -84,14 +84,17 @@ extension Page {
 
     /// The room the page's text needs; nil when nothing is written yet.
     /// `keepsBoxes` = an empty title box stays, so its line takes room too.
-    func textRoom(pageSize: SizeInches, style: BookStyle, keepsBoxes: Bool, height: @escaping TextHeight) -> TextRoom? {
-        guard var body = textSlots.first(where: { $0.isBody && !$0.text.string.isEmpty }) else { return nil }
+    /// `others` = the height of more texts that share the box, at a width.
+    func textRoom(pageSize: SizeInches, style: BookStyle, keepsBoxes: Bool, height: @escaping TextHeight,
+                  others: @escaping (Double) -> Double = { _ in 0 }) -> TextRoom? {
+        guard var body = textSlots.filter({ $0.isBody && !$0.text.string.isEmpty })
+            .max(by: { $0.text.string.count < $1.text.string.count }) else { return nil }
         let title = textSlots.first { $0.isTitle == true && (keepsBoxes || !$0.text.string.isEmpty) }
         let normal = style.bodyPoints(pageHeight: pageSize.height), share = max(5, normal - 2) / normal
         if fitsText != false { body.text.pointSizeFactor = normal / (pageSize.height * 72) }
         // 10 points take (10 / 12)² of the room 12 do, and a little for line ends.
         return TextRoom(shrinks: fitsText == false ? 1 : min(1, share * share * 1.066)) { width in
-            (height(body, width), title.map { Self.titleHeight($0.text, width: width, pageSize: pageSize) + style.gutter } ?? 0)
+            (height(body, width), (title.map { Self.titleHeight($0.text, width: width, pageSize: pageSize) + style.gutter } ?? 0) + others(width))
         }
     }
 }

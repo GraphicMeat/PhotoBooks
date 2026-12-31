@@ -41,9 +41,9 @@ enum TextLayouts {
             .filter { room?.holds($0.text) ?? true }
         let column = self.column(aspects: aspects, page: page, pageSize: pageSize, gutter: style.gutter)
         // More text than any of these hold: smaller photos beside or over it.
-        let calm = quiet + (room != nil && !tiles.contains { room!.holds($0.text) } ? column.filter { room!.holds($0.text) }.prefix(2)
+        let calm = quiet + (room != nil && !tiles.contains { room!.holds($0.text) } ? column.filter { room!.holds($0.text) }.prefix(4)
             // Many texts need a full column, too.
-            : texts > 2 ? column.prefix(3) : [])
+            : texts > 2 ? column.prefix(4) : [])
         let withTitle = (texts > 1 ? calm + titled : titled)
             .map { self.titled($0.text, boxes: $0.photos, style: style, pageHeight: pageSize.height, seed: seed) }
         return (calm + tiles).map { candidate(boxes: $0.photos, [(.body, $0.text)], seed: seed) }
@@ -54,17 +54,21 @@ enum TextLayouts {
 
     /// `layout` for a page with more texts than it has boxes: the box for text
     /// becomes one for each. `letters` = the length of each text, in
-    /// the order they go into the boxes. On a page without photos the texts
+    /// the order they go into the boxes; `need` = the page height the text at
+    /// that place takes at a width, if it can be measured. On a page without photos the texts
     /// also stand in columns, or step by step to the left and right.
     static func several(_ layout: LayoutCandidate, letters: [Int], pageSize: SizeInches, style: BookStyle,
-                        seed: UInt64) -> [LayoutCandidate] {
+                        seed: UInt64, need: ((_ text: Int, _ width: Double) -> Double)? = nil) -> [LayoutCandidate] {
         let page = self.page(style, pageSize), aspect = pageSize.aspectRatio
+        let leastHeight = 0.42 / pageSize.height
         let gapX = style.gutter * 2 / max(1, aspect), gapY = style.gutter * 2 * min(1, aspect)
         /// Boxes on top of each other, a longer text in a higher one.
-        func rows(_ area: NormRect, _ letters: [Int]) -> [NormRect] {
-            let least = Double(letters.reduce(0, +)) / Double(letters.count) / 2 + 1
-            let weights = letters.map { max(Double($0), least) }
-            let height = area.height - gapY * Double(letters.count - 1), all = weights.reduce(0, +)
+        func rows(_ area: NormRect, _ texts: Range<Int>) -> [NormRect] {
+            let least = Double(letters[texts].reduce(0, +)) / Double(texts.count) / 2 + 1
+            let weights = texts.map { text in
+                need.map { max($0(text, area.width), leastHeight) } ?? max(Double(letters[text]), least)
+            }
+            let height = area.height - gapY * Double(texts.count - 1), all = weights.reduce(0, +)
             var y = area.y
             return weights.map {
                 let row = NormRect(x: area.x, y: y, width: area.width, height: height * $0 / all)
@@ -72,25 +76,26 @@ enum TextLayouts {
                 return row
             }
         }
-        func columns(_ area: NormRect, _ letters: [Int], _ count: Int) -> [NormRect] {
-            let width = (area.width - gapX * Double(count - 1)) / Double(count), perColumn = (letters.count + count - 1) / count
-            return stride(from: 0, to: letters.count, by: perColumn).enumerated().flatMap { column, first in
+        func columns(_ area: NormRect, _ texts: Range<Int>, _ count: Int) -> [NormRect] {
+            let width = (area.width - gapX * Double(count - 1)) / Double(count), perColumn = (texts.count + count - 1) / count
+            return stride(from: texts.lowerBound, to: texts.upperBound, by: perColumn).enumerated().flatMap { column, first in
                 rows(NormRect(x: area.x + Double(column) * (width + gapX), y: area.y, width: width, height: area.height),
-                     Array(letters[first..<min(first + perColumn, letters.count)]))
+                     first..<min(first + perColumn, texts.upperBound))
             }
         }
         guard !layout.textRoles.contains(.caption), let body = layout.textRoles.firstIndex(of: .body) else { return [] }
-        let titles = layout.textRoles.count - 1, letters = Array(letters.dropFirst(titles)), area = layout.textSlotFrames[body]
-        guard letters.count > 1 else { return [] }
-        var choices = [rows(area, letters)]
+        let titles = layout.textRoles.count - 1, area = layout.textSlotFrames[body]
+        guard letters.count > titles + 1 else { return [] }
+        let texts = titles..<letters.count
+        var choices = [rows(area, texts)]
         if layout.photoSlotFrames.isEmpty {
             let wide = NormRect(x: page.x, y: area.y, width: page.width, height: page.maxY - area.y)
-            choices += [columns(wide, letters, 2), columns(wide, letters, 3)]
-            choices.append(rows(wide, letters).enumerated().map { index, row in
+            choices += [columns(wide, texts, 2), columns(wide, texts, 3)]
+            choices.append(rows(wide, texts).enumerated().map { index, row in
                 let width = row.width * 0.6
                 return NormRect(x: index.isMultiple(of: 2) ? row.x : row.maxX - width, y: row.y, width: width, height: row.height)
             })
-            if letters.count == 2 { choices.remove(at: 2) }     // three columns
+            if texts.count == 2 { choices.remove(at: 2) }     // three columns
         }
         return choices.filter { boxes in
             boxes.allSatisfy { $0.width * pageSize.width > 1.4 && $0.height * pageSize.height > 0.4 }
@@ -202,13 +207,14 @@ enum TextLayouts {
     }
 
     /// For more text than a masonry holds: one to three photos on top of each
-    /// other beside a full column of text, or in a row over it. Largest first.
+    /// other on either side of a full column of text, or in a row over it.
+    /// Largest first.
     private static func column(aspects: [Double], page: NormRect, pageSize: SizeInches,
                                gutter: Double) -> [TextTiles.Tile] {
         guard aspects.count <= 3 else { return [] }
         let ratio = pageSize.aspectRatio, gapX = gutter / max(1, ratio), gapY = gutter * min(1, ratio)
         let count = Double(aspects.count)
-        let beside = stride(from: 0.5, through: 0.25, by: -0.05).compactMap { share -> TextTiles.Tile? in
+        let beside = stride(from: 0.5, through: 0.25, by: -0.05).flatMap { share -> [TextTiles.Tile] in
             let width = page.width * share
             var y = page.y
             let boxes = aspects.map { aspect -> NormRect in
@@ -216,9 +222,14 @@ enum TextLayouts {
                 defer { y += height + gapY }
                 return NormRect(x: page.x, y: y, width: width, height: height)
             }
-            guard y - gapY <= page.maxY + 1e-9 else { return nil }
+            guard y - gapY <= page.maxY + 1e-9 else { return [] }
             let left = page.x + width + gapX * 2
-            return TextTiles.Tile(photos: boxes, text: NormRect(x: left, y: page.y, width: page.maxX - left, height: page.height))
+            let text = NormRect(x: left, y: page.y, width: page.maxX - left, height: page.height)
+            func mirrored(_ box: NormRect) -> NormRect {
+                NormRect(x: 1 - box.maxX, y: box.y, width: box.width, height: box.height)
+            }
+            return [TextTiles.Tile(photos: boxes, text: text),
+                    TextTiles.Tile(photos: boxes.map(mirrored), text: mirrored(text))]
         }
         let width = min(page.width, 6 / pageSize.width), left = (1 - width) / 2
         let fullHeight = min(page.height * 0.6, (width - (count - 1) * gapX) * ratio / aspects.reduce(0, +))

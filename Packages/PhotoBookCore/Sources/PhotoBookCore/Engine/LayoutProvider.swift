@@ -44,6 +44,25 @@ public struct LayoutCandidate: Sendable {
         self.family = family
         self.textRoles = textRoles
     }
+
+    /// Which of `texts` goes into each box of a text layout. A box with a role
+    /// takes a text of that role first, then whatever is left. Several boxes
+    /// for text were sized for the texts in the order they have on the page.
+    public func placement(of texts: [TextSlot]) -> [Int?] {
+        var left = Array(texts.indices)
+        func title() -> Int? { left.map { texts[$0] }.titleIndex }
+        let inOrder = textRoles.count { $0 == .body } > 1
+        var placed: [Int?] = textRoles.map { role in
+            let match = inOrder ? (role == .title ? title() : nil)
+                // The contents list takes the body's box.
+                : left.firstIndex { texts[$0].styleRole == role || (role == .body && texts[$0].isContents == true) }
+            return match.map { left.remove(at: $0) }
+        }
+        for box in placed.indices where placed[box] == nil && !left.isEmpty {
+            placed[box] = left.remove(at: textRoles[box] == .title ? title() ?? 0 : 0)
+        }
+        return placed
+    }
 }
 
 /// Both providers (template + generative) implement this; the scorer is

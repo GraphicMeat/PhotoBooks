@@ -383,29 +383,25 @@ public enum EditMutations {
     }
 
     /// The text boxes of a text layout, one per role; empty for a caption
-    /// layout. Written text goes to a box of its own role first, then to
-    /// whatever box is left, where it takes that box's style. Boxes are locked:
+    /// layout. In a box for another role a text takes that box's style. Boxes are locked:
     /// the engine must never re-lay or drop what the user writes there.
     private static func textLayoutSlots(_ candidate: LayoutCandidate, texts: [TextSlot],
                                         style: BookStyle, pageHeight: Double) -> [TextSlot] {
-        var written = texts.filter { !$0.text.string.isEmpty }
-        var slots = zip(candidate.textRoles, candidate.textSlotFrames).map { role, frame in
-            // The contents list takes the body's box.
-            let old = written.firstIndex { $0.styleRole == role || (role == .body && $0.isContents == true) }
-                .map { written.remove(at: $0) }
-            return TextSlot(frame: frame,
+        let written = texts.filter { !$0.text.string.isEmpty }
+        return zip(candidate.placement(of: written), zip(candidate.textRoles, candidate.textSlotFrames)).map { index, box in
+            let (role, frame) = box, text = index.map { written[$0] }
+            let old = text.flatMap { $0.styleRole == role || (role == .body && $0.isContents == true) ? $0 : nil }
+            var slot = TextSlot(frame: frame,
                             text: old?.text ?? StyledText(string: "", style: style.text(role, pageHeight: pageHeight)),
                             isLocked: true, isTopAligned: true,
                             isContents: old?.isContents, isTitle: role == .title ? true : nil,
                             role: role == .caption ? .caption : nil)
+            if let text {
+                slot.text.string = text.text.string
+                slot.text.spans = text.text.spans
+            }
+            return slot
         }
-        for index in slots.indices where slots[index].text.string.isEmpty && !written.isEmpty {
-            let next = slots[index].isTitle == true ? written.titleIndex ?? 0 : 0
-            let text = written.remove(at: next).text
-            slots[index].text.string = text.string
-            slots[index].text.spans = text.spans
-        }
-        return slots
     }
 
     // MARK: Text pages
