@@ -29,28 +29,16 @@ public struct TemplatePicker: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Picker(selection: $group) {
-                    Text("All designs", bundle: .module).tag(StarterTemplate.Group?.none)
-                    ForEach(StarterTemplate.Group.allCases, id: \.self) { Text(Self.name(of: $0)).tag(Optional($0)) }
-                } label: {
-                    Text("Kind of design", bundle: .module)
+            // Under each other where a language's words are too long for a phone.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    groupMenu
+                    Spacer()
+                    photoOrderMenu
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .fixedSize()
-                .accessibilityIdentifier("setup-design-group")
-                Spacer()
-                if let photoOrder {
-                    Picker(String(localized: "Photo order", bundle: .module), selection: photoOrder) {
-                        Text("Oldest first", bundle: .module).tag(PhotoOrder.oldestFirst)
-                        Text("Newest first", bundle: .module).tag(PhotoOrder.newestFirst)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
-                    .help(Text("Sorted by when each photo was taken.", bundle: .module))
-                    .accessibilityIdentifier("setup-photo-order-picker")
+                VStack(alignment: .leading) {
+                    groupMenu
+                    photoOrderMenu
                 }
             }
             ScrollView {
@@ -63,6 +51,33 @@ public struct TemplatePicker: View {
             .roomForFocusRing()
             .id(group)      // a new group starts at its first design
             .accessibilityIdentifier("setup-design-picker")
+        }
+    }
+
+    private var groupMenu: some View {
+        Picker(selection: $group) {
+            Text("All designs", bundle: .module).tag(StarterTemplate.Group?.none)
+            ForEach(StarterTemplate.Group.allCases, id: \.self) { Text(Self.name(of: $0)).tag(Optional($0)) }
+        } label: {
+            Text("Kind of design", bundle: .module)
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
+        .accessibilityIdentifier("setup-design-group")
+    }
+
+    @ViewBuilder private var photoOrderMenu: some View {
+        if let photoOrder {
+            Picker(String(localized: "Photo order", bundle: .module), selection: photoOrder) {
+                Text("Oldest first", bundle: .module).tag(PhotoOrder.oldestFirst)
+                Text("Newest first", bundle: .module).tag(PhotoOrder.newestFirst)
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
+            .help(Text("Sorted by when each photo was taken.", bundle: .module))
+            .accessibilityIdentifier("setup-photo-order-picker")
         }
     }
 
