@@ -45,13 +45,19 @@ public enum TextTyping {
             if let color = attributes.removeValue(forKey: PDFText.colorKey) {
                 attributes[.foregroundColor] = PlatformColor(cgColor: color as! CGColor)
             }
-            if let paragraph = attributes[PDFText.paragraphKey] { attributes[.paragraphStyle] = paragraphStyle(paragraph as! CTParagraphStyle) }
+            if let paragraph = attributes[PDFText.paragraphKey] {
+                let style = paragraphStyle(paragraph as! CTParagraphStyle)
+                // Core Text rounds a font's own space between lines and text
+                // views don't, so those leave it out (`usesFontLeading`).
+                style.lineSpacing += CTFontGetLeading(attributes[PDFText.fontKey] as! CTFont).rounded()
+                attributes[.paragraphStyle] = style
+            }
             text.setAttributes(attributes, range: range)
         }
         return text
     }
 
-    private static func paragraphStyle(_ drawn: CTParagraphStyle) -> NSParagraphStyle {
+    private static func paragraphStyle(_ drawn: CTParagraphStyle) -> NSMutableParagraphStyle {
         func length(_ spec: CTParagraphStyleSpecifier) -> CGFloat {
             var value: CGFloat = 0
             CTParagraphStyleGetValueForSpecifier(drawn, spec, MemoryLayout<CGFloat>.size, &value)
@@ -86,7 +92,7 @@ public enum TextTyping {
         let font = attributed.attribute(PDFText.fontKey, at: 0, effectiveRange: nil) as! CTFont
         let height = PDFText.suggestedHeight(of: attributed, constrainedToWidth: box.width)
         let y = slot.isTopAligned == true ? box.minY - (CTFontGetAscent(font) - CTFontGetCapHeight(font))
-            : box.minY + max(0, box.height - height) / 2
+            : box.minY + max(0, box.height - height - (text.isRuled == true ? 0.4 * text.pointSizeFactor * renderHeight : 0)) / 2
         // Room for a line more, for when the text view breaks one differently.
         return CGRect(x: box.minX, y: y, width: box.width, height: height + 2 * CTFontGetSize(font))
     }

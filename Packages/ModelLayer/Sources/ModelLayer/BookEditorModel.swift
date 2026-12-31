@@ -34,9 +34,28 @@ public struct SpineEditorContext: Identifiable, Equatable {
     public let id = UUID()
 }
 
+/// Text views put their own steps, letter by letter, into the undo manager they
+/// find, even when told not to undo. Only the model's steps count, and those
+/// come with a handler.
+private final class TypingUndoManager: UndoManager, @unchecked Sendable {
+    /// Takes what is recorded and never gives it back.
+    private let ignored = UndoManager()
+
+    override init() {
+        super.init()
+        groupsByEvent = false
+    }
+
+    override func registerUndo(withTarget target: Any, selector: Selector, object: Any?) {}
+    override func prepare(withInvocationTarget target: Any) -> Any {
+        ignored.removeAllActions()
+        return ignored.prepare(withInvocationTarget: target)
+    }
+}
+
 /// A text box while the user types in it. The book gets the text when typing
 /// pauses or ends, so all of a burst is one step to undo.
-public struct Typing {
+@MainActor public struct Typing {
     public let slotID: UUID
     public internal(set) var text: StyledText
     /// What is selected, in UTF-16 units; empty = the cursor.
@@ -47,7 +66,7 @@ public struct Typing {
     let original: StyledText
     var saved: StyledText
     /// Undo while typing goes back burst by burst; the book's own takes over after.
-    public let undo = UndoManager()
+    public let undo: UndoManager = TypingUndoManager()
     /// Where the burst that is one step to undo goes on; nil = the next edit starts one.
     var burstEnd: Int?
 }
@@ -493,7 +512,6 @@ public final class BookEditorModel {
     /// The next Undo while typing brings back `text`, and Redo what is there now.
     private func addTypingStep(back text: StyledText, _ selection: Range<Int>) {
         guard let typing else { return }
-        typing.undo.groupsByEvent = false
         let opensGroup = !typing.undo.isUndoing && !typing.undo.isRedoing
         if opensGroup { typing.undo.beginUndoGrouping() }
         typing.undo.registerUndo(withTarget: self) { model in

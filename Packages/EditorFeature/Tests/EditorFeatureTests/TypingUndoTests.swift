@@ -40,11 +40,17 @@ import Testing
         view.selectAll(nil); turn()
         view.toggleBold(); turn()
         #expect(editor.typing?.text.format?.isBold == true)
-        view.undoManager?.undo(); turn()
+        // As the Edit menu does it: the first in the chain that knows how.
+        func send(_ action: String) {
+            let item = NSMenuItem(title: "", action: Selector((action)), keyEquivalent: "")
+            #expect(window.firstResponder === view && view.validateMenuItem(item))
+            view.doCommand(by: item.action!); turn()
+        }
+        send("undo:")
         #expect(view.string == "Dear all" && editor.typing?.text.format?.isBold == nil)
-        view.undoManager?.undo(); turn()
+        send("undo:")
         #expect(view.string == "" && editor.typing?.text.string == "")
-        view.undoManager?.redo(); turn()
+        send("redo:")
         #expect(view.string == "Dear all")
         editor.endTextEditing()
     }

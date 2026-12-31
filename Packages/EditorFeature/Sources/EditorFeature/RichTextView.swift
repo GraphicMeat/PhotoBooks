@@ -5,9 +5,11 @@ import SwiftUI
 #if os(macOS)
 import AppKit
 typealias PlatformTextView = NSTextView
+typealias PlatformView = NSView
 #else
 import UIKit
 typealias PlatformTextView = UITextView
+typealias PlatformView = UIView
 #endif
 
 /// The system's text view on a slot's text. The model owns text and looks:
@@ -20,18 +22,22 @@ typealias PlatformTextView = UITextView
     let selection: Range<Int>
     /// The model's undo while typing, looks included.
     let undo: UndoManager
+    /// How large a point of the text is on screen.
+    var scale = 1.0
     var scrolls = false
     let onInsert: (String, Range<Int>) -> Void
     let onSelect: (Range<Int>) -> Void
     let onToggleBold: () -> Void
     let onToggleItalic: () -> Void
     let onToggleUnderline: () -> Void
+    let onEnd: () -> Void
     var onBegin: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    private func makeView(_ coordinator: Coordinator) -> TypingTextView {
+    private func makeView(_ coordinator: Coordinator) -> TypingHost {
         let storage = NSTextStorage(), layout = MarkerLayoutManager(), container = NSTextContainer()
+        layout.usesFontLeading = false  // see `TextTyping`
         container.lineFragmentPadding = 0
         container.widthTracksTextView = true
         container.size = CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
@@ -55,12 +61,13 @@ typealias PlatformTextView = UITextView
         view.delegate = coordinator
         coordinator.show(in: view)
         storage.delegate = coordinator
-        return view
+        return TypingHost(view, scale: scale)
     }
 
-    private func update(_ view: TypingTextView, _ coordinator: Coordinator) {
+    private func update(_ host: TypingHost, _ coordinator: Coordinator) {
         coordinator.parent = self
-        coordinator.show(in: view)
+        host.scale = scale
+        coordinator.show(in: host.text)
     }
 
     @MainActor final class Coordinator: NSObject {
@@ -76,6 +83,7 @@ typealias PlatformTextView = UITextView
             view.toggleBold = parent.onToggleBold
             view.toggleItalic = parent.onToggleItalic
             view.toggleUnderlined = parent.onToggleUnderline
+            view.endTyping = parent.onEnd
             view.typingUndo = parent.undo
             let slot = parent.slot
             guard !view.isComposing, shown.map({ $0.slot != slot || $0.style != parent.style || $0.renderHeight != parent.renderHeight }) ?? true
@@ -138,8 +146,8 @@ extension RichTextView.Coordinator: @preconcurrency NSTextStorageDelegate {
 
 #if os(macOS)
 extension RichTextView: NSViewRepresentable {
-    func makeNSView(context: Context) -> TypingTextView { makeView(context.coordinator) }
-    func updateNSView(_ view: TypingTextView, context: Context) { update(view, context.coordinator) }
+    func makeNSView(context: Context) -> TypingHost { makeView(context.coordinator) }
+    func updateNSView(_ view: TypingHost, context: Context) { update(view, context.coordinator) }
 }
 
 extension RichTextView.Coordinator: NSTextViewDelegate {
@@ -150,12 +158,8 @@ extension RichTextView.Coordinator: NSTextViewDelegate {
 }
 #else
 extension RichTextView: UIViewRepresentable {
-    func makeUIView(context: Context) -> TypingTextView { makeView(context.coordinator) }
-    func updateUIView(_ view: TypingTextView, context: Context) { update(view, context.coordinator) }
-    /// The box's size: by itself a text view that doesn't scroll is as wide as its longest line.
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TypingTextView, context: Context) -> CGSize? {
-        proposal.replacingUnspecifiedDimensions()
-    }
+    func makeUIView(context: Context) -> TypingHost { makeView(context.coordinator) }
+    func updateUIView(_ view: TypingHost, context: Context) { update(view, context.coordinator) }
 }
 
 extension RichTextView.Coordinator: UITextViewDelegate {
@@ -164,14 +168,64 @@ extension RichTextView.Coordinator: UITextViewDelegate {
 }
 #endif
 
+/// Shows the text view, which is as large as in print, as large as the page is
+/// on screen: at any other size its lines would break and stand differently.
+final class TypingHost: PlatformView {
+    let text: TypingTextView
+    var scale: Double {
+        didSet { if scale != oldValue { fit() } }
+    }
+
+    init(_ text: TypingTextView, scale: Double) {
+        self.text = text
+        self.scale = scale
+        super.init(frame: .zero)
+        addSubview(text)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    #if os(macOS)
+    override var isFlipped: Bool { true }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        fit()
+    }
+
+    private func fit() {
+        setBoundsSize(NSSize(width: frame.width / scale, height: frame.height / scale))
+        text.frame = bounds
+    }
+    #else
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        fit()
+    }
+
+    private func fit() {
+        text.transform = CGAffineTransform(scaleX: scale, y: scale)
+        text.bounds.size = CGSize(width: bounds.width / scale, height: bounds.height / scale)
+        text.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        sharpen(text)
+    }
+
+    /// Enlarged letters are drawn anew, not stretched.
+    private func sharpen(_ view: UIView) {
+        view.contentScaleFactor = traitCollection.displayScale * max(1, scale)
+        view.subviews.forEach(sharpen)
+    }
+    #endif
+}
+
 /// Takes the keyboard as soon as it is on screen, and pastes text without the
 /// looks it had elsewhere.
 final class TypingTextView: PlatformTextView {
     var toggleBold: () -> Void = {}
     var toggleItalic: () -> Void = {}
     var toggleUnderlined: () -> Void = {}
+    var endTyping: () -> Void = {}
     var typingUndo: UndoManager?
-    override var undoManager: UndoManager? { typingUndo }
 
     #if os(macOS)
     var storage: NSTextStorage { textStorage! }
@@ -183,6 +237,19 @@ final class TypingTextView: PlatformTextView {
     }
 
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
+
+    // As `undoManager` it would get AppKit's own steps too, letter by letter.
+    @objc func undo(_ sender: Any?) { typingUndo?.undo() }
+    @objc func redo(_ sender: Any?) { typingUndo?.redo() }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        guard let undo = typingUndo, item.action == #selector(undo(_:)) || item.action == #selector(redo(_:)) else {
+            return super.validateUserInterfaceItem(item)
+        }
+        let isUndo = item.action == #selector(undo(_:))
+        (item as? NSMenuItem)?.title = isUndo ? undo.undoMenuItemTitle : undo.redoMenuItemTitle
+        return isUndo ? undo.canUndo : undo.canRedo
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -204,6 +271,7 @@ final class TypingTextView: PlatformTextView {
         return super.performKeyEquivalent(with: event)
     }
     #else
+    override var undoManager: UndoManager? { typingUndo }
     var storage: NSTextStorage { textStorage }
     var markerLayout: MarkerLayoutManager? { layoutManager as? MarkerLayoutManager }
     var isComposing: Bool { markedTextRange != nil }
@@ -221,6 +289,15 @@ final class TypingTextView: PlatformTextView {
         [#selector(toggleBoldface(_:)), #selector(toggleItalics(_:)), #selector(toggleUnderline(_:))].contains(action)
             || super.canPerformAction(action, withSender: sender)
     }
+
+    /// On the Mac the window's Cancel button does this.
+    override var keyCommands: [UIKeyCommand]? {
+        let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed))
+        escape.wantsPriorityOverSystemBehavior = true
+        return isComposing ? super.keyCommands : (super.keyCommands ?? []) + [escape]
+    }
+
+    @objc private func escapePressed() { endTyping() }
 
     override func toggleBoldface(_ sender: Any?) { toggleBold() }
     override func toggleItalics(_ sender: Any?) { toggleItalic() }
@@ -264,10 +341,13 @@ struct PageTextEditor: View {
     var body: some View {
         if let typing = editor.typing {
             let slot = slot.typed(typing.text)
-            let frame = TextTyping.frame(of: slot, in: size, style: style, renderHeight: renderHeight)
-            RichTextView(slot: slot, style: style, renderHeight: renderHeight, editor: editor, typing: typing)
-                .frame(width: frame.width, height: frame.height)
-                .offset(x: frame.minX, y: frame.minY)
+            // Set as in print, like the page itself.
+            let printHeight = editor.preset.trimSize.height * 72, scale = renderHeight / printHeight
+            let frame = TextTyping.frame(of: slot, in: CGSize(width: size.width / scale, height: size.height / scale), style: style,
+                                         renderHeight: printHeight)
+            RichTextView(slot: slot, style: style, renderHeight: printHeight, editor: editor, typing: typing, scale: scale)
+                .frame(width: frame.width * scale, height: frame.height * scale)
+                .offset(x: frame.minX * scale, y: frame.minY * scale)
                 .id(slot.id)
         }
     }
@@ -283,11 +363,11 @@ extension TextSlot {
 
 extension RichTextView {
     init(slot: TextSlot, style: BookStyle, renderHeight: Double, editor: BookEditorModel, typing: Typing,
-         scrolls: Bool = false, onBegin: @escaping () -> Void = {}) {
-        self.init(slot: slot, style: style, renderHeight: renderHeight, selection: typing.selection, undo: typing.undo, scrolls: scrolls,
+         scale: Double = 1, scrolls: Bool = false, onBegin: @escaping () -> Void = {}) {
+        self.init(slot: slot, style: style, renderHeight: renderHeight, selection: typing.selection, undo: typing.undo, scale: scale, scrolls: scrolls,
                   onInsert: { editor.insertText($0, in: $1) }, onSelect: { editor.selectText($0) },
                   onToggleBold: { editor.toggleBold(in: style) }, onToggleItalic: { editor.toggleItalic(in: style) },
-                  onToggleUnderline: { editor.changeFormat { $0.isUnderlined = $0.isUnderlined != true } }, onBegin: onBegin)
+                  onToggleUnderline: { editor.changeFormat { $0.isUnderlined = $0.isUnderlined != true } }, onEnd: { editor.endTextEditing() }, onBegin: onBegin)
     }
 }
 

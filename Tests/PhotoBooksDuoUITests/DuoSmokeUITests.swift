@@ -411,6 +411,31 @@ final class DuoSmokeUITests: XCTestCase {
                                  "the text \(field.frame) is wider than its page on \(spread)")
     }
 
+    /// With a keyboard, Undo takes back a look and then the words typed in one
+    /// go, not a letter at a time, and Escape ends typing.
+    @MainActor
+    func testUndoAndEscapeWhileTyping() throws {
+        try XCTSkipIf(fixtures.isEmpty, "Set TEST_RUNNER_DUO_FIXTURES to a folder of images")
+        launch(["-newBookFromFixtureFolder", fixtures])
+        createDocumentFromBrowser()
+        waitFor("slot-text-0", timeout: 40).doubleTap()
+        let field = waitFor("text-editor-field")
+        _ = waitFor("format-panel")
+        let before = field.value as? String
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText("Dear all")
+        field.typeKey("a", modifierFlags: .command)
+        field.typeKey("b", modifierFlags: .command)
+        field.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(field.value as? String, "Dear all", "the first Undo is about the look")
+        field.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(field.value as? String, before, "the second Undo is about all words")
+        field.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssertEqual(field.value as? String, "Dear all")
+        field.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Escape should end typing")
+    }
+
     /// Unfolded, the photo tray opens beside the spread, which stays whole
     /// and editable: no column overlays or clips it. Covers the tray opened
     /// on the inner display and the tray carried over from the outer one.
