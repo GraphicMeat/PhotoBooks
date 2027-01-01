@@ -59,6 +59,7 @@ final class MarketingCaptureMacUITests: XCTestCase {
         app.launchArguments = arguments + [
             "-ScreenshotBookTitle", Self.title,
             "-ApplePersistenceIgnoreState", "YES",
+            "-MarketingWindow", "YES",
             "-AppleInterfaceStyle", "Light",
             "-AppleLanguages", "(\(Self.language))", "-AppleLocale", Self.region,
             "-editor-canvas-background-mode", "white",
@@ -73,8 +74,8 @@ final class MarketingCaptureMacUITests: XCTestCase {
         sizeWindow()
     }
 
-    /// Moves the document window near the top-left and drags its corner
-    /// until the frame is exactly 1440 x 900 points.
+    /// The app opens its window at 1440 x 900 points (-MarketingWindow). Should it
+    /// not be, this moves it near the top-left and drags its corner.
     @MainActor
     private func sizeWindow() {
         let window = app.windows.firstMatch
